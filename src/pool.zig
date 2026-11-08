@@ -5,27 +5,34 @@
 //! for `std.Io`, built for blocking IO. A round issues hundreds of barriers
 //! over tens-of-microsecond items, so wake latency rules: workers spin on an
 //! epoch counter, no syscall on the fast path, and past `spin_budget` park on a
-//! futex (Linux) or yield (elsewhere). The submitter waits for the barrier by
-//! spinning, then yielding. A shared cursor, not
+//! futex (Linux), WaitOnAddress (Windows) or yield (elsewhere). The submitter
+//! waits for the barrier by spinning, then yielding. A shared cursor, not
 //! a static partition, so a descheduled thread cannot stall the barrier.
 
 const std = @import("std");
 const builtin = @import("builtin");
 const linux = std.os.linux;
 
-/// Zig 0.16 has no portable futex, so raw Linux syscall; elsewhere the yield
-/// loop, correct but wasteful.
-const can_park = builtin.os.tag == .linux;
+/// Zig has no portable futex: the raw Linux syscall, or Windows' futex
+/// equivalent (ntdll's RtlWaitOnAddress, behind kernel32's WaitOnAddress);
+/// elsewhere the yield loop, correct but wasteful.
+const can_park = builtin.os.tag == .linux or builtin.os.tag == .windows;
 
 const wait_op: linux.FUTEX_OP = .{ .cmd = .WAIT, .private = true };
 const wake_op: linux.FUTEX_OP = .{ .cmd = .WAKE, .private = true };
 
 /// Sleeps until `v` != `expect`; returns at once if already so (closes the publish race).
 fn park(v: *std.atomic.Value(u32), expect: u32) void {
+    if (builtin.os.tag == .windows) {
+        // Same contract: compares *v with `expect` and sleeps only while they are equal.
+        _ = std.os.windows.ntdll.RtlWaitOnAddress(&v.raw, &expect, @sizeOf(u32), null);
+        return;
+    }
     _ = linux.futex_4arg(&v.raw, wait_op, expect, null);
 }
 
 fn unparkAll(v: *std.atomic.Value(u32)) void {
+    if (builtin.os.tag == .windows) return std.os.windows.ntdll.RtlWakeAddressAll(&v.raw);
     _ = linux.futex_3arg(&v.raw, wake_op, std.math.maxInt(i32));
 }
 
@@ -138,7 +145,7 @@ pub const Pool = struct {
     }
 };
 
-/// Spins before a worker parks (Linux; yields elsewhere) or the submitter yields;
+/// Spins before a worker parks (Linux, Windows; yields elsewhere) or the submitter yields;
 /// covers a histogram chunk, past which the core goes back.
 pub const spin_budget: u32 = 8192;
 

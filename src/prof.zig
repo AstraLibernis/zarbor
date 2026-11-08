@@ -43,9 +43,21 @@ pub const Phase = enum {
 };
 
 pub inline fn now() u64 {
+    if (@import("builtin").os.tag == .windows) return windowsNow();
     var ts: linux.timespec = undefined;
     _ = linux.clock_gettime(.MONOTONIC, &ts);
     return @as(u64, @intCast(ts.sec)) * 1_000_000_000 + @as(u64, @intCast(ts.nsec));
+}
+
+/// Monotonic ns from QueryPerformanceCounter; its frequency is fixed at boot.
+fn windowsNow() u64 {
+    const ntdll = std.os.windows.ntdll;
+    var ticks: i64 = 0;
+    var freq: i64 = 0;
+    _ = ntdll.RtlQueryPerformanceCounter(&ticks);
+    _ = ntdll.RtlQueryPerformanceFrequency(&freq);
+    if (freq <= 0) return 0; // documented never to happen since XP; a zero clock beats a divide by zero
+    return @intCast(@as(u128, @intCast(ticks)) * std.time.ns_per_s / @as(u128, @intCast(freq)));
 }
 
 /// Off unless `--profile`, keeping timestamp calls out of ordinary runs.

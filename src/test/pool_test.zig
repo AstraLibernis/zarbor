@@ -68,6 +68,45 @@ test "workers park and wake correctly across an idle gap" {
     for (vals) |v| try testing.expectEqual(@as(u32, 3), v);
 }
 
+test "idle helpers really park (Linux futex, Windows WaitOnAddress) and every round still completes" {
+    // Asserts the mechanism, not only the result: after a gap every helper is counted in
+    // `parked` (asleep, not spinning or yielding), and the next round wakes them all and
+    // covers each index exactly once. At 1 (no helpers), 3 and 16 threads.
+    const builtin = @import("builtin");
+    const parks = builtin.os.tag == .linux or builtin.os.tag == .windows;
+    const gpa = testing.allocator;
+    for ([_]u32{ 1, 3, 16 }) |threads| {
+        const pool = try Pool.init(gpa, threads);
+        defer pool.deinit();
+        const n = 50_000;
+        const vals = try gpa.alloc(u32, n);
+        defer gpa.free(vals);
+        @memset(vals, 0);
+        const Ctx = struct {
+            vals: []u32,
+            fn run(ctx: *anyopaque, worker: usize, begin: usize, end: usize) void {
+                _ = worker;
+                const self: *@This() = @ptrCast(@alignCast(ctx));
+                for (self.vals[begin..end]) |*v| v.* += 1;
+            }
+        };
+        var ctx = Ctx{ .vals = vals };
+        const rounds = 4;
+        for (0..rounds) |_| {
+            pool.parallelFor(n, &ctx, Ctx.run, 7);
+            if (!parks or pool.threads.len == 0) continue;
+            // Bounded wait (2 s) for every helper to fall asleep.
+            var waited: u32 = 0;
+            while (pool.parked.load(.acquire) < pool.threads.len) : (waited += 1) {
+                if (waited >= 2000) return error.HelpersNeverParked;
+                try testing.io.sleep(.fromMilliseconds(1), .awake);
+            }
+            try testing.expectEqual(pool.threads.len, pool.parked.load(.acquire));
+        }
+        for (vals) |v| try testing.expectEqual(@as(u32, rounds), v);
+    }
+}
+
 test "parallelFor is reusable across rounds" {
     const gpa = testing.allocator;
     const pool = try Pool.init(gpa, 4);
