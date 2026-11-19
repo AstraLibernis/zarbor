@@ -195,7 +195,7 @@ const PredictCtx = struct {
             for (begin..end) |r| @memcpy(out[(r - begin) * k ..][0..k], if (init.len != 0) init[r * k ..][0..k] else m.class_base);
             for (m.trees.items, 0..) |t, i| {
                 const c = i % k;
-                for (begin..end) |r| out[(r - begin) * k + c] += t.predictBinned(self.ds, r);
+                t.addPredictions(self.ds, begin, end - begin, out[c..], k);
             }
             if (self.prob) for (begin..end) |r| softmaxRow(out[(r - begin) * k ..][0..k]);
             return;
@@ -205,7 +205,7 @@ const PredictCtx = struct {
         // Bit-exact: same trees, same order, same f32 rounding per row.
         if (init.len != 0) @memcpy(out, init[begin..end]) else @memset(out, m.base_score);
         for (m.trees.items) |t| {
-            for (out, begin..) |*o, r| o.* += t.predictBinned(self.ds, r);
+            t.addPredictions(self.ds, begin, out.len, out, 1);
         }
         if (self.prob) switch (m.objective) {
             .logistic => for (out) |*v| {
@@ -461,8 +461,7 @@ const ApplyAllCtx = struct {
     fn run(ctx: *anyopaque, worker: usize, begin: usize, end: usize) void {
         _ = worker;
         const self: *ApplyAllCtx = @ptrCast(@alignCast(ctx));
-        var r = begin;
-        while (r < end) : (r += 1) self.raw[r * self.stride + self.off] += self.t.predictBinned(self.ds, r);
+        self.t.addPredictions(self.ds, begin, end - begin, self.raw[begin * self.stride + self.off ..], self.stride);
     }
 };
 
@@ -496,8 +495,7 @@ const ValidCtx = struct {
     fn run(ctx: *anyopaque, worker: usize, begin: usize, end: usize) void {
         _ = worker;
         const self: *ValidCtx = @ptrCast(@alignCast(ctx));
-        var r = begin;
-        while (r < end) : (r += 1) self.raw[r * self.stride + self.off] += self.t.predictBinned(self.ds, r);
+        self.t.addPredictions(self.ds, begin, end - begin, self.raw[begin * self.stride + self.off ..], self.stride);
     }
 };
 

@@ -91,7 +91,7 @@ const PredictCtx = struct {
         // each `out[r]` sums the same trees in the same order, rounding to f32 per step.
         @memset(out, 0);
         for (self.m.trees.items) |t| {
-            for (out, begin..) |*o, r| o.* += t.predictBinned(self.ds, r);
+            t.addPredictions(self.ds, begin, out.len, out, 1);
         }
         for (out) |*o| o.* *= inv;
     }
@@ -110,8 +110,7 @@ const AccumCtx = struct {
     fn run(ctx: *anyopaque, worker: usize, begin: usize, end: usize) void {
         _ = worker;
         const self: *AccumCtx = @ptrCast(@alignCast(ctx));
-        var r = begin;
-        while (r < end) : (r += 1) self.sum[r] += self.t.predictBinned(self.ds, r);
+        self.t.addPredictions(self.ds, begin, end - begin, self.sum[begin..end], 1);
     }
 };
 

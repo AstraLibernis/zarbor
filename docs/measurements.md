@@ -331,3 +331,39 @@ should read 558 and 436; binshape's `WIDTHS` is corrected.
 ### GOSS ranking-key test
 - Original comment: "LightGBM's goss.hpp ranks by |g * h| where the paper -- and LightGBM's own `top_rate` docs -- say |g|. Worth 0.0012 AUC on the EV set, which is the whole of the one parity gap in docs/archive/arena.md. See docs/archive/goss.md."
 - Introduced: 59ce1af (2026-09-23) — `git blame`
+
+## Fast paths from the zstrata-bench cross-check (2026-11-19)
+
+Native Windows, Ryzen 7 9800X3D, Zig 0.17.1 ReleaseFast. Generated data: 28 numeric features of
+255 bins, logistic, 100 rounds, through the library (`booster.train`, `Model.predict`), with the
+phase timers on. Three runs each; the spread was under 3% for the phase and predict rows and up
+to 6% for whole fits. The model's predictions are identical before and after (sum of scores
+equal to every printed digit; `src/test/fastpath_test.zig` holds both paths bit for bit).
+
+### Tree walk with one compare per level (`Tree.predictPlain`, `Tree.addPredictions`)
+- `predictBinned` takes up to three conditional jumps per level. For trees made only of numeric
+  splits and constant leaves the walk is now one unsigned compare per level, the form
+  `partition.zig` already used.
+- Predict 500,000 rows, 100 trees of depth 6: 924 -> 462 ms on one thread (2.0x), 84.4 -> 64.6 ms
+  on sixteen (1.3x; sixteen threads on eight cores gain little once the mispredictions are gone).
+- Also tried, no gain: a fixed number of steps per tree with leaves stepping to themselves
+  (447 ms against 457 ms on one thread, equal on sixteen), and walking the trees over blocks of
+  256, 1,024 or 4,096 rows instead of the whole chunk (within 3% either way). The trees-outer
+  order over a pool chunk stays.
+
+### Split scan in two passes (`split.scanSums`)
+- Running sums first into three plain arrays, then the gain of eight thresholds at a time. Used
+  when `alpha == 0`, there is no `max_delta_step` and the feature has at most 258 bins; other
+  cases take the one-by-one scan.
+- `best_split` phase: 106 -> 63 ms at 500,000 rows and depth 6 (1.7x); 440 -> 273 ms at 100,000
+  rows and depth 10 (1.6x), where it was 36% of the fit. Whole fit at depth 10: about
+  1,300 -> 1,000 ms.
+
+### Checked and left alone
+- Gradients: 0.5 to 0.7% of a fit for logistic and squared error (6% for poisson). Widening the
+  logistic kernel from 8 to 16 lanes would not show.
+- `hist.parallel_threshold` (with `partition.parallel_partition_min` moved in step, as the two
+  are tied): raising it from 512 to 2,048 / 4,096 / 8,192 / 16,384 made 100,000 rows at depth 10
+  faster (about 1,100 -> 830 / 660 / 560 / 520 ms) and 2,000,000 rows at depth 8 slower (about
+  2,300 -> 2,900 / 3,400 / 4,200 / 5,000 ms). No single value wins; 512 stays. A rule that
+  depends on the node count is the open question.

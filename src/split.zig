@@ -302,6 +302,91 @@ fn bestCatSplit(
     };
 }
 
+/// Candidates one `scanSums` call can hold.
+const scan_bins = 256;
+const scan_lanes = 8;
+const MissingSide = enum { left, right, larger };
+
+/// The threshold scan in two passes: running sums into three plain arrays, then the gain of
+/// `scan_lanes` thresholds at a time. Same arithmetic per threshold as `consider` and the same
+/// first-strictly-better rule, so it picks the same split bit for bit. Only for `alpha == 0`
+/// and no `max_delta_step` (the score is then `g * g / (h + lambda)`).
+fn scanSums(
+    best: *Split,
+    fid: u32,
+    h: []const Bin,
+    nb: usize,
+    start: Bin,
+    side: MissingSide,
+    total: Bin,
+    parent_score: f64,
+    p: SplitParams,
+) void {
+    const V = @Vector(scan_lanes, f64);
+    const n = nb - 2; // thresholds 1 .. nb - 2
+    std.debug.assert(n <= scan_bins);
+    var gs: [scan_bins + scan_lanes]f64 = undefined;
+    var hs: [scan_bins + scan_lanes]f64 = undefined;
+    var ns: [scan_bins + scan_lanes]f64 = undefined;
+    var acc = start;
+    for (0..n) |k| {
+        acc = acc.add(h[k + 1]);
+        gs[k] = acc.g;
+        hs[k] = acc.h;
+        ns[k] = acc.n;
+    }
+    // Padding lanes fail the row-count test whatever `min_child_samples` is.
+    for (n..n + scan_lanes) |k| {
+        gs[k] = 0;
+        hs[k] = 0;
+        ns[k] = -1;
+    }
+    const tg: V = @splat(total.g);
+    const th: V = @splat(total.h);
+    const tn: V = @splat(total.n);
+    const min_n: V = @splat(@floatFromInt(p.min_child_samples));
+    const min_h: V = @splat(p.min_child_weight);
+    const lambda: V = @splat(p.lambda);
+    const less: V = @splat(parent_score);
+    const min_gain: V = @splat(p.min_split_gain);
+    const none: V = @splat(-std.math.inf(f64));
+    var k: usize = 0;
+    while (k < n) : (k += scan_lanes) {
+        const gl: V = gs[k..][0..scan_lanes].*;
+        const hl: V = hs[k..][0..scan_lanes].*;
+        const nl: V = ns[k..][0..scan_lanes].*;
+        const gr = tg - gl;
+        const hr = th - hl;
+        const nr = tn - nl;
+        const gain = (gl * gl) / (hl + lambda) + (gr * gr) / (hr + lambda) - less - min_gain;
+        const ok = @select(bool, nl >= min_n, nr >= min_n, @as(@Vector(scan_lanes, bool), @splat(false)));
+        const ok_h = @select(bool, hl >= min_h, hr >= min_h, @as(@Vector(scan_lanes, bool), @splat(false)));
+        const real = @select(bool, ok, ok_h, @as(@Vector(scan_lanes, bool), @splat(false)));
+        // A gain that is not a number never wins a `>` test; make that so for the maximum too.
+        const usable = @select(bool, real, gain == gain, @as(@Vector(scan_lanes, bool), @splat(false)));
+        const masked = @select(f64, usable, gain, none);
+        if (!(@reduce(.Max, masked) > best.gain)) continue;
+        const lanes: [scan_lanes]f64 = masked;
+        for (lanes, 0..) |g, j| {
+            if (!(g > best.gain)) continue;
+            const left: Bin = .{ .g = gs[k + j], .h = hs[k + j], .n = ns[k + j] };
+            const right = total.sub(left);
+            best.* = .{
+                .feature = fid,
+                .threshold = @intCast(k + j + 1),
+                .missing_left = switch (side) {
+                    .left => true,
+                    .right => false,
+                    .larger => left.n >= right.n,
+                },
+                .gain = g,
+                .left = left,
+                .right = right,
+            };
+        }
+    }
+}
+
 /// Best split for one node over `features`. Bin 0 holds the missing mass; it is a threshold only in
 /// the missing-vs-present split (`threshold = 0`, missing left).
 /// With missing rows at this node a feature is scanned twice (missing left, then right), learning
@@ -312,6 +397,30 @@ fn bestCatSplit(
 /// only in the test half). With no evidence, send missing to the larger child: it holds more of the
 /// node, so it is the smaller bet.
 pub fn bestSplit(
+    bank: *const Bank,
+    hist: []const Bin,
+    ds: *const Dataset,
+    features: []const u32,
+    total: Bin,
+    p: SplitParams,
+) Split {
+    return bestSplitWith(true, bank, hist, ds, features, total, p);
+}
+
+/// `bestSplit` with every threshold scored one at a time. The tests hold `bestSplit` to this.
+pub fn bestSplitOneByOne(
+    bank: *const Bank,
+    hist: []const Bin,
+    ds: *const Dataset,
+    features: []const u32,
+    total: Bin,
+    p: SplitParams,
+) Split {
+    return bestSplitWith(false, bank, hist, ds, features, total, p);
+}
+
+fn bestSplitWith(
+    comptime two_pass: bool,
     bank: *const Bank,
     hist: []const Bin,
     ds: *const Dataset,
@@ -342,6 +451,16 @@ pub fn bestSplit(
                 var scratch: [cat_scratch_small]CatKey = undefined;
                 bestCatSplit(&best, fid, h, nb, total, p, &scratch);
             } else bestCatSplitWide(&best, fid, h, nb, total, p);
+            continue;
+        }
+
+        if (two_pass and p.alpha == 0 and p.max_delta_step <= 0 and nb <= scan_bins + 2) {
+            if (missing.n == 0) {
+                scanSums(&best, fid, h, nb, .{}, .larger, total, parent_score, p);
+            } else {
+                scanSums(&best, fid, h, nb, missing, .left, total, parent_score, p);
+                scanSums(&best, fid, h, nb, .{}, .right, total, parent_score, p);
+            }
             continue;
         }
 

@@ -378,6 +378,51 @@ pub const Tree = struct {
         }
         return v;
     }
+
+    /// True when every split is a numeric threshold and every leaf a constant, so `predictPlain`
+    /// decides each row exactly as `predictBinned` does. One pass over the nodes.
+    pub fn isPlain(t: *const Tree) bool {
+        if (t.lin.len != 0 or t.combos.len != 0 or t.cat_ids.len != 0) return false;
+        for (t.nodes) |n| {
+            if (n.is_leaf) {
+                if (n.n_lin != 0) return false;
+                continue;
+            }
+            if (n.kind != .split or n.is_cat) return false;
+            // The one-compare test below cannot express "bin 0 goes right, nothing else goes left".
+            if (n.threshold == 0 and !n.missing_left) return false;
+        }
+        return true;
+    }
+
+    /// `predictBinned` for a plain tree (`isPlain`). Each level is one unsigned compare,
+    /// `(bin - lo) <= (threshold - lo)` with `lo = 1` when missing goes right (bin 0 wraps to the
+    /// top and fails) and `lo = 0` when it goes left, the form partition.zig's `NumTest` uses.
+    /// `predictBinned` takes up to three conditional jumps per level, which mispredict near a
+    /// good split; this measured 2.0x faster on one thread and 1.3x on sixteen (docs/measurements.md).
+    pub fn predictPlain(t: *const Tree, ds: *const Dataset, row: usize) f32 {
+        const rb = ds.bins_rm[row * ds.n_features ..][0..ds.n_features];
+        var n = &t.nodes[0];
+        while (!n.is_leaf) {
+            const lo: u32 = @intFromBool(!n.missing_left);
+            const left = @as(u32, rb[n.feature]) -% lo <= @as(u32, n.threshold) -% lo;
+            n = &t.nodes[if (left) n.left else n.right];
+        }
+        return n.weight;
+    }
+
+    /// Adds this tree's raw score for rows `first_row ..` to `out[0]`, `out[stride]`,
+    /// `out[2 * stride]`, ... (`count` rows), choosing the plain walk when the tree allows it.
+    /// Same value per row as `predictBinned`.
+    pub fn addPredictions(t: *const Tree, ds: *const Dataset, first_row: usize, count: usize, out: []f32, stride: usize) void {
+        if (count == 0) return;
+        std.debug.assert(stride != 0 and out.len > (count - 1) * stride);
+        if (t.isPlain()) {
+            for (0..count) |i| out[i * stride] += t.predictPlain(ds, first_row + i);
+        } else {
+            for (0..count) |i| out[i * stride] += t.predictBinned(ds, first_row + i);
+        }
+    }
 };
 
 /// A leaf's contiguous row span, so the booster updates raw scores by range, not per-row traversal.

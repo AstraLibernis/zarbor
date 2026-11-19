@@ -158,7 +158,7 @@ const TreeCtx = struct {
             for (begin..end) |r| @memcpy(out[(r - begin) * k ..][0..k], if (init.len != 0) init[r * k ..][0..k] else b.class_base);
             for (b.trees, 0..) |t, i| {
                 const c = i % k;
-                for (begin..end) |r| out[(r - begin) * k + c] += t.predictBinned(self.ds, r);
+                t.addPredictions(self.ds, begin, end - begin, out[c..], k);
             }
             if (self.link) for (begin..end) |r| booster.softmaxRow(out[(r - begin) * k ..][0..k]);
             return;
@@ -172,7 +172,7 @@ const TreeCtx = struct {
         // A boosted model adds each row's own starting score when the rows carry one.
         if (b.kind == .gbdt and self.ds.init.len != 0) @memcpy(out, self.ds.init[begin..end]) else @memset(out, if (b.kind == .gbdt) b.base_score else 0);
         for (b.trees) |t| {
-            for (out, begin..) |*o, r| o.* += t.predictBinned(self.ds, r);
+            t.addPredictions(self.ds, begin, out.len, out, 1);
         }
         switch (b.kind) {
             .gbdt => if (self.link) switch (b.objective) {
