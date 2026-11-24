@@ -364,6 +364,24 @@ pub const Trainer = struct {
         try t.download(.params, std.mem.sliceAsBytes(out));
     }
 
+    /// Copies the learning state (parameters, Adam moments, step) out.
+    pub fn saveState(t: *Trainer, params: []f32, m: []f32, v: []f32, step: *u32) !void {
+        std.debug.assert(params.len == t.pop * t.pc and m.len == params.len and v.len == params.len);
+        try t.download(.params, std.mem.sliceAsBytes(params));
+        try t.download(.m, std.mem.sliceAsBytes(m));
+        try t.download(.v, std.mem.sliceAsBytes(v));
+        step.* = t.t;
+    }
+
+    /// Puts a saved learning state back on the card.
+    pub fn restoreState(t: *Trainer, params: []const f32, m: []const f32, v: []const f32, step: u32) !void {
+        std.debug.assert(params.len == t.pop * t.pc and m.len == params.len and v.len == params.len);
+        try t.upload(.params, std.mem.sliceAsBytes(params));
+        try t.upload(.m, std.mem.sliceAsBytes(m));
+        try t.upload(.v, std.mem.sliceAsBytes(v));
+        t.t = step;
+    }
+
     /// The gradient of the last step, P blocks back to back. Adam hides the
     /// scale of a gradient, so tests check it directly.
     pub fn readGrad(t: *Trainer, out: []f32) !void {

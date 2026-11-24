@@ -87,7 +87,103 @@ pub const Trainer = union(Backend) {
             .vk => |*b| try b.readParams(out),
         }
     }
+
+    /// The trainer's whole learning state: every network's parameters, the
+    /// optimiser's two running averages, and its step count. Taking one and
+    /// restoring it later puts the trainer back exactly (same next steps),
+    /// on either backend. Used for keeping the best point of a run (early
+    /// stopping) and for refusing a worse network (a ratchet). Caller owns
+    /// the state: `deinit` it.
+    pub fn snapshot(t: *Trainer, gpa: Allocator) !State {
+        const n = t.population() * t.spec().paramCount();
+        var st: State = .{ .params = try gpa.alloc(f32, n), .m = &.{}, .v = &.{}, .step = 0 };
+        errdefer gpa.free(st.params);
+        st.m = try gpa.alloc(f32, n);
+        errdefer gpa.free(st.m);
+        st.v = try gpa.alloc(f32, n);
+        errdefer gpa.free(st.v);
+        try t.save(&st);
+        return st;
+    }
+
+    /// Overwrites an existing state (same trainer shape) without allocating.
+    pub fn save(t: *Trainer, st: *State) !void {
+        switch (t.*) {
+            .cpu => |*b| {
+                @memcpy(st.params, b.params);
+                @memcpy(st.m, b.m);
+                @memcpy(st.v, b.v);
+                st.step = b.t;
+            },
+            .vk => |*b| try b.saveState(st.params, st.m, st.v, &st.step),
+        }
+    }
+
+    /// Puts a saved state back.
+    pub fn restore(t: *Trainer, st: *const State) !void {
+        switch (t.*) {
+            .cpu => |*b| {
+                @memcpy(b.params, st.params);
+                @memcpy(b.m, st.m);
+                @memcpy(b.v, st.v);
+                b.t = st.step;
+            },
+            .vk => |*b| try b.restoreState(st.params, st.m, st.v, st.step),
+        }
+    }
 };
+
+pub const State = struct {
+    params: []f32,
+    m: []f32,
+    v: []f32,
+    step: u32,
+
+    pub fn deinit(st: *State, gpa: Allocator) void {
+        gpa.free(st.params);
+        gpa.free(st.m);
+        gpa.free(st.v);
+        st.* = undefined;
+    }
+};
+
+test "snapshot and restore put the trainer back exactly, on both backends" {
+    const a = std.testing.allocator;
+    const s: Spec = .{ .inputs = 5, .layers = &.{ .{ .width = 9, .act = .relu }, .{ .width = 2, .act = .identity } }, .loss = .mse };
+    var x: [30 * 5]f32 = undefined;
+    var y: [30 * 2]f32 = undefined;
+    var prng: std.Random.DefaultPrng = .init(4);
+    for (&x) |*v| v.* = prng.random().float(f32) - 0.5;
+    for (&y) |*v| v.* = prng.random().float(f32);
+    const dev: ?*vulkan.Device = vulkan.Device.init(a) catch null;
+    defer if (dev) |d| d.deinit(a);
+    for ([_]Backend{ .cpu, .vk }) |b| {
+        if (b == .vk and dev == null) continue;
+        var t: Trainer = try .init(a, std.testing.io, s, &.{ 0.01, 0.03 }, 5, .{ .backend = b, .device = dev });
+        defer t.deinit();
+        try t.setData(&x, &y, 30);
+        var l: [2]f32 = undefined;
+        try t.train(3, 10, &l);
+        var st = try t.snapshot(a);
+        defer st.deinit(a);
+        // Two runs of the same 4 steps from the snapshot end identically.
+        const n = 2 * s.paramCount();
+        const p1 = try a.alloc(f32, n);
+        defer a.free(p1);
+        const p2 = try a.alloc(f32, n);
+        defer a.free(p2);
+        try t.train(4, 10, &l);
+        try t.readParams(p1);
+        try t.restore(&st);
+        const back = try a.alloc(f32, n);
+        defer a.free(back);
+        try t.readParams(back);
+        try std.testing.expectEqualSlices(f32, st.params, back);
+        try t.train(4, 10, &l);
+        try t.readParams(p2);
+        try std.testing.expectEqualSlices(f32, p1, p2);
+    }
+}
 
 test "same_start gives every network the same starting parameters, on both backends" {
     const a = std.testing.allocator;

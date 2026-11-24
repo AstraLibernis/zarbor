@@ -16,8 +16,16 @@ pub const Trainer = trainer.Trainer;
 pub const placement = @import("placement.zig");
 pub const eval = @import("eval.zig");
 pub const sweep = @import("sweep.zig");
+pub const data = @import("data.zig");
+pub const fit = @import("fit.zig");
+pub const targets = @import("targets.zig");
+pub const model = @import("model.zig");
 
 test {
+    _ = data;
+    _ = fit;
+    _ = targets;
+    _ = model;
     _ = sweep;
     _ = eval;
     _ = trainer;

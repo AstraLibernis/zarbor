@@ -64,6 +64,24 @@ each judged by measurement against the step before):
 | N7 | Data bigger than video memory: streaming, and buffers past 4 GiB | the 16 GB card and the 4 GiB per-buffer wall (zvklab open item) |
 | N8 | More layer types (embeddings first; zvklab had per-network tables) | only when a project asks |
 
+### N9: the training methods zweave measured (2026-11-24, owner: "Apply all we've learned to zneuro ... The methods are always the same. The data and target are what change.")
+
+Done: `fit` (shuffle, held-back part, early stopping, best point kept),
+`data` (shuffle, split, augment by index maps, replay window),
+`Trainer.snapshot/save/restore` on both backends, `targets.lambdaReturn`,
+`eval.predictMean`, `model` files, and the `zneuro train` / `predict`
+commands. zweave now uses these instead of its own copies, and reproduces
+its recorded results exactly.
+
+Checked with the command alone, only data and targets changing: tight
+spirals (2 inputs, 2 classes) 100% held back with ReLU in 0.13 s (tanh
+stopped at 63%); 40,000 positions of 4×4 three-in-a-row with the solver's
+exact win/draw/loss 92.4% held back (always "win" scores 83%), 94.7% with an
+ensemble of 4.
+
+Measured but left in zweave (specific to games): look-ahead search,
+league of past champions, curriculum of start positions.
+
 ## What users taught it
 
 zneuro and the projects that use it improve each other: whatever a user
@@ -78,6 +96,12 @@ change.
 | 2026-11-24 | A recognition network needs its loss on data it did not train on, the best of a population by that loss, and outputs as probabilities | zweave M3 | `eval.loss`, `eval.best`, `eval.softmaxGroups` (any backend's parameters) |
 | 2026-11-24 | The best of a population's learning rates sat on the grid's edge in every round, so the optimum could lie outside it | zweave M3 | `sweep.run`: when the best rate is on an edge, the grid moves past it and trains again |
 | 2026-11-24 | Population members each start from their own seed, so at small rates a sweep compares starting points, not rates (it picked 1e-5 over 1e-4 on an easy problem) | `sweep` test | `Options.same_start`: every member starts from the same parameters; the sweep turns it on |
+| 2026-11-24 | Batches are taken in storage order: spiral points stored arm by arm stalled most runs near 60% | zweave Part 1 | `data.shuffle`; `fit` shuffles by default |
+| 2026-11-24 | Three times the training per round over-learned (77% → 65% of moves right on a solved game); the same budget with early stopping reached 82-84% and ran fastest | zweave Parts 4 and 6 | `fit`: held-back part, checks, patience, best point kept |
+| 2026-11-24 | A ratchet (keep a new network only if not worse) and early stopping both need to put the trainer back exactly | zweave Part 4 | `Trainer.snapshot`, `save`, `restore`: parameters, Adam moments and step, on both backends |
+| 2026-11-24 | Showing every example in its symmetric forms beat the baseline loop; a memory of 10 rounds beat 5 and beat all | zweave Parts 4 and 5 | `data.augment` (index maps), `data.Replay` (window of rounds) |
+| 2026-11-24 | Final result vs one-step TD vs a blend is one number, measured per problem (final result won in 9-move games) | zweave Part 4 | `targets.lambdaReturn` |
+| 2026-11-24 | An ensemble's answer is its members' average; a trained model must outlive the run that trained it | zweave Part 5; `zneuro train` | `eval.predictMean`; `model.encode`/`decode`; `zneuro train`, `zneuro predict` |
 
 Not planned: ROCm/HIP. The driver ships the HIP runtime but not the SDK
 (compiler, headers, rocBLAS); the SDK is a system-wide install, and Vulkan

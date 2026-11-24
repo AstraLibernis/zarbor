@@ -69,6 +69,53 @@ pub fn softmaxGroups(s: Spec, out: []f32) void {
     }
 }
 
+/// An ensemble's answer for `rows` rows: the average over the population's
+/// networks (P blocks of parameters). For a softmax spec the members'
+/// probabilities are averaged, so `out` holds probabilities; otherwise the
+/// raw outputs are. `out` is rows × outputs.
+pub fn predictMean(gpa: Allocator, s: Spec, params_all: []const f32, x: []const f32, rows: usize, out: []f32) Allocator.Error!void {
+    const pc = s.paramCount();
+    std.debug.assert(params_all.len % pc == 0 and params_all.len > 0);
+    const pop = params_all.len / pc;
+    const n_out = s.outputs();
+    std.debug.assert(out.len == rows * n_out);
+    const acts = try gpa.alloc(f32, s.totalWidth());
+    defer gpa.free(acts);
+    const one = try gpa.alloc(f32, n_out);
+    defer gpa.free(one);
+    @memset(out, 0);
+    const inv = 1 / @as(f32, @floatFromInt(pop));
+    for (0..rows) |r| {
+        const o = out[r * n_out ..][0..n_out];
+        for (0..pop) |p| {
+            cpu.forward(s, params_all[p * pc ..][0..pc], x[r * s.inputs ..][0..s.inputs], 1, one, acts);
+            if (s.loss == .softmax_groups) softmaxGroups(s, one);
+            for (o, one) |*a, b| a.* += b * inv;
+        }
+    }
+}
+
+test "predictMean of a population of one equals its single prediction; two average" {
+    const a = std.testing.allocator;
+    const s: Spec = .{ .inputs = 2, .layers = &.{ .{ .width = 3, .act = .tanh }, .{ .width = 2, .act = .identity } }, .loss = .mse };
+    const pc = s.paramCount();
+    const ps = try a.alloc(f32, 2 * pc);
+    defer a.free(ps);
+    spec_mod.initParams(s, 1, ps[0..pc]);
+    spec_mod.initParams(s, 2, ps[pc..]);
+    const x = [_]f32{ 0.3, -0.7 };
+    var acts: [5]f32 = undefined;
+    var o1: [2]f32 = undefined;
+    var o2: [2]f32 = undefined;
+    cpu.forward(s, ps[0..pc], &x, 1, &o1, &acts);
+    cpu.forward(s, ps[pc..], &x, 1, &o2, &acts);
+    var m: [2]f32 = undefined;
+    try predictMean(a, s, ps[0..pc], &x, 1, &m);
+    try std.testing.expectEqualSlices(f32, &o1, &m);
+    try predictMean(a, s, ps, &x, 1, &m);
+    for (m, o1, o2) |v, p, q| try std.testing.expectApproxEqAbs((p + q) / 2, v, 1e-6);
+}
+
 fn logSumExp(z: []const f32) f32 {
     var m = z[0];
     for (z) |v| m = @max(m, v);
