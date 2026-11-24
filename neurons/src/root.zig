@@ -8,10 +8,12 @@
 pub const spec = @import("spec.zig");
 pub const Spec = spec.Spec;
 pub const reference = @import("reference.zig");
+pub const cpu = @import("cpu.zig");
 pub const vulkan = @import("vulkan.zig");
 
 test {
     _ = spec;
     _ = reference;
+    _ = cpu;
     _ = vulkan;
 }

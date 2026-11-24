@@ -22,6 +22,14 @@ pub fn build(b: *std.Build) void {
         .imports = &.{.{ .name = "vulkan", .module = vulkan }},
     });
 
+    // The pool straight from its file: zstrata's library module would put
+    // lib/simd.zig in a second module next to gpu.zig's own import of it.
+    const pool = b.createModule(.{
+        .root_source_file = zstrata_dep.path("src/cpu/pool.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
     // The library other projects import as "zneuro".
     const mod = b.addModule("zneuro", .{
         .root_source_file = b.path("src/root.zig"),
@@ -29,7 +37,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .link_libc = true,
         .imports = &.{
-            .{ .name = "zstrata", .module = zstrata_dep.module("zstrata") },
+            .{ .name = "pool", .module = pool },
             .{ .name = "gpu", .module = gpu },
         },
     });

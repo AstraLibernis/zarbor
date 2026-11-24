@@ -48,7 +48,7 @@ zstrata's speed playbook:
 | # | What | Gate | Status |
 | --- | --- | --- | --- |
 | N0 | Repo, spec, reference backend, gradient check, Vulkan smoke test | finite-difference check passes; the card answers | done 2026-11-24 |
-| N1 | Fast CPU backend (16-wide, pool) | matches reference; speed measured vs reference | |
+| N1 | Fast CPU backend (16-wide, pool) | matches reference; speed measured vs reference | done 2026-11-24: 13x / 78x |
 | N2 | Vulkan backend, one-submit training | matches reference; speed measured | |
 | N3 | Populations of P networks | P nets agree with P separate runs | |
 | N4 | Placement by measurement | `auto` picks the measured winner on the grid | |
