@@ -54,6 +54,20 @@ zstrata's speed playbook:
 | N4 | Placement by measurement | `auto` picks the measured winner on the grid | |
 | Z | zweave M3 uses zneuro | network arm beats the M2 grammar on held-out | |
 
+After v0, toward the whole GPU (each step only when a project needs it, and
+each judged by measurement against the step before):
+
+| # | What | Why |
+| --- | --- | --- |
+| N5 | Small networks fast on the card: weights in registers, several small nets per subgroup, wave64 | zvklab M10 measured 2-7x from packing nets below width 64; wave64 doubles fp32 |
+| N6 | Matrix units (cooperative matrix, fp16/bf16 with fp32 sums) for big layers | zvklab measured 210 TFLOP/s fp16 against 49.8 fp32 |
+| N7 | Data bigger than video memory: streaming, and buffers past 4 GiB | the 16 GB card and the 4 GiB per-buffer wall (zvklab open item) |
+| N8 | More layer types (embeddings first; zvklab had per-network tables) | only when a project asks |
+
+Not planned: ROCm/HIP. The driver ships the HIP runtime but not the SDK
+(compiler, headers, rocBLAS); the SDK is a system-wide install, and Vulkan
+reaches the same hardware, matrix units included.
+
 Licence: LGPL-3.0-or-later (`COPYING.LESSER`, with `COPYING` for the GPL it
 builds on). zstrata's Vulkan layer and pool were relicensed to LGPL for this
 (zstrata e48b187).
