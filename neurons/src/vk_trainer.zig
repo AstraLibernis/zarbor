@@ -347,6 +347,17 @@ pub const Trainer = struct {
         @memcpy(out, stage.mapped.?[0..out.len]);
     }
 
+    /// Every network starts from network 0's parameters (before training),
+    /// so the members of a population differ only in their learning rates.
+    pub fn sameStart(t: *Trainer) !void {
+        std.debug.assert(t.t == 0);
+        const all = try t.gpa.alloc(f32, t.pop * t.pc);
+        defer t.gpa.free(all);
+        try t.download(.params, std.mem.sliceAsBytes(all));
+        for (1..t.pop) |p| @memcpy(all[p * t.pc ..][0..t.pc], all[0..t.pc]);
+        try t.upload(.params, std.mem.sliceAsBytes(all));
+    }
+
     /// Every network's parameters, P blocks back to back.
     pub fn readParams(t: *Trainer, out: []f32) !void {
         std.debug.assert(out.len == t.pop * t.pc);

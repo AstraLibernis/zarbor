@@ -129,6 +129,13 @@ pub const Trainer = struct {
         t.* = undefined;
     }
 
+    /// Every network starts from network 0's parameters (before training),
+    /// so the members of a population differ only in their learning rates.
+    pub fn sameStart(t: *Trainer) void {
+        std.debug.assert(t.t == 0);
+        for (1..t.pop) |p| @memcpy(t.params[p * t.pc ..][0..t.pc], t.params[0..t.pc]);
+    }
+
     /// Borrowed: the data must outlive the training calls.
     pub fn setData(t: *Trainer, x: []const f32, y: []const f32, rows: usize) void {
         std.debug.assert(x.len == rows * t.spec.inputs and y.len == rows * t.spec.outputs());

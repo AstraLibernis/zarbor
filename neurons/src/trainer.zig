@@ -21,6 +21,11 @@ pub const Options = struct {
     /// Vulkan backend: the device (borrowed).
     device: ?*vulkan.Device = null,
     adam: spec_mod.Adam = .{},
+    /// All networks start from the same parameters (network 0's), so they
+    /// differ only in their learning rates. Off: each starts from its own
+    /// seed. A learning-rate sweep needs it on, or it compares starting
+    /// points instead of rates (zneuro.sweep found this).
+    same_start: bool = false,
 };
 
 pub const Trainer = union(Backend) {
@@ -29,10 +34,18 @@ pub const Trainer = union(Backend) {
 
     /// Network p starts from `spec.initParams(seed + p)` and learns at `lr[p]`.
     pub fn init(gpa: Allocator, io: std.Io, s: Spec, lr: []const f32, seed: u64, opts: Options) !Trainer {
-        return switch (opts.backend) {
+        var t: Trainer = switch (opts.backend) {
             .cpu => .{ .cpu = try .init(gpa, s, lr, seed, opts.adam, opts.pool) },
             .vk => .{ .vk = try .init(gpa, io, opts.device orelse return error.NoDevice, s, lr, seed, opts.adam) },
         };
+        if (opts.same_start) {
+            errdefer t.deinit();
+            switch (t) {
+                .cpu => |*b| b.sameStart(),
+                .vk => |*b| try b.sameStart(),
+            }
+        }
+        return t;
     }
 
     pub fn deinit(t: *Trainer) void {
@@ -75,6 +88,23 @@ pub const Trainer = union(Backend) {
         }
     }
 };
+
+test "same_start gives every network the same starting parameters, on both backends" {
+    const a = std.testing.allocator;
+    const s: Spec = .{ .inputs = 3, .layers = &.{ .{ .width = 5, .act = .tanh }, .{ .width = 2, .act = .identity } }, .loss = .mse };
+    const dev = vulkan.Device.init(a) catch return error.SkipZigTest;
+    defer dev.deinit(a);
+    for ([_]Backend{ .cpu, .vk }) |b| {
+        var t: Trainer = try .init(a, std.testing.io, s, &.{ 0.1, 0.2, 0.3 }, 9, .{ .backend = b, .device = dev, .same_start = true });
+        defer t.deinit();
+        const p = try a.alloc(f32, 3 * s.paramCount());
+        defer a.free(p);
+        try t.readParams(p);
+        const pc = s.paramCount();
+        try std.testing.expectEqualSlices(f32, p[0..pc], p[pc .. 2 * pc]);
+        try std.testing.expectEqualSlices(f32, p[0..pc], p[2 * pc ..]);
+    }
+}
 
 test "both backends through one type agree after a few steps" {
     const a = std.testing.allocator;

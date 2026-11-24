@@ -76,6 +76,8 @@ change.
 | 2026-11-24 | Adam is nearly blind to a gradient's scale: a kernel that forgot to divide by the batch passed every parameter test | zneuro N2 mutation check | Both backends test gradients directly (`readGrad`, `lastGrad`) |
 | 2026-11-24 | Every `train` call on the card paid ~1.15 ms extra (a fresh staging buffer and a submit of its own to read the losses); short calls drowned in it | `zneuro place` trials (N4) | Losses come back in the last submit through a kept staging buffer: 500 one-step calls 812.8 → 267.8 ms, per-call cost ~0.06 ms |
 | 2026-11-24 | A recognition network needs its loss on data it did not train on, the best of a population by that loss, and outputs as probabilities | zweave M3 | `eval.loss`, `eval.best`, `eval.softmaxGroups` (any backend's parameters) |
+| 2026-11-24 | The best of a population's learning rates sat on the grid's edge in every round, so the optimum could lie outside it | zweave M3 | `sweep.run`: when the best rate is on an edge, the grid moves past it and trains again |
+| 2026-11-24 | Population members each start from their own seed, so at small rates a sweep compares starting points, not rates (it picked 1e-5 over 1e-4 on an easy problem) | `sweep` test | `Options.same_start`: every member starts from the same parameters; the sweep turns it on |
 
 Not planned: ROCm/HIP. The driver ships the HIP runtime but not the SDK
 (compiler, headers, rocBLAS); the SDK is a system-wide install, and Vulkan
