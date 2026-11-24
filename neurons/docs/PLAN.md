@@ -51,7 +51,7 @@ zstrata's speed playbook:
 | N1 | Fast CPU backend (16-wide, pool) | matches reference; speed measured vs reference | done 2026-11-24: 13x / 78x |
 | N2 | Vulkan backend, one-submit training | matches reference; speed measured | done 2026-11-24: card 1.9x CPU at 1 M params, CPU 2x at zweave size |
 | N3 | Populations of P networks | P nets agree with P separate runs | done 2026-11-24: bit-identical; card wins from ~256 small nets |
-| N4 | Placement by measurement | `auto` picks the measured winner on the grid | |
+| N4 | Placement by measurement | `auto` picks the measured winner on the grid | done 2026-11-24: trials of the real job, cached; right on every clear case |
 | Z | zweave M3 uses zneuro | network arm beats the M2 grammar on held-out | |
 
 After v0, toward the whole GPU (each step only when a project needs it, and

@@ -11,6 +11,8 @@ const Pool = zneuro.cpu.Pool;
 
 const usage =
     \\usage: zneuro info
+    \\       zneuro place [--out FILE]   short trials vs long measurements of CPU and
+    \\                                   card on a grid of shapes; optionally save the trials
     \\       zneuro bench [--backend ref|cpu|vk] [--threads T] [--inputs I] [--hidden H]
     \\                    [--depth D] [--outputs O] [--pop P] [--batch B] [--steps S]
     \\
@@ -44,6 +46,9 @@ pub fn main(init: std.process.Init) !void {
         };
         defer d.deinit(init.gpa);
         try out.print("GPU: {s}\n", .{d.name()});
+    } else if (std.mem.eql(u8, cmd, "place")) {
+        const path: ?[]const u8 = if (argv.len == 4 and std.mem.eql(u8, argv[2], "--out")) argv[3] else null;
+        try place(init, out, path);
     } else if (std.mem.eql(u8, cmd, "bench")) {
         const b = parseBench(argv[2..]) catch {
             try out.writeAll(usage);
@@ -53,6 +58,73 @@ pub fn main(init: std.process.Init) !void {
     } else {
         try out.writeAll(usage);
     }
+}
+
+fn place(init: std.process.Init, out: *std.Io.Writer, path: ?[]const u8) !void {
+    const gpa = init.gpa;
+    const io = init.io;
+    const pl = zneuro.placement;
+    const cores = std.Thread.getCpuCount() catch 1;
+    const pool = try Pool.init(gpa, @intCast(@max(1, cores * 9 / 10)));
+    defer pool.deinit();
+    const dev = try zneuro.vulkan.Device.init(gpa);
+    defer dev.deinit(gpa);
+    var cache: pl.Cache = .init(gpa);
+    defer cache.deinit();
+
+    try out.print("{d} CPU threads, {s}. Per step, device already open.\n", .{ pool.workerCount(), dev.name() });
+    try out.writeAll("A short trial (5 ms a backend) against a long measurement (60 ms a backend).\n\n");
+    try out.writeAll("shape                          trial CPU   trial card   long CPU   long card  trial picks  long winner\n");
+    try out.flush();
+    var agree: usize = 0;
+    var close: usize = 0;
+    var trial_ns: f64 = 0;
+    for (pl.check_grid) |sh| {
+        var layers: [8]zneuro.spec.Layer = undefined;
+        const s = sh.spec(&layers);
+        const rows = 2048;
+        var prng: std.Random.DefaultPrng = .init(1);
+        const x = try gpa.alloc(f32, rows * s.inputs);
+        defer gpa.free(x);
+        const y = try gpa.alloc(f32, rows * s.outputs());
+        defer gpa.free(y);
+        for (x) |*v| v.* = prng.random().float(f32) * 2 - 1;
+        for (y) |*v| v.* = prng.random().float(f32);
+
+        const t0 = std.Io.Clock.awake.now(io);
+        const short = try pl.trial(gpa, io, pool, dev, s, sh.pop, sh.batch, x, y, rows, 5e6);
+        trial_ns += @floatFromInt(t0.durationTo(std.Io.Clock.awake.now(io)).nanoseconds);
+        const long = try pl.trial(gpa, io, pool, dev, s, sh.pop, sh.batch, x, y, rows, 60e6);
+        const pick = short.choose(1000, 0);
+        const winner = long.choose(1000, 0);
+        const tie = @max(long.gpu_ns, long.cpu_ns) / @min(long.gpu_ns, long.cpu_ns) < 1.15;
+        if (pick == winner) agree += 1 else if (tie) close += 1;
+        const k = try pl.key(gpa, s, sh.pop, sh.batch);
+        defer gpa.free(k);
+        try cache.put(k, short);
+        try out.print("{d}x{d}x{d}->{d} P={d} B={d}{s}  {d:>8.1} us  {d:>8.1} us  {d:>7.1} us  {d:>8.1} us  {s:>11}  {s:>11}{s}\n", .{
+            sh.inputs,       sh.hidden,       sh.depth,       sh.outputs,     sh.pop,         sh.batch,       pad(sh),
+            short.cpu_ns / 1e3, short.gpu_ns / 1e3, long.cpu_ns / 1e3, long.gpu_ns / 1e3,
+            @tagName(pick),  @tagName(winner), if (pick != winner and tie) "  (within 15%)" else if (pick != winner) "  DISAGREE" else "",
+        });
+        try out.flush();
+    }
+    try out.print("\nshort trial agrees with the long measurement on {d}/{d}; disagrees within 15% on {d}. Trials took {d:.2} s in all.\n", .{ agree, pl.check_grid.len, close, trial_ns / 1e9 });
+    if (path) |p| {
+        var buf: std.Io.Writer.Allocating = .init(gpa);
+        defer buf.deinit();
+        try cache.write(&buf.writer);
+        try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = p, .data = buf.written() });
+        try out.print("trials saved to {s}\n", .{p});
+    }
+}
+
+fn pad(sh: zneuro.placement.Shape) []const u8 {
+    var len: usize = 0;
+    for ([_]u64{ sh.inputs, sh.hidden, sh.depth, sh.outputs, sh.pop, sh.batch }) |v| len += std.fmt.count("{d}", .{v});
+    const used = len + 12;
+    const spaces = "                              ";
+    return spaces[0 .. 28 -| used];
 }
 
 fn parseBench(args: []const [:0]const u8) !Bench {

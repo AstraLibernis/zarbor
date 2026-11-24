@@ -339,27 +339,31 @@ pub const Trainer = struct {
 
     /// Predictions of network p for `rows` rows of `x`. Single-threaded.
     pub fn predict(t: *Trainer, p: usize, x: []const f32, rows: usize, out: []f32) void {
-        const s = t.spec;
-        const tw = s.totalWidth();
-        const n_out = s.outputs();
-        const acts = t.scratch[0..tw];
-        const params = t.params[p * t.pc ..][0..t.pc];
-        for (0..rows) |r| {
-            var in: []const f32 = x[r * s.inputs ..][0..s.inputs];
-            var at: usize = 0;
-            for (s.layers, 0..) |layer, l| {
-                const n_in = s.fanIn(l);
-                const w = params[s.weightOffset(l)..];
-                const b = params[s.biasOffset(l)..];
-                const o = acts[at..][0..layer.width];
-                for (o, 0..) |*ov, k| ov.* = act(layer.act, b[k] + dot(w[k * n_in ..][0..n_in], in));
-                in = o;
-                at += layer.width;
-            }
-            @memcpy(out[r * n_out ..][0..n_out], acts[tw - n_out .. tw]);
-        }
+        forward(t.spec, t.params[p * t.pc ..][0..t.pc], x, rows, out, t.scratch[0..t.spec.totalWidth()]);
     }
 };
+
+/// One network's outputs for `rows` rows of `x`, from its parameter block
+/// (any backend's). `acts` needs `s.totalWidth()` values.
+pub fn forward(s: Spec, params: []const f32, x: []const f32, rows: usize, out: []f32, acts: []f32) void {
+    std.debug.assert(params.len == s.paramCount() and acts.len >= s.totalWidth());
+    const tw = s.totalWidth();
+    const n_out = s.outputs();
+    for (0..rows) |r| {
+        var in: []const f32 = x[r * s.inputs ..][0..s.inputs];
+        var at: usize = 0;
+        for (s.layers, 0..) |layer, l| {
+            const n_in = s.fanIn(l);
+            const w = params[s.weightOffset(l)..];
+            const b = params[s.biasOffset(l)..];
+            const o = acts[at..][0..layer.width];
+            for (o, 0..) |*ov, k| ov.* = act(layer.act, b[k] + dot(w[k * n_in ..][0..n_in], in));
+            in = o;
+            at += layer.width;
+        }
+        @memcpy(out[r * n_out ..][0..n_out], acts[tw - n_out .. tw]);
+    }
+}
 
 // ---- tests ----------------------------------------------------------------------
 

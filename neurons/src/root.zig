@@ -11,8 +11,13 @@ pub const reference = @import("reference.zig");
 pub const cpu = @import("cpu.zig");
 pub const vulkan = @import("vulkan.zig");
 pub const vk_trainer = @import("vk_trainer.zig");
+pub const trainer = @import("trainer.zig");
+pub const Trainer = trainer.Trainer;
+pub const placement = @import("placement.zig");
 
 test {
+    _ = trainer;
+    _ = placement;
     _ = vk_trainer;
     _ = spec;
     _ = reference;

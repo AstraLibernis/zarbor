@@ -69,3 +69,42 @@ card's 0-step time) / (P x 300); the CPU column includes its (small) start-up.
   per subgroup with weights in registers gained 2-7x in zvklab M10 (N5).
 - zweave's case (16 networks of 37 k parameters, batch 64) stays on the CPU:
   3.6x faster.
+
+## N4: placement by measurement (2026-11-24)
+
+`zneuro place`: for 10 shapes on both sides of the crossover, a short trial
+(5 ms timed per backend, after warm-up) against a long measurement (60 ms per
+backend), both per step with the device already open.
+
+**A fitted cost model failed first.** One line per backend in work
+(networks x rows x parameters, plus dispatches on the card), fitted on 7
+shapes, picked the faster backend on only 3 of 7 unseen shapes: the card's
+time depends on kernel shape (loops over the batch or the inputs inside each
+invocation), not on work alone. Dropped for trials of the actual job.
+
+**Short trials needed two fixes**, each found by comparing against the long
+measurement:
+1. Per-call cost. Every `train` call on the card ends with a separate submit
+   that reads the losses back; short trials made few steps per call and paid
+   it each time. Per-step time is now the slope between runs of k and 2k
+   steps, which cancels any per-call cost. 7-8/10 agreed before, 9/10 after.
+2. Clock ramp. The card idles during the CPU half of a trial and drops its
+   clocks; a few milliseconds of warm-up read it up to 1.7x slow (8/10 on a
+   repeat). The card now warms up for at least 25 ms.
+
+After both, three runs in a row:
+
+| Run | Agree | Disagree, backends within 15% | Disagree, clear winner | Trials took |
+| --- | --- | --- | --- | --- |
+| 1 | 8/10 | 2 | 0 | 0.95 s |
+| 2 | 8/10 | 2 | 0 | 0.96 s |
+| 3 | 9/10 | 1 | 0 | 0.95 s |
+
+Every disagreement was a near-tie (the two backends 3-5% apart); every shape
+with a clear winner was picked right in all three runs. A trial costs about
+0.1 s per shape and is cached by shape (`placement.Cache`).
+
+Long-measurement winners (per step, device open): the CPU wins up to 16
+zweave-sized networks and up to 384-wide single networks at batch 512; the
+card wins 128+ small networks (1.7x at 128 x 24-48-48-48-6), a 1024-wide
+network (1.5x) and the 512-wide, 3-layer one (2.8x).
