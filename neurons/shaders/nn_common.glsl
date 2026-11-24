@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 AstraLibernis
+//
+// What every training kernel shares: one binding table and one push-constant
+// block (mirrored by `Push` in src/vk_trainer.zig; keep them in step).
+//
+// Layouts (P networks, B rows per step, TW = sum of layer widths):
+//   params, m, v, grad   [P][PC]         one network's block as in spec.zig
+//   x  [N][INPUTS]       y  [N][OUTPUTS]
+//   acts, deltas         [P][B][TW]      layer l of row j at [p][j][start(l)]
+//   loss                 [P][B]
+//   lr                   [P]
+//   groups               [2 * n_groups]  (start, len) pairs of the softmax loss
+
+layout(set = 0, binding = 0) buffer Params { float params[]; };
+layout(set = 0, binding = 1) buffer M { float m[]; };
+layout(set = 0, binding = 2) buffer V { float v[]; };
+layout(set = 0, binding = 3) buffer Grad { float grad[]; };
+layout(set = 0, binding = 4) readonly buffer X { float x[]; };
+layout(set = 0, binding = 5) readonly buffer Y { float y[]; };
+layout(set = 0, binding = 6) buffer Acts { float acts[]; };
+layout(set = 0, binding = 7) buffer Deltas { float deltas[]; };
+layout(set = 0, binding = 8) buffer Loss { float loss[]; };
+layout(set = 0, binding = 9) readonly buffer Lr { float lr[]; };
+layout(set = 0, binding = 10) readonly buffer Groups { uint groups[]; };
+
+layout(push_constant) uniform Push {
+    uint P;          // networks
+    uint PC;         // parameters per network
+    uint B;          // rows per step
+    uint N;          // rows of data
+    uint INPUTS;
+    uint OUTPUTS;
+    uint TW;         // sum of layer widths
+    uint row0;       // (step * B) mod N: the first row of this step
+    uint w_off;      // this layer's weights in a network's block
+    uint b_off;      // this layer's biases
+    uint n_in;       // this layer's input width
+    uint width;      // this layer's width
+    uint act;        // this layer's activation: 0 identity, 1 relu, 2 tanh
+    uint in_off;     // where this layer's input sits in an acts row; NO_IN = read x
+    uint out_off;    // where this layer's output sits in an acts row
+    uint below_act;  // activation of the layer below (delta kernel)
+    uint loss_kind;  // 0 squared error, 1 softmax groups
+    uint n_groups;
+    float c1;        // Adam: 1 / (1 - beta1^t)
+    float c2;        // Adam: 1 / (1 - beta2^t)
+    float beta1;
+    float beta2;
+    float eps;
+    float inv_b;     // 1 / B
+} pc;
+
+const uint NO_IN = 0xFFFFFFFFu;
+
+float activate(uint a, float z) {
+    if (a == 1u) return max(z, 0.0);
+    if (a == 2u) return tanh(z);
+    return z;
+}
+
+// Derivative of the activation, in terms of its output.
+float activateGrad(uint a, float o) {
+    if (a == 1u) return o > 0.0 ? 1.0 : 0.0;
+    if (a == 2u) return 1.0 - o * o;
+    return 1.0;
+}
+
+// Input i of row j's current layer for network p.
+float layerInput(uint p, uint j, uint i) {
+    if (pc.in_off == NO_IN) return x[((pc.row0 + j) % pc.N) * pc.INPUTS + i];
+    return acts[(p * pc.B + j) * pc.TW + pc.in_off + i];
+}

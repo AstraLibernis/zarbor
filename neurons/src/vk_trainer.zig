@@ -1,0 +1,472 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 AstraLibernis
+
+//! The Vulkan backend: training that stays on the card. Parameters, Adam
+//! moments, the data, activations and gradients all live in video memory; a
+//! training call records many steps into one command buffer and submits it,
+//! so the host is not involved between steps (zstrata playbook rules 1 and
+//! 4). Each step is: forward per layer, loss and output deltas, then per
+//! layer from the top the weight gradient and the deltas below, then Adam.
+//! Every sum runs in a fixed order, so results repeat exactly run to run.
+//!
+//! Submits are sized by measured time (about 50 ms each), far below the
+//! ~2 s at which the driver resets the device.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const vulkan = @import("vulkan.zig");
+const gpu = vulkan.gpu;
+const vk = gpu.vk;
+const spec_mod = @import("spec.zig");
+const Spec = spec_mod.Spec;
+
+const spv = struct {
+    const forward align(4) = @embedFile("nn_forward.spv").*;
+    const loss align(4) = @embedFile("nn_loss.spv").*;
+    const grad_w align(4) = @embedFile("nn_grad_w.spv").*;
+    const delta align(4) = @embedFile("nn_delta.spv").*;
+    const adam align(4) = @embedFile("nn_adam.spv").*;
+};
+
+/// Mirrors `Push` in shaders/nn_common.glsl.
+const Push = extern struct {
+    P: u32,
+    PC: u32,
+    B: u32,
+    N: u32,
+    INPUTS: u32,
+    OUTPUTS: u32,
+    TW: u32,
+    row0: u32 = 0,
+    w_off: u32 = 0,
+    b_off: u32 = 0,
+    n_in: u32 = 0,
+    width: u32 = 0,
+    act: u32 = 0,
+    in_off: u32 = no_in,
+    out_off: u32 = 0,
+    below_act: u32 = 0,
+    loss_kind: u32,
+    n_groups: u32,
+    c1: f32 = 0,
+    c2: f32 = 0,
+    beta1: f32,
+    beta2: f32,
+    eps: f32,
+    inv_b: f32 = 0,
+};
+const no_in: u32 = 0xFFFF_FFFF;
+
+const Buf = enum(u8) { params, m, v, grad, x, y, acts, deltas, loss, lr, groups };
+const n_bufs = std.enums.values(Buf).len;
+
+/// Target time per submit.
+const submit_ns: u64 = 50 * std.time.ns_per_ms;
+
+pub const Trainer = struct {
+    gpa: Allocator,
+    io: std.Io,
+    dev: *vulkan.Device,
+    spec: Spec,
+    pop: usize,
+    pc: usize,
+    adam_cfg: spec_mod.Adam,
+    t: u32 = 0,
+    rows: usize = 0,
+    batch: usize = 0,
+    bufs: [n_bufs]gpu.Buffer,
+    pipes: [5]gpu.ComputePipeline,
+    /// Steps per submit, adjusted after every submit toward `submit_ns`.
+    steps_per_submit: usize = 4,
+
+    const P = enum(u8) { forward, loss, grad_w, delta, adam };
+
+    /// Network p starts from `spec.initParams(seed + p)` and learns at
+    /// `lr[p]`. `dev` is borrowed and must outlive the trainer.
+    pub fn init(gpa: Allocator, io: std.Io, dev: *vulkan.Device, s: Spec, lr: []const f32, seed: u64, cfg: spec_mod.Adam) !Trainer {
+        try s.validate();
+        const ctx = &dev.ctx;
+        const pc = s.paramCount();
+        const pop = lr.len;
+        var t: Trainer = .{ .gpa = gpa, .io = io, .dev = dev, .spec = s, .pop = pop, .pc = pc, .adam_cfg = cfg, .bufs = undefined, .pipes = undefined };
+
+        var made: usize = 0;
+        errdefer for (t.bufs[0..made]) |*b| b.deinit(ctx);
+        const groups_len = switch (s.loss) {
+            .mse => 1,
+            .softmax_groups => |g| 2 * g.len,
+        };
+        for (0..n_bufs) |i| {
+            const bytes: usize = switch (@as(Buf, @fromBackingInt(@as(u8, @intCast(i))))) {
+                .params, .m, .v, .grad => pop * pc * 4,
+                .lr => pop * 4,
+                .groups => groups_len * 4,
+                // Sized when data and batch arrive.
+                .x, .y, .acts, .deltas, .loss => 4,
+            };
+            t.bufs[i] = try gpu.Buffer.init(ctx, bytes, vulkan.storage, vulkan.device_local, .{});
+            made += 1;
+        }
+
+        var piped: usize = 0;
+        errdefer for (t.pipes[0..piped]) |*p| p.deinit(ctx);
+        const codes = [_][]align(4) const u8{ &spv.forward, &spv.loss, &spv.grad_w, &spv.delta, &spv.adam };
+        for (codes, 0..) |code, i| {
+            t.pipes[i] = try gpu.ComputePipeline.init(ctx, code, n_bufs, @sizeOf(Push));
+            piped += 1;
+        }
+        t.bindAll();
+
+        // Starting parameters (zero moments), learning rates, softmax groups.
+        const host = try gpa.alloc(f32, pop * pc);
+        defer gpa.free(host);
+        for (0..pop) |p| spec_mod.initParams(s, seed + p, host[p * pc ..][0..pc]);
+        try t.upload(.params, std.mem.sliceAsBytes(host));
+        @memset(host, 0);
+        try t.upload(.m, std.mem.sliceAsBytes(host));
+        try t.upload(.v, std.mem.sliceAsBytes(host));
+        try t.upload(.lr, std.mem.sliceAsBytes(lr));
+        switch (s.loss) {
+            .mse => {},
+            .softmax_groups => |groups| {
+                const g = try gpa.alloc(u32, 2 * groups.len);
+                defer gpa.free(g);
+                for (groups, 0..) |grp, i| {
+                    g[2 * i] = grp.start;
+                    g[2 * i + 1] = grp.len;
+                }
+                try t.upload(.groups, std.mem.sliceAsBytes(g));
+            },
+        }
+        return t;
+    }
+
+    pub fn deinit(t: *Trainer) void {
+        const ctx = &t.dev.ctx;
+        for (&t.pipes) |*p| p.deinit(ctx);
+        for (&t.bufs) |*b| b.deinit(ctx);
+        t.* = undefined;
+    }
+
+    fn bindAll(t: *Trainer) void {
+        var handles: [n_bufs]vk.Buffer = undefined;
+        for (t.bufs, &handles) |b, *h| h.* = b.handle;
+        for (&t.pipes) |*p| p.bindBuffers(&t.dev.ctx, &handles);
+    }
+
+    fn upload(t: *Trainer, which: Buf, bytes: []const u8) !void {
+        if (bytes.len == 0) return;
+        try gpu.uploadOnce(&t.dev.ctx, &t.dev.cmds, t.bufs[@backingInt(which)].handle, bytes);
+    }
+
+    /// Replaces a buffer with one of `bytes` and rebinds every pipeline.
+    fn resize(t: *Trainer, which: Buf, bytes: usize) !void {
+        const ctx = &t.dev.ctx;
+        const fresh = try gpu.Buffer.init(ctx, @max(bytes, 4), vulkan.storage, vulkan.device_local, .{});
+        t.bufs[@backingInt(which)].deinit(ctx);
+        t.bufs[@backingInt(which)] = fresh;
+        t.bindAll();
+    }
+
+    /// Copies the data to the card, where it stays. The caller's slices are
+    /// not kept.
+    pub fn setData(t: *Trainer, x: []const f32, y: []const f32, rows: usize) !void {
+        std.debug.assert(rows > 0 and x.len == rows * t.spec.inputs and y.len == rows * t.spec.outputs());
+        try t.resize(.x, x.len * 4);
+        try t.resize(.y, y.len * 4);
+        try t.upload(.x, std.mem.sliceAsBytes(x));
+        try t.upload(.y, std.mem.sliceAsBytes(y));
+        t.rows = rows;
+    }
+
+    fn sizeFor(t: *Trainer, batch: usize) !void {
+        if (batch == t.batch) return;
+        const tw = t.spec.totalWidth();
+        try t.resize(.acts, t.pop * batch * tw * 4);
+        try t.resize(.deltas, t.pop * batch * tw * 4);
+        try t.resize(.loss, t.pop * batch * 4);
+        t.batch = batch;
+    }
+
+    fn basePush(t: *const Trainer) Push {
+        const s = t.spec;
+        return .{
+            .P = @intCast(t.pop),
+            .PC = @intCast(t.pc),
+            .B = @intCast(t.batch),
+            .N = @intCast(t.rows),
+            .INPUTS = s.inputs,
+            .OUTPUTS = s.outputs(),
+            .TW = @intCast(s.totalWidth()),
+            .loss_kind = if (s.loss == .mse) 0 else 1,
+            .n_groups = switch (s.loss) {
+                .mse => 0,
+                .softmax_groups => |g| @intCast(g.len),
+            },
+            .beta1 = t.adam_cfg.beta1,
+            .beta2 = t.adam_cfg.beta2,
+            .eps = t.adam_cfg.eps,
+            .inv_b = 1 / @as(f32, @floatFromInt(t.batch)),
+        };
+    }
+
+    fn dispatch(t: *Trainer, which: P, push: *const Push, groups: [3]u32) void {
+        t.pipes[@backingInt(which)].dispatch(&t.dev.ctx, t.dev.cmds.cmd, push, groups);
+    }
+
+    fn barrier(t: *Trainer) void {
+        gpu.barrier(&t.dev.ctx, t.dev.cmds.cmd, .{ .compute_shader = true }, .{ .shader_storage_write = true }, .{ .compute_shader = true }, .{ .shader_storage_read = true, .shader_storage_write = true });
+    }
+
+    /// Where layer l's output sits in an acts row.
+    fn start(s: Spec, l: usize) u32 {
+        var at: u32 = 0;
+        for (s.layers[0..l]) |layer| at += layer.width;
+        return at;
+    }
+
+    fn recordStep(t: *Trainer) void {
+        const s = t.spec;
+        var push = t.basePush();
+        push.row0 = @intCast((@as(u64, t.t) * t.batch) % t.rows);
+        const b: u32 = @intCast(t.batch);
+        const p: u32 = @intCast(t.pop);
+
+        for (s.layers, 0..) |layer, l| {
+            push.w_off = @intCast(s.weightOffset(l));
+            push.b_off = @intCast(s.biasOffset(l));
+            push.n_in = s.fanIn(l);
+            push.width = layer.width;
+            push.act = @backingInt(layer.act);
+            push.in_off = if (l == 0) no_in else start(s, l - 1);
+            push.out_off = start(s, l);
+            t.dispatch(.forward, &push, .{ ceil64(layer.width), b, p });
+            t.barrier();
+        }
+        // push still describes the last layer.
+        t.dispatch(.loss, &push, .{ ceil64(b), p, 1 });
+        t.barrier();
+
+        var l = s.layers.len;
+        while (l > 0) {
+            l -= 1;
+            const layer = s.layers[l];
+            push.w_off = @intCast(s.weightOffset(l));
+            push.b_off = @intCast(s.biasOffset(l));
+            push.n_in = s.fanIn(l);
+            push.width = layer.width;
+            push.act = @backingInt(layer.act);
+            push.in_off = if (l == 0) no_in else start(s, l - 1);
+            push.out_off = start(s, l);
+            t.dispatch(.grad_w, &push, .{ ceil64(push.n_in + 1), layer.width, p });
+            if (l > 0) {
+                // The two touch different rows of `deltas` (grad_w reads this
+                // layer's, delta writes the one below), but synchronisation is
+                // per buffer, so order them.
+                t.barrier();
+                push.below_act = @backingInt(s.layers[l - 1].act);
+                t.dispatch(.delta, &push, .{ ceil64(push.n_in), b, p });
+            }
+            t.barrier();
+        }
+
+        t.t += 1;
+        const tf: f32 = @floatFromInt(t.t);
+        push.c1 = 1 / (1 - std.math.pow(f32, t.adam_cfg.beta1, tf));
+        push.c2 = 1 / (1 - std.math.pow(f32, t.adam_cfg.beta2, tf));
+        const total = t.pop * t.pc;
+        const groups = (total + 63) / 64;
+        const gx: u32 = @intCast(@min(groups, 32768));
+        const gy: u32 = @intCast((groups + gx - 1) / gx);
+        t.dispatch(.adam, &push, .{ gx, gy, 1 });
+        t.barrier();
+    }
+
+    /// Runs `steps` Adam steps on batches of `batch` rows; the last step's
+    /// mean batch loss per network goes to `last_loss` (length P).
+    pub fn train(t: *Trainer, steps: usize, batch: usize, last_loss: []f32) !void {
+        std.debug.assert(t.rows > 0 and batch > 0 and last_loss.len == t.pop);
+        try t.sizeFor(batch);
+        const ctx = &t.dev.ctx;
+        var done: usize = 0;
+        while (done < steps) {
+            const k = @min(t.steps_per_submit, steps - done);
+            const t0 = std.Io.Clock.awake.now(t.io);
+            try t.dev.cmds.begin(ctx);
+            for (0..k) |_| t.recordStep();
+            try t.dev.cmds.submitAndWait(ctx);
+            const ns: u64 = @intCast(@max(t0.durationTo(std.Io.Clock.awake.now(t.io)).nanoseconds, 1));
+            done += k;
+            // Aim the next submit at `submit_ns`, growing at most 4x at a time.
+            const per_step = @max(ns / k, 1);
+            t.steps_per_submit = std.math.clamp(submit_ns / per_step, 1, @min(4 * k, 4096));
+        }
+        const losses = try t.gpa.alloc(f32, t.pop * batch);
+        defer t.gpa.free(losses);
+        try t.download(.loss, std.mem.sliceAsBytes(losses));
+        const inv = 1 / @as(f32, @floatFromInt(batch));
+        for (last_loss, 0..) |*l, p| {
+            var s: f32 = 0;
+            for (losses[p * batch ..][0..batch]) |x| s += x;
+            l.* = s * inv;
+        }
+    }
+
+    /// Copies a whole buffer back into `out`.
+    fn download(t: *Trainer, which: Buf, out: []u8) !void {
+        const ctx = &t.dev.ctx;
+        var stage = try gpu.Buffer.init(ctx, out.len, .{ .transfer_dst = true }, vulkan.host_seq, .{ .host_cached = true });
+        defer stage.deinit(ctx);
+        const cmd = t.dev.cmds.cmd;
+        try t.dev.cmds.begin(ctx);
+        ctx.vkd.cmdCopyBuffer(cmd, t.bufs[@backingInt(which)].handle, stage.handle, &.{.{ .src_offset = 0, .dst_offset = 0, .size = out.len }});
+        gpu.barrier(ctx, cmd, .{ .copy = true }, .{ .transfer_write = true }, .{ .host = true }, .{ .host_read = true });
+        try t.dev.cmds.submitAndWait(ctx);
+        @memcpy(out, stage.mapped.?[0..out.len]);
+    }
+
+    /// Every network's parameters, P blocks back to back.
+    pub fn readParams(t: *Trainer, out: []f32) !void {
+        std.debug.assert(out.len == t.pop * t.pc);
+        try t.download(.params, std.mem.sliceAsBytes(out));
+    }
+
+    /// The gradient of the last step, P blocks back to back. Adam hides the
+    /// scale of a gradient, so tests check it directly.
+    pub fn readGrad(t: *Trainer, out: []f32) !void {
+        std.debug.assert(out.len == t.pop * t.pc);
+        try t.download(.grad, std.mem.sliceAsBytes(out));
+    }
+};
+
+fn ceil64(n: u32) u32 {
+    return (n + 63) / 64;
+}
+
+// ---- tests ----------------------------------------------------------------------
+
+const reference = @import("reference.zig");
+
+fn openDevice(a: Allocator) !*vulkan.Device {
+    return vulkan.Device.init(a) catch |err| {
+        std.log.warn("no Vulkan device ({s}); skipping", .{@errorName(err)});
+        return error.SkipZigTest;
+    };
+}
+
+fn makeData(a: Allocator, s: Spec, rows: usize, seed: u64) !struct { x: []f32, y: []f32 } {
+    var prng: std.Random.DefaultPrng = .init(seed);
+    const r = prng.random();
+    const x = try a.alloc(f32, rows * s.inputs);
+    const y = try a.alloc(f32, rows * s.outputs());
+    for (x) |*v| v.* = r.float(f32) * 2 - 1;
+    for (y) |*v| v.* = r.float(f32);
+    return .{ .x = x, .y = y };
+}
+
+fn expectClose(want: []const f32, got: []const f32, rel: f32) !void {
+    for (want, got, 0..) |w, g, i| {
+        if (@abs(w - g) > rel * @max(@abs(w), 1e-2)) {
+            std.debug.print("at {d}: want {d} got {d}\n", .{ i, w, g });
+            return error.TestExpectedApproxEqRel;
+        }
+    }
+}
+
+test "the card matches the reference: odd widths, two networks, both losses" {
+    const a = std.testing.allocator;
+    const d = try openDevice(a);
+    defer d.deinit(a);
+    const before = gpu.validation_messages.load(.monotonic);
+    const groups = [_]spec_mod.Group{ .{ .start = 0, .len = 5 }, .{ .start = 5, .len = 9 } };
+    const specs = [_]Spec{
+        .{ .inputs = 13, .layers = &.{ .{ .width = 37, .act = .tanh }, .{ .width = 20, .act = .relu }, .{ .width = 3, .act = .identity } }, .loss = .mse },
+        .{ .inputs = 64, .layers = &.{ .{ .width = 48, .act = .relu }, .{ .width = 14, .act = .identity } }, .loss = .{ .softmax_groups = &groups } },
+    };
+    for (specs) |s| {
+        var arena: std.heap.ArenaAllocator = .init(a);
+        defer arena.deinit();
+        const data = try makeData(arena.allocator(), s, 50, 11);
+        const lrs = [_]f32{ 0.01, 0.003 };
+        var ref: reference.Trainer = try .init(a, s, &lrs, 5, .{});
+        defer ref.deinit();
+        var card: Trainer = try .init(a, std.testing.io, d, s, &lrs, 5, .{});
+        defer card.deinit();
+        ref.setData(data.x, data.y, 50);
+        try card.setData(data.x, data.y, 50);
+        var l1: [2]f32 = undefined;
+        var l2: [2]f32 = undefined;
+        try ref.train(3, 21, &l1);
+        try card.train(3, 21, &l2);
+        const got = try arena.allocator().alloc(f32, ref.params.len);
+        try card.readParams(got);
+        try expectClose(ref.params, got, 1e-3);
+        try expectClose(&l1, &l2, 1e-4);
+    }
+    try std.testing.expectEqual(before, gpu.validation_messages.load(.monotonic));
+}
+
+test "the card's gradient equals the reference's batch-mean gradient" {
+    const a = std.testing.allocator;
+    const d = try openDevice(a);
+    defer d.deinit(a);
+    const groups = [_]spec_mod.Group{ .{ .start = 0, .len = 4 }, .{ .start = 4, .len = 3 } };
+    const specs = [_]Spec{
+        .{ .inputs = 9, .layers = &.{ .{ .width = 17, .act = .tanh }, .{ .width = 11, .act = .relu }, .{ .width = 5, .act = .identity } }, .loss = .mse },
+        .{ .inputs = 6, .layers = &.{ .{ .width = 19, .act = .relu }, .{ .width = 7, .act = .identity } }, .loss = .{ .softmax_groups = &groups } },
+    };
+    for (specs) |s| {
+        var arena: std.heap.ArenaAllocator = .init(a);
+        defer arena.deinit();
+        const aa = arena.allocator();
+        const rows = 30;
+        const batch = 13;
+        const data = try makeData(aa, s, rows, 21);
+        var card: Trainer = try .init(a, std.testing.io, d, s, &.{0.01}, 2, .{});
+        defer card.deinit();
+        try card.setData(data.x, data.y, rows);
+        var l: [1]f32 = undefined;
+        try card.train(1, batch, &l);
+        const got = try aa.alloc(f32, s.paramCount());
+        try card.readGrad(got);
+
+        // The reference gradient at the starting parameters, on step 0's rows.
+        const params = try aa.alloc(f32, s.paramCount());
+        spec_mod.initParams(s, 2, params);
+        const xb = try aa.alloc(f32, batch * s.inputs);
+        const yb = try aa.alloc(f32, batch * s.outputs());
+        reference.fillBatch(s, data.x, data.y, rows, 0, batch, xb, yb);
+        const want = try aa.alloc(f32, s.paramCount());
+        @memset(want, 0);
+        const scratch = try aa.alloc(f32, 2 * s.totalWidth());
+        _ = reference.Math(f32).lossGrad(s, params, xb, yb, batch, want, scratch);
+        try expectClose(want, got, 1e-3);
+    }
+}
+
+test "split into several submits, the card gives the same bits as one long run" {
+    const a = std.testing.allocator;
+    const d = try openDevice(a);
+    defer d.deinit(a);
+    const s: Spec = .{ .inputs = 20, .layers = &.{ .{ .width = 30, .act = .tanh }, .{ .width = 4, .act = .identity } }, .loss = .mse };
+    var arena: std.heap.ArenaAllocator = .init(a);
+    defer arena.deinit();
+    const data = try makeData(arena.allocator(), s, 100, 3);
+    const lrs = [_]f32{0.01};
+    var one: Trainer = try .init(a, std.testing.io, d, s, &lrs, 1, .{});
+    defer one.deinit();
+    var many: Trainer = try .init(a, std.testing.io, d, s, &lrs, 1, .{});
+    defer many.deinit();
+    try one.setData(data.x, data.y, 100);
+    try many.setData(data.x, data.y, 100);
+    var l: [1]f32 = undefined;
+    one.steps_per_submit = 40;
+    try one.train(40, 32, &l);
+    many.steps_per_submit = 3;
+    for (0..4) |_| try many.train(10, 32, &l);
+    const p1 = try arena.allocator().alloc(f32, s.paramCount());
+    const p2 = try arena.allocator().alloc(f32, s.paramCount());
+    try one.readParams(p1);
+    try many.readParams(p2);
+    try std.testing.expectEqualSlices(f32, p1, p2);
+}

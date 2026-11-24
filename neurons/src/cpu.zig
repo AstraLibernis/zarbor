@@ -323,6 +323,20 @@ pub const Trainer = struct {
         }
     }
 
+    /// Network p's gradient of the last step (the chunk partials added in
+    /// chunk order, as Adam saw them). Adam hides a gradient's scale, so
+    /// tests check it directly.
+    pub fn lastGrad(t: *const Trainer, p: usize, out: []f32) void {
+        std.debug.assert(out.len == t.pc and t.n_chunks > 0);
+        const inv: f32 = 1 / @as(f32, @floatFromInt(t.batch));
+        const parts = t.partial[p * t.n_chunks * t.pc ..];
+        for (out, 0..) |*o, i| {
+            var s: f32 = 0;
+            for (0..t.n_chunks) |c| s += parts[c * t.pc + i];
+            o.* = s * inv;
+        }
+    }
+
     /// Predictions of network p for `rows` rows of `x`. Single-threaded.
     pub fn predict(t: *Trainer, p: usize, x: []const f32, rows: usize, out: []f32) void {
         const s = t.spec;
@@ -404,6 +418,35 @@ test "matches the reference: odd widths, partial chunks, both losses" {
         fast.predict(1, d.x[0 .. 5 * cs.spec.inputs], 5, p2[0..k]);
         try expectClose(p1[0..k], p2[0..k], 1e-4);
     }
+}
+
+test "the gradient equals the reference's batch-mean gradient" {
+    const a = std.testing.allocator;
+    const s: Spec = .{ .inputs = 9, .layers = &.{ .{ .width = 35, .act = .tanh }, .{ .width = 5, .act = .identity } }, .loss = .mse };
+    var arena: std.heap.ArenaAllocator = .init(a);
+    defer arena.deinit();
+    const aa = arena.allocator();
+    const rows = 40;
+    const batch = 37; // three chunks, the last one partial
+    const d = try makeData(aa, s, rows, 8);
+    var tr: Trainer = try .init(a, s, &.{0.01}, 2, .{}, null);
+    defer tr.deinit();
+    tr.setData(d.x, d.y, rows);
+    var l: [1]f32 = undefined;
+    try tr.train(1, batch, &l);
+    const got = try aa.alloc(f32, s.paramCount());
+    tr.lastGrad(0, got);
+
+    const params = try aa.alloc(f32, s.paramCount());
+    spec_mod.initParams(s, 2, params);
+    const xb = try aa.alloc(f32, batch * s.inputs);
+    const yb = try aa.alloc(f32, batch * s.outputs());
+    reference.fillBatch(s, d.x, d.y, rows, 0, batch, xb, yb);
+    const want = try aa.alloc(f32, s.paramCount());
+    @memset(want, 0);
+    const scratch = try aa.alloc(f32, 2 * s.totalWidth());
+    _ = reference.Math(f32).lossGrad(s, params, xb, yb, batch, want, scratch);
+    try expectClose(want, got, 1e-3);
 }
 
 test "bit-identical at 1, 3 and 16 threads" {

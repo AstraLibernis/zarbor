@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 AstraLibernis
+//
+// One layer's gradient, batch mean. Invocation (i, k, p): weight k,i of
+// network p, or the bias of output k when i == n_in. Rows are summed in
+// order j = 0..B-1, so the result is the same every run.
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "nn_common.glsl"
+
+layout(local_size_x = 64) in;
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    uint k = gl_GlobalInvocationID.y;
+    uint p = gl_GlobalInvocationID.z;
+    if (i > pc.n_in || k >= pc.width || p >= pc.P) return;
+    float s = 0.0;
+    for (uint j = 0u; j < pc.B; j++) {
+        float d = deltas[(p * pc.B + j) * pc.TW + pc.out_off + k];
+        s += d * (i == pc.n_in ? 1.0 : layerInput(p, j, i));
+    }
+    uint base = p * pc.PC;
+    if (i == pc.n_in) {
+        grad[base + pc.b_off + k] = s * pc.inv_b;
+    } else {
+        grad[base + pc.w_off + k * pc.n_in + i] = s * pc.inv_b;
+    }
+}

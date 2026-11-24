@@ -10,8 +10,10 @@ pub const Spec = spec.Spec;
 pub const reference = @import("reference.zig");
 pub const cpu = @import("cpu.zig");
 pub const vulkan = @import("vulkan.zig");
+pub const vk_trainer = @import("vk_trainer.zig");
 
 test {
+    _ = vk_trainer;
     _ = spec;
     _ = reference;
     _ = cpu;

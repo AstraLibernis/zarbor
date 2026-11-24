@@ -84,6 +84,7 @@ test "the card computes a * x + y exactly like the CPU" {
         return error.SkipZigTest;
     };
     defer d.deinit(a);
+    const before = gpu.validation_messages.load(.monotonic);
     var x: [1000]f32 = undefined;
     var y: [1000]f32 = undefined;
     var want: [1000]f32 = undefined;
@@ -95,5 +96,5 @@ test "the card computes a * x + y exactly like the CPU" {
     try axpy(d, 3.0, &x, &y);
     // One multiply-add per element; the card may fuse it, so allow one rounding.
     for (y, want) |got, w| try std.testing.expectApproxEqRel(w, got, 1e-6);
-    try std.testing.expectEqual(@as(u32, 0), gpu.validation_messages.load(.monotonic));
+    try std.testing.expectEqual(before, gpu.validation_messages.load(.monotonic));
 }

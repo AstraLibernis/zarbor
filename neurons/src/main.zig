@@ -11,13 +11,13 @@ const Pool = zneuro.cpu.Pool;
 
 const usage =
     \\usage: zneuro info
-    \\       zneuro bench [--backend ref|cpu] [--threads T] [--inputs I] [--hidden H]
+    \\       zneuro bench [--backend ref|cpu|vk] [--threads T] [--inputs I] [--hidden H]
     \\                    [--depth D] [--outputs O] [--pop P] [--batch B] [--steps S]
     \\
 ;
 
 const Bench = struct {
-    backend: enum { ref, cpu } = .cpu,
+    backend: enum { ref, cpu, vk } = .cpu,
     threads: u32 = 0,
     inputs: u32 = 96,
     hidden: u32 = 128,
@@ -49,7 +49,7 @@ pub fn main(init: std.process.Init) !void {
             try out.writeAll(usage);
             return;
         };
-        try bench(init.gpa, arena, out, b);
+        try bench(init.gpa, init.io, arena, out, b);
     } else {
         try out.writeAll(usage);
     }
@@ -86,7 +86,7 @@ fn parseBench(args: []const [:0]const u8) !Bench {
     return b;
 }
 
-fn bench(gpa: std.mem.Allocator, arena: std.mem.Allocator, out: *std.Io.Writer, b: Bench) !void {
+fn bench(gpa: std.mem.Allocator, io: std.Io, arena: std.mem.Allocator, out: *std.Io.Writer, b: Bench) !void {
     const layers = try arena.alloc(zneuro.spec.Layer, b.depth + 1);
     for (layers[0..b.depth]) |*l| l.* = .{ .width = b.hidden, .act = .relu };
     layers[b.depth] = .{ .width = b.outputs, .act = .identity };
@@ -114,6 +114,14 @@ fn bench(gpa: std.mem.Allocator, arena: std.mem.Allocator, out: *std.Io.Writer, 
             var t: zneuro.cpu.Trainer = try .init(gpa, s, lr, 1, .{}, pool);
             defer t.deinit();
             t.setData(x, y, rows);
+            try t.train(b.steps, b.batch, loss);
+        },
+        .vk => {
+            const d = try zneuro.vulkan.Device.init(gpa);
+            defer d.deinit(gpa);
+            var t: zneuro.vk_trainer.Trainer = try .init(gpa, io, d, s, lr, 1, .{});
+            defer t.deinit();
+            try t.setData(x, y, rows);
             try t.train(b.steps, b.batch, loss);
         },
     }

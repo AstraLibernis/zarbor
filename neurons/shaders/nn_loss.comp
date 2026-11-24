@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 AstraLibernis
+//
+// Loss of one row and the deltas of the last layer. Invocation (j, p).
+// `out_off` is where the last layer sits in an acts row; `act` is its
+// activation.
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "nn_common.glsl"
+
+layout(local_size_x = 64) in;
+
+void main() {
+    uint j = gl_GlobalInvocationID.x;
+    uint p = gl_GlobalInvocationID.y;
+    if (j >= pc.B || p >= pc.P) return;
+    uint row = (p * pc.B + j) * pc.TW + pc.out_off;
+    uint yrow = ((pc.row0 + j) % pc.N) * pc.OUTPUTS;
+    float l = 0.0;
+    if (pc.loss_kind == 0u) {
+        for (uint k = 0u; k < pc.OUTPUTS; k++) {
+            float a = acts[row + k];
+            float t = y[yrow + k];
+            l += 0.5 * (a - t) * (a - t);
+            deltas[row + k] = (a - t) * activateGrad(pc.act, a);
+        }
+    } else {
+        for (uint k = 0u; k < pc.OUTPUTS; k++) deltas[row + k] = 0.0;
+        for (uint g = 0u; g < pc.n_groups; g++) {
+            uint s = groups[2u * g];
+            uint n = groups[2u * g + 1u];
+            float mx = acts[row + s];
+            for (uint k = 0u; k < n; k++) mx = max(mx, acts[row + s + k]);
+            float sum = 0.0;
+            for (uint k = 0u; k < n; k++) sum += exp(acts[row + s + k] - mx);
+            float lse = mx + log(sum);
+            float ysum = 0.0;
+            for (uint k = 0u; k < n; k++) {
+                float t = y[yrow + s + k];
+                l -= t * (acts[row + s + k] - lse);
+                ysum += t;
+            }
+            for (uint k = 0u; k < n; k++) {
+                deltas[row + s + k] = exp(acts[row + s + k] - lse) * ysum - y[yrow + s + k];
+            }
+        }
+    }
+    loss[p * pc.B + j] = l;
+}

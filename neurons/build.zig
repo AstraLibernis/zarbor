@@ -4,7 +4,7 @@
 const std = @import("std");
 
 /// Compute shaders in shaders/<name>.comp; each is importable as "<name>.spv".
-const shaders = [_][]const u8{"axpy"};
+const shaders = [_][]const u8{ "axpy", "nn_forward", "nn_loss", "nn_grad_w", "nn_delta", "nn_adam" };
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
