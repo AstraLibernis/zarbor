@@ -444,6 +444,37 @@ test "the card's gradient equals the reference's batch-mean gradient" {
     }
 }
 
+test "on the card, a population trains each network exactly as if it were alone" {
+    const a = std.testing.allocator;
+    const d = try openDevice(a);
+    defer d.deinit(a);
+    const groups = [_]spec_mod.Group{.{ .start = 0, .len = 6 }};
+    const s: Spec = .{ .inputs = 11, .layers = &.{ .{ .width = 23, .act = .tanh }, .{ .width = 6, .act = .identity } }, .loss = .{ .softmax_groups = &groups } };
+    var arena: std.heap.ArenaAllocator = .init(a);
+    defer arena.deinit();
+    const aa = arena.allocator();
+    const data = try makeData(aa, s, 60, 3);
+    const lrs = [_]f32{ 0.02, 0.005, 0.01 };
+    var all: Trainer = try .init(a, std.testing.io, d, s, &lrs, 7, .{});
+    defer all.deinit();
+    try all.setData(data.x, data.y, 60);
+    var l3: [3]f32 = undefined;
+    try all.train(6, 20, &l3);
+    const got = try aa.alloc(f32, 3 * s.paramCount());
+    try all.readParams(got);
+    for (lrs, 0..) |lr, p| {
+        var one: Trainer = try .init(a, std.testing.io, d, s, &.{lr}, 7 + p, .{});
+        defer one.deinit();
+        try one.setData(data.x, data.y, 60);
+        var l1: [1]f32 = undefined;
+        try one.train(6, 20, &l1);
+        const want = try aa.alloc(f32, s.paramCount());
+        try one.readParams(want);
+        try std.testing.expectEqualSlices(f32, want, got[p * s.paramCount() ..][0..s.paramCount()]);
+        try std.testing.expectEqual(l1[0], l3[p]);
+    }
+}
+
 test "split into several submits, the card gives the same bits as one long run" {
     const a = std.testing.allocator;
     const d = try openDevice(a);

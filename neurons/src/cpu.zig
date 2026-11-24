@@ -449,6 +449,31 @@ test "the gradient equals the reference's batch-mean gradient" {
     try expectClose(want, got, 1e-3);
 }
 
+test "a population trains each network exactly as if it were alone" {
+    const a = std.testing.allocator;
+    const s: Spec = .{ .inputs = 11, .layers = &.{ .{ .width = 23, .act = .relu }, .{ .width = 4, .act = .identity } }, .loss = .mse };
+    var arena: std.heap.ArenaAllocator = .init(a);
+    defer arena.deinit();
+    const d = try makeData(arena.allocator(), s, 60, 3);
+    const lrs = [_]f32{ 0.02, 0.005, 0.01 };
+    const pool = try Pool.init(a, 4);
+    defer pool.deinit();
+    var all: Trainer = try .init(a, s, &lrs, 7, .{}, pool);
+    defer all.deinit();
+    all.setData(d.x, d.y, 60);
+    var l3: [3]f32 = undefined;
+    try all.train(6, 20, &l3);
+    for (lrs, 0..) |lr, p| {
+        var one: Trainer = try .init(a, s, &.{lr}, 7 + p, .{}, pool);
+        defer one.deinit();
+        one.setData(d.x, d.y, 60);
+        var l1: [1]f32 = undefined;
+        try one.train(6, 20, &l1);
+        try std.testing.expectEqualSlices(f32, one.params, all.params[p * s.paramCount() ..][0..s.paramCount()]);
+        try std.testing.expectEqual(l1[0], l3[p]);
+    }
+}
+
 test "bit-identical at 1, 3 and 16 threads" {
     const a = std.testing.allocator;
     const s: Spec = .{ .inputs = 33, .layers = &.{ .{ .width = 70, .act = .tanh }, .{ .width = 9, .act = .identity } }, .loss = .mse };

@@ -50,7 +50,7 @@ zstrata's speed playbook:
 | N0 | Repo, spec, reference backend, gradient check, Vulkan smoke test | finite-difference check passes; the card answers | done 2026-11-24 |
 | N1 | Fast CPU backend (16-wide, pool) | matches reference; speed measured vs reference | done 2026-11-24: 13x / 78x |
 | N2 | Vulkan backend, one-submit training | matches reference; speed measured | done 2026-11-24: card 1.9x CPU at 1 M params, CPU 2x at zweave size |
-| N3 | Populations of P networks | P nets agree with P separate runs | |
+| N3 | Populations of P networks | P nets agree with P separate runs | done 2026-11-24: bit-identical; card wins from ~256 small nets |
 | N4 | Placement by measurement | `auto` picks the measured winner on the grid | |
 | Z | zweave M3 uses zneuro | network arm beats the M2 grammar on held-out | |
 

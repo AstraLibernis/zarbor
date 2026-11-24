@@ -336,6 +336,31 @@ test "gradients match finite differences: softmax over groups with soft targets"
     try gradCheck(s, 3);
 }
 
+test "a population trains each network exactly as if it were alone" {
+    const a = std.testing.allocator;
+    const s: Spec = .{ .inputs = 5, .layers = &.{ .{ .width = 9, .act = .tanh }, .{ .width = 2, .act = .identity } }, .loss = .mse };
+    var x: [30 * 5]f32 = undefined;
+    var y: [30 * 2]f32 = undefined;
+    var prng: std.Random.DefaultPrng = .init(4);
+    for (&x) |*v| v.* = prng.random().float(f32) - 0.5;
+    for (&y) |*v| v.* = prng.random().float(f32);
+    const lrs = [_]f32{ 0.02, 0.005, 0.01 };
+    var all: Trainer = try .init(a, s, &lrs, 7, .{});
+    defer all.deinit();
+    all.setData(&x, &y, 30);
+    var l3: [3]f32 = undefined;
+    try all.train(5, 8, &l3);
+    for (lrs, 0..) |lr, p| {
+        var one: Trainer = try .init(a, s, &.{lr}, 7 + p, .{});
+        defer one.deinit();
+        one.setData(&x, &y, 30);
+        var l1: [1]f32 = undefined;
+        try one.train(5, 8, &l1);
+        try std.testing.expectEqualSlices(f32, one.params, all.params[p * s.paramCount() ..][0..s.paramCount()]);
+        try std.testing.expectEqual(l1[0], l3[p]);
+    }
+}
+
 test "training lowers the loss on a learnable problem" {
     // y = sum of inputs, a linear target a small network learns quickly.
     const a = std.testing.allocator;
