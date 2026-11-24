@@ -1,0 +1,367 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 AstraLibernis
+
+//! The reference backend: plain loops, one row and one network at a time,
+//! every sum in the obvious order. Slow on purpose; it is the oracle the fast
+//! backends are tested against. Generic over the float type so the gradient
+//! check can run in f64.
+//!
+//! Training semantics every backend reproduces:
+//! - step s uses rows (s*B + j) mod N for j in 0..B (B = batch size);
+//! - the gradient is the batch mean;
+//! - Adam with bias correction, written as
+//!   w -= lr * (m * c1) / (sqrt(v * c2) + eps), c1 = 1/(1-beta1^t),
+//!   c2 = 1/(1-beta2^t), t counting from 1.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const spec_mod = @import("spec.zig");
+const Spec = spec_mod.Spec;
+
+pub fn Math(comptime T: type) type {
+    return struct {
+        fn act(a: spec_mod.Activation, z: T) T {
+            return switch (a) {
+                .identity => z,
+                .relu => @max(z, 0),
+                .tanh => std.math.tanh(z),
+            };
+        }
+
+        /// Derivative of the activation, written in terms of its output.
+        fn actGrad(a: spec_mod.Activation, out: T) T {
+            return switch (a) {
+                .identity => 1,
+                .relu => if (out > 0) 1 else 0,
+                .tanh => 1 - out * out,
+            };
+        }
+
+        /// One row through the network. `acts` receives every layer's output
+        /// back to back (length `s.totalWidth()`); the last `s.outputs()` are
+        /// the prediction.
+        pub fn forward(s: Spec, params: []const T, x: []const T, acts: []T) void {
+            var in = x;
+            var at: usize = 0;
+            for (s.layers, 0..) |layer, l| {
+                const n_in = s.fanIn(l);
+                const w = params[s.weightOffset(l)..];
+                const b = params[s.biasOffset(l)..];
+                const out = acts[at .. at + layer.width];
+                for (out, 0..) |*o, k| {
+                    var z: T = b[k];
+                    for (0..n_in) |i| z += w[k * n_in + i] * in[i];
+                    o.* = act(layer.act, z);
+                }
+                in = out;
+                at += layer.width;
+            }
+        }
+
+        /// Loss of one row given its outputs (the last layer's activations).
+        fn rowLoss(s: Spec, out: []const T, y: []const T) T {
+            switch (s.loss) {
+                .mse => {
+                    var l: T = 0;
+                    for (out, y) |a, t| l += 0.5 * (a - t) * (a - t);
+                    return l;
+                },
+                .softmax_groups => |groups| {
+                    var l: T = 0;
+                    for (groups) |g| {
+                        const z = out[g.start .. g.start + g.len];
+                        const lse = logSumExp(z);
+                        for (z, y[g.start .. g.start + g.len]) |zi, t| l -= t * (zi - lse);
+                    }
+                    return l;
+                },
+            }
+        }
+
+        fn logSumExp(z: []const T) T {
+            var m = z[0];
+            for (z) |v| m = @max(m, v);
+            var s: T = 0;
+            for (z) |v| s += @exp(v - m);
+            return m + @log(s);
+        }
+
+        /// Mean loss over `rows` rows of `x` (row-major, `s.inputs` wide) and
+        /// `y` (`s.outputs()` wide); adds the mean gradient into `grad`.
+        /// `scratch` must hold 2 * s.totalWidth() values.
+        pub fn lossGrad(s: Spec, params: []const T, x: []const T, y: []const T, rows: usize, grad: []T, scratch: []T) T {
+            const tw = s.totalWidth();
+            const acts = scratch[0..tw];
+            const delta = scratch[tw .. 2 * tw];
+            const n_out = s.outputs();
+            const inv: T = 1 / @as(T, @floatFromInt(rows));
+            var total: T = 0;
+            for (0..rows) |r| {
+                const xr = x[r * s.inputs ..][0..s.inputs];
+                const yr = y[r * n_out ..][0..n_out];
+                forward(s, params, xr, acts);
+                const out = acts[tw - n_out ..];
+                total += rowLoss(s, out, yr);
+
+                // Output deltas: dLoss/dz of the last layer.
+                const last = s.layers.len - 1;
+                const d_out = delta[tw - n_out ..];
+                switch (s.loss) {
+                    .mse => for (d_out, out, yr) |*d, a, t| {
+                        d.* = (a - t) * actGrad(s.layers[last].act, a);
+                    },
+                    .softmax_groups => |groups| {
+                        @memset(d_out, 0);
+                        for (groups) |g| {
+                            const z = out[g.start .. g.start + g.len];
+                            const lse = logSumExp(z);
+                            var ysum: T = 0;
+                            for (yr[g.start .. g.start + g.len]) |t| ysum += t;
+                            for (d_out[g.start .. g.start + g.len], z, yr[g.start .. g.start + g.len]) |*d, zi, t| {
+                                d.* = @exp(zi - lse) * ysum - t;
+                            }
+                        }
+                    },
+                }
+
+                // Back through the layers.
+                var l = s.layers.len;
+                var at = tw - n_out;
+                while (l > 0) {
+                    l -= 1;
+                    const width = s.layers[l].width;
+                    const n_in = s.fanIn(l);
+                    const d = delta[at .. at + width];
+                    const in = if (l == 0) xr else acts[at - n_in .. at];
+                    const gw = grad[s.weightOffset(l)..];
+                    const gb = grad[s.biasOffset(l)..];
+                    for (d, 0..) |dk, k| {
+                        for (0..n_in) |i| gw[k * n_in + i] += inv * dk * in[i];
+                        gb[k] += inv * dk;
+                    }
+                    if (l == 0) break;
+                    // Delta of the layer below.
+                    const w = params[s.weightOffset(l)..];
+                    const below = s.layers[l - 1].act;
+                    const d_in = delta[at - n_in .. at];
+                    for (d_in, in, 0..) |*di, a, i| {
+                        var sum: T = 0;
+                        for (d, 0..) |dk, k| sum += w[k * n_in + i] * dk;
+                        di.* = sum * actGrad(below, a);
+                    }
+                    at -= n_in;
+                }
+            }
+            return total * inv;
+        }
+
+        /// One Adam step at time `t` (counting from 1).
+        pub fn adam(params: []T, grad: []const T, m: []T, v: []T, t: u32, lr: T, cfg: spec_mod.Adam) void {
+            const b1: T = cfg.beta1;
+            const b2: T = cfg.beta2;
+            const tf: T = @floatFromInt(t);
+            const c1 = 1 / (1 - std.math.pow(T, b1, tf));
+            const c2 = 1 / (1 - std.math.pow(T, b2, tf));
+            for (params, grad, m, v) |*w, g, *mm, *vv| {
+                mm.* = b1 * mm.* + (1 - b1) * g;
+                vv.* = b2 * vv.* + (1 - b2) * g * g;
+                w.* -= lr * (mm.* * c1) / (@sqrt(vv.* * c2) + cfg.eps);
+            }
+        }
+    };
+}
+
+/// A population of networks trained by the reference loops, in f32.
+pub const Trainer = struct {
+    gpa: Allocator,
+    spec: Spec,
+    pop: usize,
+    /// P blocks of `spec.paramCount()`.
+    params: []f32,
+    m: []f32,
+    v: []f32,
+    grad: []f32,
+    scratch: []f32,
+    lr: []f32,
+    adam_cfg: spec_mod.Adam,
+    t: u32 = 0,
+    x: []const f32 = &.{},
+    y: []const f32 = &.{},
+    rows: usize = 0,
+
+    const M = Math(f32);
+
+    /// Network p starts from `spec.initParams(seed + p)` and learns at `lr[p]`.
+    pub fn init(gpa: Allocator, s: Spec, lr: []const f32, seed: u64, cfg: spec_mod.Adam) !Trainer {
+        try s.validate();
+        const pc = s.paramCount();
+        const pop = lr.len;
+        const params = try gpa.alloc(f32, pop * pc);
+        errdefer gpa.free(params);
+        const m = try gpa.alloc(f32, pop * pc);
+        errdefer gpa.free(m);
+        const v = try gpa.alloc(f32, pop * pc);
+        errdefer gpa.free(v);
+        const grad = try gpa.alloc(f32, pc);
+        errdefer gpa.free(grad);
+        const scratch = try gpa.alloc(f32, 2 * s.totalWidth());
+        errdefer gpa.free(scratch);
+        const lrs = try gpa.dupe(f32, lr);
+        @memset(m, 0);
+        @memset(v, 0);
+        for (0..pop) |p| spec_mod.initParams(s, seed + p, params[p * pc ..][0..pc]);
+        return .{ .gpa = gpa, .spec = s, .pop = pop, .params = params, .m = m, .v = v, .grad = grad, .scratch = scratch, .lr = lrs, .adam_cfg = cfg };
+    }
+
+    pub fn deinit(t: *Trainer) void {
+        for ([_][]f32{ t.params, t.m, t.v, t.grad, t.scratch, t.lr }) |b| t.gpa.free(b);
+        t.* = undefined;
+    }
+
+    /// The data the steps draw batches from. Borrowed: it must outlive the
+    /// training calls.
+    pub fn setData(t: *Trainer, x: []const f32, y: []const f32, rows: usize) void {
+        std.debug.assert(x.len == rows * t.spec.inputs and y.len == rows * t.spec.outputs());
+        t.x = x;
+        t.y = y;
+        t.rows = rows;
+    }
+
+    /// Runs `steps` Adam steps on batches of `batch` rows. Returns the last
+    /// step's mean batch loss per network into `last_loss` (length P).
+    pub fn train(t: *Trainer, steps: usize, batch: usize, last_loss: []f32) Allocator.Error!void {
+        std.debug.assert(t.rows > 0 and batch > 0 and last_loss.len == t.pop);
+        const s = t.spec;
+        const pc = s.paramCount();
+        const xb = try t.gpa.alloc(f32, batch * s.inputs);
+        defer t.gpa.free(xb);
+        const yb = try t.gpa.alloc(f32, batch * s.outputs());
+        defer t.gpa.free(yb);
+        for (0..steps) |_| {
+            fillBatch(s, t.x, t.y, t.rows, t.t, batch, xb, yb);
+            t.t += 1;
+            for (0..t.pop) |p| {
+                @memset(t.grad, 0);
+                const params = t.params[p * pc ..][0..pc];
+                last_loss[p] = M.lossGrad(s, params, xb, yb, batch, t.grad, t.scratch);
+                M.adam(params, t.grad, t.m[p * pc ..][0..pc], t.v[p * pc ..][0..pc], t.t, t.lr[p], t.adam_cfg);
+            }
+        }
+    }
+
+    /// Predictions of network p for `rows` rows of `x`, into `out`.
+    pub fn predict(t: *Trainer, p: usize, x: []const f32, rows: usize, out: []f32) void {
+        const s = t.spec;
+        const pc = s.paramCount();
+        const n_out = s.outputs();
+        const tw = s.totalWidth();
+        for (0..rows) |r| {
+            M.forward(s, t.params[p * pc ..][0..pc], x[r * s.inputs ..][0..s.inputs], t.scratch[0..tw]);
+            @memcpy(out[r * n_out ..][0..n_out], t.scratch[tw - n_out .. tw]);
+        }
+    }
+};
+
+/// The rows of step `step`: (step*batch + j) mod rows.
+pub fn fillBatch(s: Spec, x: []const f32, y: []const f32, rows: usize, step: u64, batch: usize, xb: []f32, yb: []f32) void {
+    const n_out = s.outputs();
+    for (0..batch) |j| {
+        const r: usize = @intCast((step * batch + j) % rows);
+        @memcpy(xb[j * s.inputs ..][0..s.inputs], x[r * s.inputs ..][0..s.inputs]);
+        @memcpy(yb[j * n_out ..][0..n_out], y[r * n_out ..][0..n_out]);
+    }
+}
+
+// ---- tests ----------------------------------------------------------------------
+
+fn gradCheck(s: Spec, seed: u64) !void {
+    const M64 = Math(f64);
+    const a = std.testing.allocator;
+    const pc = s.paramCount();
+    const p32 = try a.alloc(f32, pc);
+    defer a.free(p32);
+    spec_mod.initParams(s, seed, p32);
+    const params = try a.alloc(f64, pc);
+    defer a.free(params);
+    for (params, p32) |*d, f| d.* = f;
+    // Biases away from zero so ReLU kinks are not hit by the probe.
+    for (s.layers, 0..) |layer, l| for (params[s.biasOffset(l)..][0..layer.width]) |*b| {
+        b.* = 0.1;
+    };
+
+    const rows = 5;
+    const n_out = s.outputs();
+    var prng: std.Random.DefaultPrng = .init(seed ^ 0x5eed);
+    const x = try a.alloc(f64, rows * s.inputs);
+    defer a.free(x);
+    const y = try a.alloc(f64, rows * n_out);
+    defer a.free(y);
+    for (x) |*v| v.* = prng.random().float(f64) * 2 - 1;
+    for (y) |*v| v.* = prng.random().float(f64);
+
+    const grad = try a.alloc(f64, pc);
+    defer a.free(grad);
+    @memset(grad, 0);
+    const scratch = try a.alloc(f64, 2 * s.totalWidth());
+    defer a.free(scratch);
+    const dummy = try a.alloc(f64, pc);
+    defer a.free(dummy);
+    _ = M64.lossGrad(s, params, x, y, rows, grad, scratch);
+
+    const h = 1e-6;
+    var worst: f64 = 0;
+    for (0..pc) |i| {
+        const keep = params[i];
+        params[i] = keep + h;
+        const up = M64.lossGrad(s, params, x, y, rows, dummy, scratch);
+        params[i] = keep - h;
+        const down = M64.lossGrad(s, params, x, y, rows, dummy, scratch);
+        params[i] = keep;
+        const numeric = (up - down) / (2 * h);
+        const err = @abs(numeric - grad[i]) / @max(1e-6, @abs(numeric) + @abs(grad[i]));
+        worst = @max(worst, err);
+    }
+    try std.testing.expect(worst < 1e-5);
+}
+
+test "gradients match finite differences: tanh and ReLU layers, squared error" {
+    const s: Spec = .{ .inputs = 4, .layers = &.{ .{ .width = 6, .act = .tanh }, .{ .width = 5, .act = .relu }, .{ .width = 3, .act = .identity } }, .loss = .mse };
+    try gradCheck(s, 1);
+    try gradCheck(s, 2);
+}
+
+test "gradients match finite differences: softmax over groups with soft targets" {
+    const groups = [_]spec_mod.Group{ .{ .start = 0, .len = 3 }, .{ .start = 3, .len = 4 } };
+    const s: Spec = .{ .inputs = 5, .layers = &.{ .{ .width = 8, .act = .tanh }, .{ .width = 7, .act = .identity } }, .loss = .{ .softmax_groups = &groups } };
+    try gradCheck(s, 3);
+}
+
+test "training lowers the loss on a learnable problem" {
+    // y = sum of inputs, a linear target a small network learns quickly.
+    const a = std.testing.allocator;
+    const s: Spec = .{ .inputs = 3, .layers = &.{ .{ .width = 8, .act = .tanh }, .{ .width = 1, .act = .identity } }, .loss = .mse };
+    const rows = 64;
+    var x: [rows * 3]f32 = undefined;
+    var y: [rows]f32 = undefined;
+    var prng: std.Random.DefaultPrng = .init(9);
+    for (0..rows) |r| {
+        var sum: f32 = 0;
+        for (x[r * 3 ..][0..3]) |*v| {
+            v.* = prng.random().float(f32) - 0.5;
+            sum += v.*;
+        }
+        y[r] = sum;
+    }
+    var t: Trainer = try .init(a, s, &.{ 0.01, 0.0 }, 7, .{});
+    defer t.deinit();
+    t.setData(&x, &y, rows);
+    var first: [2]f32 = undefined;
+    var last: [2]f32 = undefined;
+    try t.train(1, 16, &first);
+    try t.train(400, 16, &last);
+    try std.testing.expect(last[0] < first[0] * 0.1);
+    // Network 1 has learning rate 0: its parameters never move.
+    var fresh: [s.paramCount()]f32 = undefined;
+    spec_mod.initParams(s, 8, &fresh);
+    try std.testing.expectEqualSlices(f32, &fresh, t.params[s.paramCount()..][0..s.paramCount()]);
+}

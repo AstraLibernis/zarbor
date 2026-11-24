@@ -1,0 +1,3 @@
+#!/bin/sh
+# Gate: the unit tests must pass.
+exec zig build test

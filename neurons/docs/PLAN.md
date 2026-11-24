@@ -1,0 +1,59 @@
+# zneuro plan
+
+Neural networks in Zig that scale from one CPU core to the whole GPU. One API,
+two backends (CPU and Vulkan compute), and the backend chosen by measurement,
+not by habit. Rebooted on 2026-11-24 after the first zneuro was deleted; the
+measured lessons it left behind are the starting point (below).
+
+First user: zweave M3, a small network that turns a task's examples into
+search weights.
+
+## What the measurements already say
+
+From zstrata-bench (dense layer M4, weight update M5, Adam M6, GPU vs CPU) and
+zstrata's speed playbook:
+
+- **Small jobs stay on the CPU.** Every GPU dispatch costs about 0.07 ms before
+  any work. At small sizes the CPU won every job, by up to 35x.
+- **Large jobs win on the card only if the data lives there.** Dense layer 4x,
+  Adam 12x over 16 threads with data resident; with a round trip each step the
+  card loses to the CPU.
+- **Batch GPU work into one submit.** Per-submit cost is ~45 us on Windows;
+  256 dependent dispatches in one submit cost 0.85 us each.
+- **Zig leaves float loops scalar.** Explicit 16-wide code was 6-12x faster in
+  every model job.
+- **Small networks: weights in registers** up to width 192; pack several small
+  networks per subgroup below width 64 (zvklab M10, 2-7x).
+- **One submit must stay well under ~2 s** or the driver resets the device
+  (zvklab trap): size submits by measured time.
+
+## Design
+
+- **Spec**: a stack of dense layers (width, activation), a loss (mean squared
+  error, or softmax over groups of outputs with soft targets).
+- **Population**: P networks of the same spec trained side by side on the same
+  data, each with its own seed and learning rate. P = 1 is an ordinary network.
+- **Trainer**: upload data once; `train(steps)` runs that many Adam steps
+  without returning to the host; read parameters or predictions back on demand.
+- **Backends**: `reference` (plain scalar loops: the oracle), `cpu` (16-wide,
+  zstrata pool), `vulkan` (compute shaders, whole training runs in one submit).
+- **Placement**: `zneuro bench` measures both backends over a grid of sizes;
+  `Backend.auto` picks from those measurements.
+- **Correctness**: every backend matches the reference within tolerance after
+  a few steps; the reference's gradients match finite differences. Reductions
+  run in a fixed order, so a backend is deterministic run to run.
+
+## Milestones
+
+| # | What | Gate | Status |
+| --- | --- | --- | --- |
+| N0 | Repo, spec, reference backend, gradient check, Vulkan smoke test | finite-difference check passes; the card answers | done 2026-11-24 |
+| N1 | Fast CPU backend (16-wide, pool) | matches reference; speed measured vs reference | |
+| N2 | Vulkan backend, one-submit training | matches reference; speed measured | |
+| N3 | Populations of P networks | P nets agree with P separate runs | |
+| N4 | Placement by measurement | `auto` picks the measured winner on the grid | |
+| Z | zweave M3 uses zneuro | network arm beats the M2 grammar on held-out | |
+
+Licence: LGPL-3.0-or-later (`COPYING.LESSER`, with `COPYING` for the GPL it
+builds on). zstrata's Vulkan layer and pool were relicensed to LGPL for this
+(zstrata e48b187).

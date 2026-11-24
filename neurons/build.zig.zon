@@ -1,0 +1,23 @@
+.{
+    .name = .zneuro,
+    .version = "0.0.0",
+    .fingerprint = 0xa3bf8c1f02e6d771,
+    .minimum_zig_version = "0.17.0",
+    .dependencies = .{
+        // zstrata: the thread pool and the Vulkan layer (both LGPL since e48b187).
+        .zstrata = .{
+            .url = "git+https://github.com/AstraLibernis/zstrata.git#e48b18774feb8964a6aafd51bfacd05b42b5120a",
+            .hash = "zstrata-0.1.0-1cYpdekoBACbhS-SxnAR74Nn84rRQRtWFwwEogawrDYN",
+        },
+        // The same Vulkan bindings and headers zstrata is built with.
+        .vulkan = .{
+            .url = "git+https://github.com/Snektron/vulkan-zig?ref=zig-0.17-compat#1fa628fd49d89468241c2cab14bad41a312e79fc",
+            .hash = "vulkan-0.0.0-r7Ytxy2BAwCPqBJUCXp6XXMwWqFD3DNrMLWWQvRRSXOC",
+        },
+        .vulkan_headers = .{
+            .url = "https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/v1.4.341.tar.gz",
+            .hash = "N-V-__8AABJ5QgLfX-rcpaOGlg1YXcabW-m5cl5HEKkRsi3f",
+        },
+    },
+    .paths = .{ "build.zig", "build.zig.zon", "src", "shaders", "README.md", "COPYING", "COPYING.LESSER" },
+}
