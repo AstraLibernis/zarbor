@@ -28,6 +28,8 @@ const Bench = struct {
     pop: usize = 1,
     batch: usize = 64,
     steps: usize = 200,
+    /// Split the steps over this many `train` calls (shows per-call cost).
+    calls: usize = 1,
 };
 
 pub fn main(init: std.process.Init) !void {
@@ -151,11 +153,22 @@ fn parseBench(args: []const [:0]const u8) !Bench {
             b.batch = try std.fmt.parseInt(usize, v, 10);
         } else if (std.mem.eql(u8, k, "--steps")) {
             b.steps = try std.fmt.parseInt(usize, v, 10);
+        } else if (std.mem.eql(u8, k, "--calls")) {
+            b.calls = try std.fmt.parseInt(usize, v, 10);
         } else return error.UnknownOption;
     }
     if (i != args.len) return error.MissingValue;
-    if (b.depth == 0 or b.pop == 0 or b.batch == 0) return error.BadValue;
+    if (b.depth == 0 or b.pop == 0 or b.batch == 0 or b.calls == 0) return error.BadValue;
     return b;
+}
+
+/// `b.steps` steps spread over `b.calls` calls (the remainder in the first).
+fn trainInCalls(t: anytype, b: Bench, loss: []f32) !void {
+    const per = b.steps / b.calls;
+    for (0..b.calls) |c| {
+        const k = if (c == 0) per + b.steps % b.calls else per;
+        try t.train(k, b.batch, loss);
+    }
 }
 
 fn bench(gpa: std.mem.Allocator, io: std.Io, arena: std.mem.Allocator, out: *std.Io.Writer, b: Bench) !void {
@@ -178,7 +191,7 @@ fn bench(gpa: std.mem.Allocator, io: std.Io, arena: std.mem.Allocator, out: *std
             var t: zneuro.reference.Trainer = try .init(gpa, s, lr, 1, .{});
             defer t.deinit();
             t.setData(x, y, rows);
-            try t.train(b.steps, b.batch, loss);
+            try trainInCalls(&t, b, loss);
         },
         .cpu => {
             const pool = try Pool.init(gpa, b.threads);
@@ -186,7 +199,7 @@ fn bench(gpa: std.mem.Allocator, io: std.Io, arena: std.mem.Allocator, out: *std
             var t: zneuro.cpu.Trainer = try .init(gpa, s, lr, 1, .{}, pool);
             defer t.deinit();
             t.setData(x, y, rows);
-            try t.train(b.steps, b.batch, loss);
+            try trainInCalls(&t, b, loss);
         },
         .vk => {
             const d = try zneuro.vulkan.Device.init(gpa);
@@ -194,7 +207,7 @@ fn bench(gpa: std.mem.Allocator, io: std.Io, arena: std.mem.Allocator, out: *std
             var t: zneuro.vk_trainer.Trainer = try .init(gpa, io, d, s, lr, 1, .{});
             defer t.deinit();
             try t.setData(x, y, rows);
-            try t.train(b.steps, b.batch, loss);
+            try trainInCalls(&t, b, loss);
         },
     }
     try out.print("{d} params, last loss {d:.5}\n", .{ s.paramCount(), loss[0] });

@@ -64,6 +64,19 @@ each judged by measurement against the step before):
 | N7 | Data bigger than video memory: streaming, and buffers past 4 GiB | the 16 GB card and the 4 GiB per-buffer wall (zvklab open item) |
 | N8 | More layer types (embeddings first; zvklab had per-network tables) | only when a project asks |
 
+## What users taught it
+
+zneuro and the projects that use it improve each other: whatever a user
+needs or trips over becomes a general fix here, never a fix for that user
+alone. Each row names the finding, where it came from, and the general
+change.
+
+| Date | Finding | From | General change |
+| --- | --- | --- | --- |
+| 2026-11-24 | Adam is nearly blind to a gradient's scale: a kernel that forgot to divide by the batch passed every parameter test | zneuro N2 mutation check | Both backends test gradients directly (`readGrad`, `lastGrad`) |
+| 2026-11-24 | Every `train` call on the card paid ~1.15 ms extra (a fresh staging buffer and a submit of its own to read the losses); short calls drowned in it | `zneuro place` trials (N4) | Losses come back in the last submit through a kept staging buffer: 500 one-step calls 812.8 → 267.8 ms, per-call cost ~0.06 ms |
+| 2026-11-24 | A recognition network needs its loss on data it did not train on, the best of a population by that loss, and outputs as probabilities | zweave M3 | `eval.loss`, `eval.best`, `eval.softmaxGroups` (any backend's parameters) |
+
 Not planned: ROCm/HIP. The driver ships the HIP runtime but not the SDK
 (compiler, headers, rocBLAS); the SDK is a system-wide install, and Vulkan
 reaches the same hardware, matrix units included.

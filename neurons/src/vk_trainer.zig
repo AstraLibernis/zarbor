@@ -78,6 +78,11 @@ pub const Trainer = struct {
     pipes: [5]gpu.ComputePipeline,
     /// Steps per submit, adjusted after every submit toward `submit_ns`.
     steps_per_submit: usize = 4,
+    /// Host-visible copy of the last step's per-row losses, filled by the
+    /// last submit of every `train` call. Kept across calls: allocating it
+    /// and reading it back in a submit of its own cost every call a fixed
+    /// overhead that dominated short calls (found by zneuro place, N4).
+    loss_stage: ?gpu.Buffer = null,
 
     const P = enum(u8) { forward, loss, grad_w, delta, adam };
 
@@ -145,6 +150,7 @@ pub const Trainer = struct {
         const ctx = &t.dev.ctx;
         for (&t.pipes) |*p| p.deinit(ctx);
         for (&t.bufs) |*b| b.deinit(ctx);
+        if (t.loss_stage) |*b| b.deinit(ctx);
         t.* = undefined;
     }
 
@@ -185,6 +191,10 @@ pub const Trainer = struct {
         try t.resize(.acts, t.pop * batch * tw * 4);
         try t.resize(.deltas, t.pop * batch * tw * 4);
         try t.resize(.loss, t.pop * batch * 4);
+        const ctx = &t.dev.ctx;
+        const stage = try gpu.Buffer.init(ctx, t.pop * batch * 4, .{ .transfer_dst = true }, vulkan.host_seq, .{ .host_cached = true });
+        if (t.loss_stage) |*old| old.deinit(ctx);
+        t.loss_stage = stage;
         t.batch = batch;
     }
 
@@ -288,12 +298,22 @@ pub const Trainer = struct {
         std.debug.assert(t.rows > 0 and batch > 0 and last_loss.len == t.pop);
         try t.sizeFor(batch);
         const ctx = &t.dev.ctx;
+        const stage = &t.loss_stage.?;
+        const loss_bytes = t.pop * batch * 4;
         var done: usize = 0;
         while (done < steps) {
             const k = @min(t.steps_per_submit, steps - done);
+            const last = done + k == steps;
             const t0 = std.Io.Clock.awake.now(t.io);
             try t.dev.cmds.begin(ctx);
             for (0..k) |_| t.recordStep();
+            if (last) {
+                // The losses come back with the last submit, not in one more.
+                const cmd = t.dev.cmds.cmd;
+                gpu.barrier(ctx, cmd, .{ .compute_shader = true }, .{ .shader_storage_write = true }, .{ .copy = true }, .{ .transfer_read = true });
+                ctx.vkd.cmdCopyBuffer(cmd, t.bufs[@backingInt(Buf.loss)].handle, stage.handle, &.{.{ .src_offset = 0, .dst_offset = 0, .size = loss_bytes }});
+                gpu.barrier(ctx, cmd, .{ .copy = true }, .{ .transfer_write = true }, .{ .host = true }, .{ .host_read = true });
+            }
             try t.dev.cmds.submitAndWait(ctx);
             const ns: u64 = @intCast(@max(t0.durationTo(std.Io.Clock.awake.now(t.io)).nanoseconds, 1));
             done += k;
@@ -301,9 +321,11 @@ pub const Trainer = struct {
             const per_step = @max(ns / k, 1);
             t.steps_per_submit = std.math.clamp(submit_ns / per_step, 1, @min(4 * k, 4096));
         }
-        const losses = try t.gpa.alloc(f32, t.pop * batch);
-        defer t.gpa.free(losses);
-        try t.download(.loss, std.mem.sliceAsBytes(losses));
+        if (steps == 0) {
+            @memset(last_loss, 0);
+            return;
+        }
+        const losses = stage.slice(f32)[0 .. t.pop * batch];
         const inv = 1 / @as(f32, @floatFromInt(batch));
         for (last_loss, 0..) |*l, p| {
             var s: f32 = 0;

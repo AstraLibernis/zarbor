@@ -108,3 +108,19 @@ Long-measurement winners (per step, device open): the CPU wins up to 16
 zweave-sized networks and up to 384-wide single networks at batch 512; the
 card wins 128+ small networks (1.7x at 128 x 24-48-48-48-6), a 1024-wide
 network (1.5x) and the 512-wide, 3-layer one (2.8x).
+
+## Per-call cost on the card (2026-11-24)
+
+`bench --backend vk` on the zweave-sized network (37,184 params, batch 64),
+500 steps, hyperfine 5 runs. Before: every `train` call allocated a staging
+buffer and read the losses back in a submit of its own. After: the losses
+are copied in the call's last submit into a kept staging buffer.
+
+| Run | Time |
+| --- | --- |
+| Before, 500 calls of 1 step | 812.8 ms ± 6.7 |
+| After, 500 calls of 1 step | 267.8 ms ± 2.9 |
+| After, 1 call of 500 steps | 237.5 ms ± 1.2 |
+
+Per-call cost: (812.8 − 237.5) / 500 ≈ 1.15 ms before, (267.8 − 237.5) / 500
+≈ 0.06 ms after.

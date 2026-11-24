@@ -14,8 +14,10 @@ pub const vk_trainer = @import("vk_trainer.zig");
 pub const trainer = @import("trainer.zig");
 pub const Trainer = trainer.Trainer;
 pub const placement = @import("placement.zig");
+pub const eval = @import("eval.zig");
 
 test {
+    _ = eval;
     _ = trainer;
     _ = placement;
     _ = vk_trainer;
