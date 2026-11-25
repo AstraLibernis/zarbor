@@ -10,9 +10,16 @@
 //! `challenges.runMany` (zneuro.runner: CPU threads and the card).
 //!
 //!   zig build gradients -Doptimize=ReleaseFast [-- KNOB]
+//!   zig-out/bin/gradients combo [dry]   speed x accuracy, settings combined,
+//!                                       saved to docs/history (combo.zig)
 
 const std = @import("std");
 const zn = @import("zneuro");
+const combo = @import("combo.zig");
+
+test {
+    _ = combo;
+}
 const ch = zn.challenges;
 const Recipe = zn.recipe.Recipe;
 
@@ -140,6 +147,10 @@ pub fn main(init: std.process.Init) !void {
     const out = &w.interface;
     const args = try init.minimal.args.toSlice(arena);
     const only: ?[]const u8 = if (args.len > 1) args[1] else null;
+    if (only) |o| if (std.mem.eql(u8, o, "combo")) {
+        const dry = args.len > 2 and std.mem.eql(u8, args[2], "dry");
+        return combo.run(init, out, dry);
+    };
 
     var runs: std.ArrayList(Run) = .empty;
     for (knobs, 0..) |k, ki| {

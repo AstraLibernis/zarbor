@@ -100,9 +100,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{.{ .name = "zneuro", .module = mod }},
     }) });
-    const run_gradients = b.addRunArtifact(gradients);
-    run_gradients.addPassthruArgs();
-    b.step("gradients", "Each tool swept over a range against every challenge").dependOn(&run_gradients.step);
+    b.step("gradients", "Build: each tool swept over a range against every challenge (run zig-out/bin/gradients [KNOB | combo [dry]])").dependOn(&b.addInstallArtifact(gradients, .{}).step);
     const goebel = b.addExecutable(.{ .name = "goebel", .root_module = b.createModule(.{
         .root_source_file = b.path("experiments/goebel.zig"),
         .target = target,
@@ -124,7 +122,10 @@ pub fn build(b: *std.Build) void {
     // validation layer is used when it can be found.
     const tests = b.addRunArtifact(b.addTest(.{ .root_module = mod }));
     useLocalLayers(b, tests);
-    b.step("test", "Run unit tests").dependOn(&tests.step);
+    const test_step = b.step("test", "Run unit tests");
+    test_step.dependOn(&tests.step);
+    // Experiments' own logic (gradients combo: the Pareto front).
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = gradients.root_module })).step);
 
     const check = b.addTest(.{ .root_module = mod });
     b.step("check", "Type-check without running").dependOn(&check.step);

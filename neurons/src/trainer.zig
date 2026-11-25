@@ -181,12 +181,15 @@ const eval_pieces = 32;
 
 fn cpuEvalLoss(b: *cpu.Trainer, out: []f32) !void {
     std.debug.assert(out.len == b.pop and b.eval_rows > 0);
-    const pieces = @min(eval_pieces, b.eval_rows);
+    // usize, not the narrow type @min gives with a constant (u6 here):
+    // np * pieces in u7 wrapped to 0 tasks at 4 networks in ReleaseFast,
+    // so every held-back loss read 0.
+    const pieces: usize = @min(eval_pieces, b.eval_rows);
     var sums: [eval_pieces * 64]f64 = undefined;
     // Populations past 64 networks score in groups of 64.
     var p0: usize = 0;
     while (p0 < b.pop) : (p0 += 64) {
-        const np = @min(64, b.pop - p0);
+        const np: usize = @min(64, b.pop - p0);
         const Ctx = struct {
             b: *cpu.Trainer,
             p0: usize,

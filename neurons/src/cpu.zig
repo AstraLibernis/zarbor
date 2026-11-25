@@ -215,7 +215,7 @@ pub const Trainer = struct {
         const g = t.partial[(p * t.n_chunks + c) * t.pc ..][0..t.pc];
         @memset(g, 0);
         const first = c * chunk_rows;
-        const count = @min(chunk_rows, t.batch - first);
+        const count: usize = @min(chunk_rows, t.batch - first); // usize: @min with a constant narrows to u5
         const tw = s.totalWidth();
         const scratch = t.scratch[worker * t.scratch_per_worker ..][0..t.scratch_per_worker];
         // Layer l of row j lives at acts[j * tw + start(l)].
@@ -549,23 +549,27 @@ test "a population trains each network exactly as if it were alone" {
     var arena: std.heap.ArenaAllocator = .init(a);
     defer arena.deinit();
     const d = try makeData(arena.allocator(), s, 60, 3);
-    const lrs = [_]f32{ 0.02, 0.005, 0.01 };
+    const all_lrs = [_]f32{ 0.02, 0.005, 0.01, 0.03, 0.001, 0.015, 0.007, 0.002 };
     const pool = try Pool.init(a, 4);
     defer pool.deinit();
-    var all: Trainer = try .init(a, s, &lrs, 7, .{}, pool);
-    defer all.deinit();
-    all.setData(d.x, d.y, 60);
-    var l3: [3]f32 = undefined;
-    try all.train(6, 20, &l3);
-    for (lrs, 0..) |lr, p| {
-        var one: Trainer = try .init(a, s, &.{lr}, 7 + p, .{}, pool);
-        defer one.deinit();
-        one.setData(d.x, d.y, 60);
-        var l1: [1]f32 = undefined;
-        try one.train(6, 20, &l1);
-        try std.testing.expectEqualSlices(f32, one.params, all.params[p * s.paramCount() ..][0..s.paramCount()]);
-        try std.testing.expectEqual(l1[0], l3[p]);
-    }
+    // 3, 4 and 8 networks (4 and up once broke), one chunk and several.
+    for ([_]usize{ 3, 4, 8 }) |np| for ([_]usize{ 20, 50 }) |batch| {
+        const lrs = all_lrs[0..np];
+        var all: Trainer = try .init(a, s, lrs, 7, .{}, pool);
+        defer all.deinit();
+        all.setData(d.x, d.y, 60);
+        var ln: [8]f32 = undefined;
+        try all.train(6, batch, ln[0..np]);
+        for (lrs, 0..) |lr, p| {
+            var one: Trainer = try .init(a, s, &.{lr}, 7 + p, .{}, pool);
+            defer one.deinit();
+            one.setData(d.x, d.y, 60);
+            var l1: [1]f32 = undefined;
+            try one.train(6, batch, &l1);
+            try std.testing.expectEqualSlices(f32, one.params, all.params[p * s.paramCount() ..][0..s.paramCount()]);
+            try std.testing.expectEqual(l1[0], ln[p]);
+        }
+    };
 }
 
 test "bit-identical at 1, 3 and 16 threads, walls and blocks" {

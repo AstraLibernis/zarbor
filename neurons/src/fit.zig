@@ -413,32 +413,34 @@ test "evalLoss equals eval.loss: CPU at 1, 3 and 16 threads and the card, walls 
         var prng: std.Random.DefaultPrng = .init(5);
         for (x) |*v| v.* = prng.random().float(f32) * 2 - 1;
         for (y) |*v| v.* = prng.random().float(f32);
-        const lrs = [_]f32{ 0.01, 0.02, 0.03 };
-        for ([_]u32{ 0, 1, 3, 16 }) |threads| {
+        const all_lrs = [_]f32{ 0.01, 0.02, 0.03, 0.015, 0.025, 0.005, 0.012, 0.018 };
+        // 3, 4 and 8 networks (4 and up once broke on the CPU).
+        for ([_]usize{ 3, 4, 8 }) |np| for ([_]u32{ 0, 1, 3, 16 }) |threads| {
+            const lrs = all_lrs[0..np];
             const be: zn.trainer.Backend = if (threads == 0) .vk else .cpu;
             if (be == .vk and dev == null) continue;
             const pool: ?*cpu.Pool = if (threads > 1) try cpu.Pool.init(a, threads) else null;
             defer if (pool) |pl| pl.deinit();
-            var t: Trainer = try .init(a, std.testing.io, s, &lrs, 4, .{ .backend = be, .device = dev, .pool = pool });
+            var t: Trainer = try .init(a, std.testing.io, s, lrs, 4, .{ .backend = be, .device = dev, .pool = pool });
             defer t.deinit();
             try t.setData(x, y, rows);
-            var l: [3]f32 = undefined;
+            var l: [8]f32 = undefined;
             // A batch that does not divide the rows (the card's last chunk wraps).
-            try t.train(2, 17, &l);
+            try t.train(2, 17, l[0..np]);
             // Card: chunks of 13 rows, so the last one wraps past the end
             // (the default batch would take all 101 rows at once; the fit
             // tests run that).
             if (be == .vk) t.vk.eval_batch_max = 13;
             try t.setEvalData(x, y, rows);
-            var got: [3]f32 = undefined;
-            try t.evalLoss(&got);
-            const params = try a.alloc(f32, 3 * s.paramCount());
+            var got: [8]f32 = undefined;
+            try t.evalLoss(got[0..np]);
+            const params = try a.alloc(f32, np * s.paramCount());
             defer a.free(params);
             try t.readParams(params);
-            for (0..3) |p| {
+            for (0..np) |p| {
                 const want = try eval.loss(a, s, params[p * s.paramCount() ..][0..s.paramCount()], x, y, rows);
                 try std.testing.expectApproxEqRel(want, got[p], 1e-5);
             }
-        }
+        };
     }
 }
