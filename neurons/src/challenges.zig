@@ -40,6 +40,57 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const spec_mod = @import("spec.zig");
 const recipe = @import("recipe.zig");
+const runner = @import("runner.zig");
+
+/// One setting on one challenge, for `runMany`.
+pub const Job = struct {
+    /// Its seed is the base seed (seed p trains from seed + p); its grid,
+    /// when null, is the set's.
+    recipe: recipe.Recipe,
+    set: *const Set,
+};
+
+/// One finished seed of a `runMany` job.
+pub const Outcome = struct {
+    score: Score = .{ .value = std.math.nan(f64) },
+    secs: f64 = 0,
+    best_step: usize = 0,
+    on_card: bool = false,
+    /// False when the run or its scoring failed (logged).
+    ok: bool = false,
+};
+
+/// Trains and scores every job from `seeds` seeds through `runner.run`
+/// (every CPU thread and the card, placed by trial). Job j, seed s lands
+/// in `out[j * seeds + s]`. The sets must outlive the call.
+pub fn runMany(gpa: Allocator, io: std.Io, jobs: []const Job, seeds: usize, out: []Outcome, opts: runner.Options) !runner.Stats {
+    std.debug.assert(out.len == jobs.len * seeds);
+    @memset(out, .{});
+    const tasks = try gpa.alloc(runner.Task, jobs.len);
+    defer gpa.free(tasks);
+    for (tasks, jobs) |*t, j| {
+        var r = j.recipe;
+        if (r.grid == null) r.grid = j.set.grid;
+        t.* = .{ .recipe = r, .loss = j.set.loss(), .raw = j.set.x, .y = j.set.y, .n_in = j.set.inputs, .n_out = j.set.outputs, .rows = j.set.challenge.rows, .seeds = seeds };
+    }
+    const Ctx = struct {
+        jobs: []const Job,
+        seeds: usize,
+        out: []Outcome,
+        fn done(ptr: *anyopaque, task: usize, seed: usize, tr: *const recipe.Trained, on_card: bool) void {
+            const c: *@This() = @ptrCast(@alignCast(ptr));
+            const o = &c.out[task * c.seeds + seed];
+            o.* = .{ .secs = tr.secs, .best_step = tr.report.best_step, .on_card = on_card };
+            o.score = score(std.heap.smp_allocator, c.jobs[task].set, tr) catch |err| {
+                std.log.err("scoring job {d} seed {d}: {t}", .{ task, seed, err });
+                return;
+            };
+            o.ok = true;
+        }
+    };
+    var ctx: Ctx = .{ .jobs = jobs, .seeds = seeds, .out = out };
+    return runner.run(gpa, io, tasks, &ctx, Ctx.done, opts);
+}
 
 pub const Kind = enum {
     spirals,

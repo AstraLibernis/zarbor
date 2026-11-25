@@ -6,7 +6,8 @@
 //! at most 30,000 steps, patience 20 as measured; the default is now 50),
 //! against every challenge, 3 seeds.
 //! Per knob, a table of values by problem, the best value per problem in
-//! bold; then each problem's best value of every knob.
+//! bold; then each problem's best value of every knob. Runs go through
+//! `challenges.runMany` (zneuro.runner: CPU threads and the card).
 //!
 //!   zig build gradients -Doptimize=ReleaseFast [-- KNOB]
 
@@ -130,52 +131,6 @@ const seeds = 3;
 const Run = struct { knob: usize, value: usize, problem: usize, seed: usize };
 const Result = struct { value: f64 = std.math.nan(f64), secs: f64 = 0 };
 
-const Job = struct {
-    io: std.Io,
-    sets: []const ch.Set,
-    runs: []const Run,
-    results: []Result,
-    next: std.atomic.Value(usize) = .init(0),
-
-    fn work(ctx: *anyopaque, _: usize, _: usize, _: usize) void {
-        const job: *Job = @ptrCast(@alignCast(ctx));
-        while (true) {
-            const i = job.next.fetchAdd(1, .monotonic);
-            if (i >= job.runs.len) return;
-            job.results[i] = job.one(job.runs[i]) catch |err| blk: {
-                std.log.err("run {d}: {t}", .{ i, err });
-                break :blk .{};
-            };
-        }
-    }
-
-    fn one(job: *Job, run: Run) !Result {
-        const gpa = std.heap.smp_allocator;
-        const set = &job.sets[run.problem];
-        const k = knobs[run.knob];
-        var r = base;
-        k.apply(&r, k.values[run.value]);
-        r.seed = 100 + run.seed;
-        var tr = try set.train(gpa, job.io, r, .{});
-        defer tr.deinit(gpa);
-        const sc = try ch.score(gpa, set, &tr);
-        return .{ .value = if (set.challenge.kind == .maze) sc.pixels else sc.value, .secs = tr.secs };
-    }
-};
-
-/// Cost of a run, for scheduling the heaviest first.
-fn weight(run: Run) f64 {
-    const k = knobs[run.knob];
-    var r = base;
-    k.apply(&r, k.values[run.value]);
-    var w: f64 = 0;
-    var prev: f64 = @floatFromInt(ch.inputsOf(problems[run.problem]) * (1 + 2 * r.fourier));
-    for (r.layers) |l| {
-        w += prev * @as(f64, @floatFromInt(l));
-        prev = @floatFromInt(l);
-    }
-    return w * @as(f64, @floatFromInt(r.ensemble * r.batch));
-}
 
 pub fn main(init: std.process.Init) !void {
     const gpa = std.heap.smp_allocator;
@@ -193,22 +148,28 @@ pub fn main(init: std.process.Init) !void {
             try runs.append(arena, .{ .knob = ki, .value = vi, .problem = pi, .seed = s });
         };
     }
-    std.mem.sort(Run, runs.items, {}, struct {
-        fn gt(_: void, a: Run, b: Run) bool {
-            return weight(a) > weight(b);
-        }
-    }.gt);
-
     const sets = try arena.alloc(ch.Set, problems.len);
     for (sets, problems) |*s, p| s.* = try ch.make(arena, p);
-    var job: Job = .{ .io = init.io, .sets = sets, .runs = runs.items, .results = try arena.alloc(Result, runs.items.len) };
-    @memset(job.results, .{});
-    const cores = try std.Thread.getCpuCount();
-    const pool = try zn.cpu.Pool.init(gpa, @intCast(@max(1, cores - 1)));
-    defer pool.deinit();
-    const t0 = std.Io.Clock.awake.now(init.io);
-    pool.parallelFor(pool.workerCount(), &job, Job.work, 1);
-    const wall = @as(f64, @floatFromInt(t0.durationTo(std.Io.Clock.awake.now(init.io)).nanoseconds)) / 1e9;
+    // Runs are seed-innermost: job j, seed s is run j * seeds + s.
+    const jobs = try arena.alloc(ch.Job, runs.items.len / seeds);
+    for (jobs, 0..) |*j, ji| {
+        const run = runs.items[ji * seeds];
+        const k = knobs[run.knob];
+        var r = base;
+        k.apply(&r, k.values[run.value]);
+        r.seed = 100;
+        j.* = .{ .recipe = r, .set = &sets[run.problem] };
+    }
+    const outcomes = try arena.alloc(ch.Outcome, runs.items.len);
+    const dev: ?*zn.vulkan.Device = zn.vulkan.Device.init(gpa) catch null;
+    defer if (dev) |d| d.deinit(gpa);
+    const stats = try ch.runMany(gpa, init.io, jobs, seeds, outcomes, .{ .device = dev });
+    const wall = stats.wall_s;
+    const job = .{ .results = try arena.alloc(Result, runs.items.len) };
+    for (job.results, outcomes, runs.items) |*res, o, run| {
+        // Mazes are scored by pixel centres.
+        res.* = if (o.ok) .{ .value = if (problems[run.problem].kind == .maze) o.score.pixels else o.score.value, .secs = o.secs } else .{};
+    }
 
     // Means by [knob][value][problem].
     const Cell = struct { sum: f64 = 0, n: usize = 0, secs: f64 = 0 };
@@ -267,6 +228,6 @@ pub fn main(init: std.process.Init) !void {
         }
         try out.print("\n", .{});
     }
-    try out.print("\n{d} runs, {d:.1} s wall on {d} threads\n", .{ runs.items.len, wall, pool.workerCount() });
+    try out.print("\n{d} runs ({d} on the card in {d} populations), {d:.1} s wall plus {d:.1} s of placement trials (zneuro.runner)\n", .{ runs.items.len, stats.card_runs, stats.card_groups, wall, stats.trial_s });
     try out.flush();
 }

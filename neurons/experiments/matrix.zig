@@ -78,44 +78,6 @@ const seeds = 3;
 
 const Result = struct { value: f64 = std.math.nan(f64), secs: f64 = 0 };
 
-const Job = struct {
-    io: std.Io,
-    sets: []const ch.Set,
-    results: []Result,
-    next: std.atomic.Value(usize) = .init(0),
-
-    fn total(_: *const Job) usize {
-        return problems.len * settings.len * seeds;
-    }
-
-    fn work(ctx: *anyopaque, _: usize, _: usize, _: usize) void {
-        const job: *Job = @ptrCast(@alignCast(ctx));
-        while (true) {
-            // Heaviest first (wide nets, ensembles) keeps the threads busy
-            // to the end: walk the runs from the last setting back.
-            const n = job.next.fetchAdd(1, .monotonic);
-            if (n >= job.total()) return;
-            const i = job.total() - 1 - n;
-            job.results[i] = job.one(i) catch |err| blk: {
-                std.log.err("run {d}: {t}", .{ i, err });
-                break :blk .{};
-            };
-        }
-    }
-
-    /// Run i: problem, then setting, then seed.
-    fn one(job: *Job, i: usize) !Result {
-        const gpa = std.heap.smp_allocator;
-        const set = &job.sets[i / (settings.len * seeds)];
-        var r = settings[(i / seeds) % settings.len].recipe;
-        r.seed = 100 + i % seeds;
-        var tr = try set.train(gpa, job.io, r, .{});
-        defer tr.deinit(gpa);
-        const sc = try ch.score(gpa, set, &tr);
-        // Mazes are scored by pixels redrawn, the stricter of the two.
-        return .{ .value = if (set.challenge.kind == .maze) sc.pixels else sc.value, .secs = tr.secs };
-    }
-};
 
 const Stat = struct { mean: f64, sd: f64, secs: f64 };
 
@@ -155,14 +117,25 @@ pub fn main(init: std.process.Init) !void {
 
     const sets = try arena.alloc(ch.Set, problems.len);
     for (sets, problems) |*s, p| s.* = try ch.make(arena, p);
-    var job: Job = .{ .io = init.io, .sets = sets, .results = try arena.alloc(Result, problems.len * settings.len * seeds) };
-    @memset(job.results, .{});
-    const cores = try std.Thread.getCpuCount();
-    const pool = try zn.cpu.Pool.init(gpa, @intCast(@max(1, cores - 1)));
-    defer pool.deinit();
-    const t0 = std.Io.Clock.awake.now(init.io);
-    pool.parallelFor(pool.workerCount(), &job, Job.work, 1);
-    const wall = @as(f64, @floatFromInt(t0.durationTo(std.Io.Clock.awake.now(init.io)).nanoseconds)) / 1e9;
+    // Job j = problem * settings + setting; run j * seeds + seed.
+    const total = problems.len * settings.len * seeds;
+    const jobs = try arena.alloc(ch.Job, problems.len * settings.len);
+    for (jobs, 0..) |*j, ji| {
+        var r = settings[ji % settings.len].recipe;
+        r.seed = 100;
+        j.* = .{ .recipe = r, .set = &sets[ji / settings.len] };
+    }
+    const outcomes = try arena.alloc(ch.Outcome, total);
+    const dev: ?*zn.vulkan.Device = zn.vulkan.Device.init(gpa) catch null;
+    defer if (dev) |d| d.deinit(gpa);
+    const run_stats = try ch.runMany(gpa, init.io, jobs, seeds, outcomes, .{ .device = dev });
+    const wall = run_stats.wall_s;
+    const job = .{ .results = try arena.alloc(Result, total) };
+    for (job.results, outcomes, 0..) |*res, o, i| {
+        // Mazes are scored by pixels redrawn, the stricter of the two.
+        const p = problems[i / (settings.len * seeds)];
+        res.* = if (o.ok) .{ .value = if (p.kind == .maze) o.score.pixels else o.score.value, .secs = o.secs } else .{};
+    }
 
     var stats: [problems.len][settings.len]Stat = undefined;
     var marks: [problems.len][settings.len]Mark = undefined;
@@ -217,6 +190,6 @@ pub fn main(init: std.process.Init) !void {
         }
         try out.print("| {t} {d} | {d:.4} | {d:.4} | {s} |\n", .{ p.kind, p.level, stats[pi][0].mean, stats[pi][best].mean, settings[best].name });
     }
-    try out.print("\n{d} runs, {d:.1} s wall on {d} threads\n", .{ job.total(), wall, pool.workerCount() });
+    try out.print("\n{d} runs ({d} on the card in {d} populations), {d:.1} s wall plus {d:.1} s of placement trials (zneuro.runner)\n", .{ total, run_stats.card_runs, run_stats.card_groups, wall, run_stats.trial_s });
     try out.flush();
 }

@@ -203,5 +203,6 @@ pub fn main(init: std.process.Init) !void {
         if (plain) " (plain: every run alone)" else if (dev == null) " (no card)" else "",
     });
     try out.print("Ran out of work: CPU threads from {d:.1} s to {d:.1} s, the card at {d:.1} s\n", .{ stats.cpu_first_idle_s, stats.cpu_last_idle_s, stats.card_idle_s });
+    try out.print("The card's thread: {d:.1} s in fit, {d:.1} s around it (setup), {d:.1} s scoring results; {d} backups of CPU runs, {d} finished first\n", .{ stats.card_fit_s, stats.card_setup_s, stats.card_done_s, stats.backups, stats.backups_won });
     try out.flush();
 }

@@ -55,12 +55,18 @@ pub const Options = struct {
     /// Group a task's seeds as one population on the card. Off: every run
     /// alone, the card as one more worker (the comparison).
     groups: bool = true,
-    /// Timing per backend in a trial (after warm-up).
-    trial_ns: f64 = 20e6,
-    /// The speed of one CPU thread while every thread is busy, as a share
-    /// of its speed alone. Measured on the 9800X3D (8 cores, 16 threads;
-    /// `blockspeed fill`): 0.57 for blocks, 0.42-0.63 across shapes.
-    cpu_share: f64 = 0.57,
+    /// Timing per backend in a trial (after warm-up). The plan needs the
+    /// order of magnitude, not the last percent.
+    trial_ns: f64 = 5e6,
+    /// The card, out of work, starts a backup copy of a CPU run when its
+    /// estimate for the run is below `backup_gain` x the CPU run's estimated
+    /// time left; the first copy to finish is kept, the other canceled.
+    /// 0: no backups.
+    backup_gain: f64 = 1,
+    /// False: plan every task for the CPU threads; the card only takes
+    /// what they have not started and backs up what they are still on (a
+    /// helper). Tests use it to make stealing and backups certain.
+    card_plan: bool = true,
 };
 
 pub const Stats = struct {
@@ -72,12 +78,25 @@ pub const Stats = struct {
     failed: usize = 0,
     /// Tasks the plan gave the card (the rest went to the CPU threads).
     planned_card_tasks: usize = 0,
+    /// Distinct network shapes timed by the trials.
+    shapes: usize = 0,
+    /// Backup copies the card started of CPU runs, and how many finished
+    /// first (counted in card_runs).
+    backups: usize = 0,
+    backups_won: usize = 0,
     /// When each side ran out of work (s from the start): the first and
     /// the last CPU worker, and the card. A gap is time a side sat idle
     /// while the other finished.
     cpu_first_idle_s: f64 = 0,
     cpu_last_idle_s: f64 = 0,
     card_idle_s: f64 = 0,
+    /// The card thread's time: in `fit` (the card training and scoring
+    /// held-back rows), around it (encoding and copying the rows, building
+    /// the trainer, reading the parameters back), and in `done` (the
+    /// caller's use of each result, e.g. scoring on test rows).
+    card_fit_s: f64 = 0,
+    card_setup_s: f64 = 0,
+    card_done_s: f64 = 0,
 };
 
 const TaskState = struct {
@@ -92,6 +111,13 @@ const TaskState = struct {
 
 const Claim = struct { task: usize, first: usize, count: usize };
 
+/// Whether a task's seeds train as one population on the card. An
+/// ensemble already is a population whose answers are averaged, so its
+/// seeds go one at a time.
+fn grouped(task: Task, groups: bool) bool {
+    return groups and task.recipe.ensemble == 1;
+}
+
 /// Who runs what, decided before the start: tasks longest first (by one
 /// seed's time on a CPU thread), each to the side that would finish it
 /// sooner given what that side already has: the card training all its
@@ -99,7 +125,7 @@ const Claim = struct { task: usize, first: usize, count: usize };
 /// threads at their shared speed. (Sorting by the card's advantage alone
 /// let one 390 s CPU run decide a 388 s sweep while the card sat idle
 /// from 126 s: the longest run sets the finish, not the throughput.)
-fn plan(gpa: Allocator, tasks: []const Task, state: []const TaskState, threads: usize, groups: bool, cpu_share: f64, card_list: *std.ArrayList(usize), cpu_list: *std.ArrayList(usize)) !void {
+fn plan(gpa: Allocator, tasks: []const Task, state: []const TaskState, threads: usize, groups: bool, card_plan: bool, card_list: *std.ArrayList(usize), cpu_list: *std.ArrayList(usize)) !void {
     const by_length = try gpa.alloc(usize, tasks.len);
     defer gpa.free(by_length);
     for (by_length, 0..) |*o, i| o.* = i;
@@ -123,16 +149,17 @@ fn plan(gpa: Allocator, tasks: []const Task, state: []const TaskState, threads: 
         const seeds: f64 = @floatFromInt(tasks[ti].seeds);
         // CPU: each seed on the earliest-free thread.
         @memcpy(trial_free, free);
-        const one = st.cpu_ns * steps / cpu_share;
+        // Timed with every thread busy, so already the shared speed.
+        const one = st.cpu_ns * steps;
         var cpu_end: f64 = 0;
         for (0..tasks[ti].seeds) |_| {
             const k = std.mem.findMin(f64, trial_free);
             trial_free[k] += one;
             cpu_end = @max(cpu_end, trial_free[k]);
         }
-        const card_time = st.card_ns * steps * (if (groups) 1 else seeds);
+        const card_time = st.card_ns * steps * (if (grouped(tasks[ti], groups)) 1 else seeds);
         const card_end = if (std.math.isNan(card_time)) std.math.inf(f64) else card_free + card_time;
-        if (card_end < cpu_end) {
+        if (card_plan and card_end < cpu_end) {
             card_free = card_end;
             try card_list.append(gpa, ti);
         } else {
@@ -164,6 +191,18 @@ const Shared = struct {
     cpu_first_idle: std.atomic.Value(u64) = .init(std.math.maxInt(u64)),
     cpu_last_idle: std.atomic.Value(u64) = .init(0),
     card_idle: std.atomic.Value(u64) = .init(0),
+    card_fit_ns: std.atomic.Value(u64) = .init(0),
+    card_setup_ns: std.atomic.Value(u64) = .init(0),
+    card_done_ns: std.atomic.Value(u64) = .init(0),
+    /// One per CPU worker: the run it is on (for backups).
+    slots: []Slot,
+    /// Cancels the card's backup copy when the CPU copy wins.
+    card_cancel: std.atomic.Value(bool) = .init(false),
+    /// The run the card is backing up (under the lock).
+    card_on: ?struct { slot: usize, gen: u64 } = null,
+    backup_gain: f64,
+    backups: std.atomic.Value(usize) = .init(0),
+    backups_won: std.atomic.Value(usize) = .init(0),
 
     fn sinceStart(sh: *Shared) u64 {
         return @intCast(@max(0, sh.start.durationTo(std.Io.Clock.awake.now(sh.io)).nanoseconds));
@@ -171,6 +210,11 @@ const Shared = struct {
 
     fn left(sh: *const Shared, ti: usize) usize {
         return sh.tasks[ti].seeds - sh.state[ti].next;
+    }
+
+    /// Seeds the card takes of a task at once: all that are left, or one.
+    fn cardCount(sh: *const Shared, ti: usize) usize {
+        return if (grouped(sh.tasks[ti], sh.groups)) sh.left(ti) else 1;
     }
 
     fn take(sh: *Shared, ti: usize, n: usize) Claim {
@@ -187,23 +231,92 @@ const Shared = struct {
     fn claimCard(sh: *Shared) ?Claim {
         sh.mutex.lockUncancelable(sh.io);
         defer sh.mutex.unlock(sh.io);
-        for (sh.card_list) |ti| if (sh.left(ti) > 0) return sh.take(ti, if (sh.groups) sh.left(ti) else 1);
+        for (sh.card_list) |ti| if (sh.left(ti) > 0) return sh.take(ti, sh.cardCount(ti));
         var i = sh.cpu_list.len;
         while (i > 0) {
             i -= 1;
             const ti = sh.cpu_list[i];
-            if (sh.left(ti) > 0) return sh.take(ti, if (sh.groups) sh.left(ti) else 1);
+            if (sh.left(ti) > 0) return sh.take(ti, sh.cardCount(ti));
         }
         return null;
     }
 
-    /// A CPU worker: one seed of its next planned task. Out of its own
-    /// work, one seed of the card's last unstarted task, but only while the
-    /// card has another unstarted task to go on with (a task the card is
-    /// about to take would finish sooner there).
-    fn claimCpu(sh: *Shared) ?Claim {
+    /// A CPU worker `w`: its claim, recorded in its slot (for backups).
+    fn claimCpu(sh: *Shared, w: usize) ?Race {
         sh.mutex.lockUncancelable(sh.io);
         defer sh.mutex.unlock(sh.io);
+        const c = sh.pickCpu() orelse return null;
+        const s = &sh.slots[w];
+        s.gen += 1;
+        s.active = true;
+        s.finished = false;
+        s.backed_up = false;
+        s.cancel.store(false, .monotonic);
+        s.claim = c;
+        s.start_ns = sh.sinceStart();
+        s.est_ns = sh.state[c.task].cpu_ns * @as(f64, @floatFromInt(sh.tasks[c.task].recipe.steps));
+        return .{ .claim = c, .slot = w, .gen = s.gen, .side = .cpu };
+    }
+
+    /// The card, out of work: a backup copy of the CPU run with the most
+    /// time left, if the card would finish it sooner (by `backup_gain`).
+    fn pickBackup(sh: *Shared) ?Race {
+        sh.mutex.lockUncancelable(sh.io);
+        defer sh.mutex.unlock(sh.io);
+        const now: f64 = @floatFromInt(sh.sinceStart());
+        var best: ?usize = null;
+        var most: f64 = 0;
+        for (sh.slots, 0..) |*s, w| {
+            if (!s.active or s.finished or s.backed_up) continue;
+            // A run past its estimate is the likeliest straggler: assume a
+            // quarter of its time so far is still to go.
+            const elapsed = now - @as(f64, @floatFromInt(s.start_ns));
+            const remaining = @max(s.est_ns - elapsed, 0.25 * elapsed);
+            const card_ns = sh.state[s.claim.task].card_ns * @as(f64, @floatFromInt(sh.tasks[s.claim.task].recipe.steps));
+            if (std.math.isNan(card_ns) or card_ns >= remaining * sh.backup_gain) continue;
+            if (best == null or remaining > most) {
+                best = w;
+                most = remaining;
+            }
+        }
+        const w = best orelse return null;
+        const s = &sh.slots[w];
+        s.backed_up = true;
+        sh.card_on = .{ .slot = w, .gen = s.gen };
+        sh.card_cancel.store(false, .monotonic);
+        _ = sh.backups.fetchAdd(1, .monotonic);
+        return .{ .claim = s.claim, .slot = w, .gen = s.gen, .side = .card };
+    }
+
+    /// Decides a race: true for the first copy to finish, which also
+    /// cancels the other. A run without a race always wins.
+    fn win(sh: *Shared, race: Race) bool {
+        if (race.side == .none) return true;
+        sh.mutex.lockUncancelable(sh.io);
+        defer sh.mutex.unlock(sh.io);
+        const s = &sh.slots[race.slot];
+        // The CPU copy finished and the worker moved on: the backup lost.
+        if (s.gen != race.gen or s.finished) return false;
+        s.finished = true;
+        switch (race.side) {
+            .cpu => if (sh.card_on) |on| if (on.slot == race.slot and on.gen == race.gen) sh.card_cancel.store(true, .monotonic),
+            .card => s.cancel.store(true, .monotonic),
+            .none => unreachable,
+        }
+        return true;
+    }
+
+    fn release(sh: *Shared, w: usize) void {
+        sh.mutex.lockUncancelable(sh.io);
+        defer sh.mutex.unlock(sh.io);
+        sh.slots[w].active = false;
+    }
+
+    /// One seed of the CPU worker's next planned task. Out of its own
+    /// work, one seed of the card's last unstarted task, but only while the
+    /// card has another unstarted task to go on with (a task the card is
+    /// about to take would finish sooner there). Call with the lock held.
+    fn pickCpu(sh: *Shared) ?Claim {
         for (sh.cpu_list) |ti| if (sh.left(ti) > 0) return sh.take(ti, 1);
         var unstarted: usize = 0;
         for (sh.card_list) |ti| unstarted += @intFromBool(sh.state[ti].next == 0);
@@ -217,31 +330,56 @@ const Shared = struct {
         return null;
     }
 
-    fn runClaim(sh: *Shared, c: Claim, where: recipe.Where) !void {
+    /// Trains a claim and hands its results to `done`, unless it is one
+    /// copy of a raced run and the other copy finished first (false).
+    fn runClaim(sh: *Shared, c: Claim, where: recipe.Where, race: Race) !bool {
         const task = sh.tasks[c.task];
         var r = task.recipe;
         r.runs = c.count;
         r.seed = task.recipe.seed + c.first;
         r.shuffle_seed = task.recipe.seed;
+        const on_card = where.backend == .vk;
+        const t0 = std.Io.Clock.awake.now(sh.io);
         var tr = try recipe.train(sh.gpa, sh.io, r, task.loss, task.raw, task.y, task.n_in, task.n_out, task.rows, where);
         defer tr.deinit(sh.gpa);
+        const t1 = std.Io.Clock.awake.now(sh.io);
+        if (!sh.win(race)) return false;
         if (c.count == 1) {
-            sh.done(sh.ctx, c.task, c.first, &tr, where.backend == .vk);
+            sh.done(sh.ctx, c.task, c.first, &tr, on_card);
         } else for (0..c.count) |p| {
             const m = tr.member(p);
-            sh.done(sh.ctx, c.task, c.first + p, &m, where.backend == .vk);
+            sh.done(sh.ctx, c.task, c.first + p, &m, on_card);
         }
+        if (on_card) {
+            // Where the card's thread spends its time (Stats).
+            const ns = struct {
+                fn f(a: std.Io.Timestamp, b: std.Io.Timestamp) u64 {
+                    return @intCast(@max(0, a.durationTo(b).nanoseconds));
+                }
+            }.f;
+            const fit_ns: u64 = @trunc(tr.secs * 1e9);
+            const train_ns = ns(t0, t1);
+            _ = sh.card_fit_ns.fetchAdd(fit_ns, .monotonic);
+            _ = sh.card_setup_ns.fetchAdd(train_ns -| fit_ns, .monotonic);
+            _ = sh.card_done_ns.fetchAdd(ns(t1, std.Io.Clock.awake.now(sh.io)), .monotonic);
+        }
+        return true;
     }
 
-    fn cpuWork(ptr: *anyopaque, _: usize, _: usize, _: usize) void {
+    fn cpuWork(ptr: *anyopaque, w: usize, _: usize, _: usize) void {
         const sh: *Shared = @ptrCast(@alignCast(ptr));
-        while (sh.claimCpu()) |c| {
-            sh.runClaim(c, .{}) catch |err| {
-                std.log.err("task {d} seed {d} (CPU): {t}", .{ c.task, c.first, err });
-                _ = sh.failed.fetchAdd(1, .monotonic);
+        while (sh.claimCpu(w)) |race| {
+            defer sh.release(w);
+            const c = race.claim;
+            const won = sh.runClaim(c, .{ .cancel = &sh.slots[w].cancel }, race) catch |err| {
+                // Canceled: the card's backup finished first and counted it.
+                if (err != error.Canceled) {
+                    std.log.err("task {d} seed {d} (CPU): {t}", .{ c.task, c.first, err });
+                    _ = sh.failed.fetchAdd(1, .monotonic);
+                }
                 continue;
             };
-            _ = sh.cpu_runs.fetchAdd(1, .monotonic);
+            if (won) _ = sh.cpu_runs.fetchAdd(1, .monotonic);
         }
         const now = sh.sinceStart();
         _ = sh.cpu_first_idle.fetchMin(now, .monotonic);
@@ -249,8 +387,9 @@ const Shared = struct {
     }
 
     fn cardWork(sh: *Shared) void {
+        const where: recipe.Where = .{ .backend = .vk, .device = sh.dev };
         while (sh.claimCard()) |c| {
-            sh.runClaim(c, .{ .backend = .vk, .device = sh.dev }) catch |err| {
+            _ = sh.runClaim(c, where, .{ .claim = c }) catch |err| {
                 std.log.err("task {d} seeds {d}+{d} (card): {t}", .{ c.task, c.first, c.count, err });
                 _ = sh.failed.fetchAdd(c.count, .monotonic);
                 continue;
@@ -259,7 +398,44 @@ const Shared = struct {
             _ = sh.card_groups.fetchAdd(1, .monotonic);
         }
         sh.card_idle.store(sh.sinceStart(), .monotonic);
+        // Out of work: race the CPU runs with the most time left.
+        var backup = where;
+        backup.cancel = &sh.card_cancel;
+        while (sh.pickBackup()) |race| {
+            const won = sh.runClaim(race.claim, backup, race) catch |err| {
+                // Canceled: the CPU copy finished first. A real failure
+                // leaves the CPU copy to finish the run.
+                if (err != error.Canceled) std.log.err("backup of task {d} seed {d} (card): {t}", .{ race.claim.task, race.claim.first, err });
+                continue;
+            };
+            if (won) {
+                _ = sh.card_runs.fetchAdd(1, .monotonic);
+                _ = sh.backups_won.fetchAdd(1, .monotonic);
+            }
+        }
     }
+};
+
+/// A CPU worker's current run, for backups.
+const Slot = struct {
+    active: bool = false,
+    /// Counts the worker's runs, so a backup of an earlier one cannot
+    /// claim a later one.
+    gen: u64 = 0,
+    claim: Claim = .{ .task = 0, .first = 0, .count = 0 },
+    start_ns: u64 = 0,
+    est_ns: f64 = 0,
+    finished: bool = false,
+    backed_up: bool = false,
+    cancel: std.atomic.Value(bool) = .init(false),
+};
+
+/// A claim, and when it is one copy of a raced run, which.
+const Race = struct {
+    claim: Claim,
+    slot: usize = 0,
+    gen: u64 = 0,
+    side: enum { none, cpu, card } = .none,
 };
 
 /// Trains every seed of every task; `done` gets each result. Returns what
@@ -270,44 +446,58 @@ pub fn run(gpa: Allocator, io: std.Io, tasks: []const Task, ctx: *anyopaque, don
     defer gpa.free(state);
     @memset(state, .{});
 
-    // Trials, before any worker starts (so they time an idle machine).
-    // Shapes repeat across tasks (one setting, several problems of one
-    // size), so each is measured once.
+    const cores: u32 = @intCast(std.Thread.getCpuCount() catch 2);
+    const threads = opts.threads orelse @max(1, cores - 1 - @intFromBool(opts.device != null));
+
+    // Trials, before any run starts. Shapes repeat across tasks (settings
+    // that change no layer, seeds), so each is measured once.
     const t0 = std.Io.Clock.awake.now(io);
-    var cache: std.StringHashMapUnmanaged(TaskState) = .empty;
+    var shapes: std.ArrayList(Shape) = .empty;
     defer {
-        var it = cache.keyIterator();
-        while (it.next()) |k| gpa.free(k.*);
-        cache.deinit(gpa);
+        for (shapes.items) |*sh| sh.deinit(gpa);
+        shapes.deinit(gpa);
     }
-    for (tasks, state) |task, *st| {
-        const pop = if (opts.groups) task.seeds else 1;
+    var by_key: std.StringHashMapUnmanaged(usize) = .empty;
+    defer by_key.deinit(gpa);
+    const shape_of = try gpa.alloc(usize, tasks.len);
+    defer gpa.free(shape_of);
+    for (tasks, shape_of, 0..) |task, *so, ti| {
+        // The card trains a population (an ensemble's networks, or the
+        // task's seeds); a CPU thread one seed (an ensemble's networks).
+        const card_pop = if (grouped(task, opts.groups)) task.seeds else task.recipe.ensemble;
         const s = try recipe.specFor(gpa, task.recipe, task.loss, task.n_in, task.n_out);
-        defer gpa.free(s.layers);
-        const key = try placement.key(gpa, s, pop, task.recipe.batch);
-        if (cache.get(key)) |hit| {
+        var keep = false;
+        defer if (!keep) gpa.free(s.layers);
+        const key = try placement.key(gpa, s, card_pop, task.recipe.batch);
+        if (by_key.get(key)) |i| {
             gpa.free(key);
-            st.* = hit;
+            so.* = i;
             continue;
         }
         errdefer gpa.free(key);
-        st.* = try trial(gpa, io, s, task, pop, opts);
-        try cache.put(gpa, key, st.*);
+        try shapes.append(gpa, .{ .key = key, .spec = s, .task = ti, .card_pop = card_pop, .cpu_pop = task.recipe.ensemble });
+        keep = true;
+        try by_key.put(gpa, key, shapes.items.len - 1);
+        so.* = shapes.items.len - 1;
     }
+    try trialAll(gpa, io, tasks, shapes.items, threads, opts);
+    for (state, shape_of) |*st, si| st.* = .{ .cpu_ns = shapes.items[si].cpu_ns, .card_ns = shapes.items[si].card_ns };
     stats.trial_s = secondsSince(io, t0);
+    stats.shapes = shapes.items.len;
 
-    const cores: u32 = @intCast(std.Thread.getCpuCount() catch 2);
-    const threads = opts.threads orelse @max(1, cores - 1 - @intFromBool(opts.device != null));
     var card_list: std.ArrayList(usize) = .empty;
     defer card_list.deinit(gpa);
     var cpu_list: std.ArrayList(usize) = .empty;
     defer cpu_list.deinit(gpa);
-    try plan(gpa, tasks, state, threads, opts.groups, opts.cpu_share, &card_list, &cpu_list);
+    try plan(gpa, tasks, state, threads, opts.groups, opts.card_plan, &card_list, &cpu_list);
     stats.planned_card_tasks = card_list.items.len;
 
-    var sh: Shared = .{ .gpa = gpa, .io = io, .tasks = tasks, .state = state, .card_list = card_list.items, .cpu_list = cpu_list.items, .ctx = ctx, .done = done, .dev = opts.device, .groups = opts.groups };
     const pool = try cpu.Pool.init(gpa, threads);
     defer pool.deinit();
+    const slots = try gpa.alloc(Slot, pool.workerCount());
+    defer gpa.free(slots);
+    @memset(slots, .{});
+    var sh: Shared = .{ .gpa = gpa, .io = io, .tasks = tasks, .state = state, .card_list = card_list.items, .cpu_list = cpu_list.items, .ctx = ctx, .done = done, .dev = opts.device, .groups = opts.groups, .slots = slots, .backup_gain = opts.backup_gain };
     sh.start = std.Io.Clock.awake.now(io);
     const card_thread: ?std.Thread = if (opts.device != null) try std.Thread.spawn(.{}, Shared.cardWork, .{&sh}) else null;
     pool.parallelFor(pool.workerCount(), &sh, Shared.cpuWork, 1);
@@ -320,6 +510,11 @@ pub fn run(gpa: Allocator, io: std.Io, tasks: []const Task, ctx: *anyopaque, don
     stats.cpu_first_idle_s = @as(f64, @floatFromInt(sh.cpu_first_idle.load(.monotonic))) / 1e9;
     stats.cpu_last_idle_s = @as(f64, @floatFromInt(sh.cpu_last_idle.load(.monotonic))) / 1e9;
     stats.card_idle_s = @as(f64, @floatFromInt(sh.card_idle.load(.monotonic))) / 1e9;
+    stats.card_fit_s = @as(f64, @floatFromInt(sh.card_fit_ns.load(.monotonic))) / 1e9;
+    stats.card_setup_s = @as(f64, @floatFromInt(sh.card_setup_ns.load(.monotonic))) / 1e9;
+    stats.card_done_s = @as(f64, @floatFromInt(sh.card_done_ns.load(.monotonic))) / 1e9;
+    stats.backups = sh.backups.load(.monotonic);
+    stats.backups_won = sh.backups_won.load(.monotonic);
     return stats;
 }
 
@@ -327,34 +522,90 @@ fn secondsSince(io: std.Io, t0: std.Io.Timestamp) f64 {
     return @as(f64, @floatFromInt(t0.durationTo(std.Io.Clock.awake.now(io)).nanoseconds)) / 1e9;
 }
 
-/// One step of the task's network: one CPU thread, one network; the card,
-/// `pop` networks. Data of the right shape (values do not change the time).
-fn trial(gpa: Allocator, io: std.Io, s: spec_mod.Spec, task: Task, pop: usize, opts: Options) !TaskState {
-    const rows = @min(task.rows, 512);
-    const x = try gpa.alloc(f32, rows * s.inputs);
-    defer gpa.free(x);
-    const y = try gpa.alloc(f32, rows * s.outputs());
-    defer gpa.free(y);
-    var prng: std.Random.DefaultPrng = .init(1);
-    for (x) |*v| v.* = prng.random().float(f32) * 2 - 1;
-    for (y) |*v| v.* = prng.random().float(f32);
-    var st: TaskState = .{};
-    const lr = try gpa.alloc(f32, pop);
-    defer gpa.free(lr);
-    @memset(lr, 1e-3);
-    {
-        var t: trainer.Trainer = try .init(gpa, io, s, lr[0..1], 1, .{ .backend = .cpu });
-        defer t.deinit();
-        try t.setData(x, y, rows);
-        st.cpu_ns = try placement.perStep(io, &t, task.recipe.batch, opts.trial_ns);
+/// One network shape to time (several tasks may share it).
+const Shape = struct {
+    key: []u8,
+    /// Owns its layers.
+    spec: spec_mod.Spec,
+    /// The first task with this shape (its batch and rows).
+    task: usize,
+    card_pop: usize,
+    cpu_pop: usize,
+    cpu_ns: f64 = 0,
+    card_ns: f64 = std.math.nan(f64),
+
+    fn deinit(sh: *Shape, gpa: Allocator) void {
+        gpa.free(sh.key);
+        gpa.free(sh.spec.layers);
     }
-    if (opts.device) |dev| {
-        var t: trainer.Trainer = try .init(gpa, io, s, lr, 1, .{ .backend = .vk, .device = dev });
-        defer t.deinit();
-        try t.setData(x, y, rows);
-        st.card_ns = try placement.perStep(io, &t, task.recipe.batch, opts.trial_ns);
-    }
-    return st;
+};
+
+/// Times every shape: the CPU trials on every thread at once (so each
+/// measures a thread's speed while all are busy, as in the real run), the
+/// card's one after another on a thread of its own at the same time
+/// (warmed once: back to back, its clocks stay up).
+fn trialAll(gpa: Allocator, io: std.Io, tasks: []const Task, shapes: []Shape, threads: u32, opts: Options) !void {
+    const Ctx = struct {
+        gpa: Allocator,
+        io: std.Io,
+        tasks: []const Task,
+        shapes: []Shape,
+        opts: Options,
+        next: std.atomic.Value(usize) = .init(0),
+        failed: std.atomic.Value(bool) = .init(false),
+
+        fn cpuWork(ptr: *anyopaque, _: usize, _: usize, _: usize) void {
+            const c: *@This() = @ptrCast(@alignCast(ptr));
+            while (true) {
+                const i = c.next.fetchAdd(1, .monotonic);
+                if (i >= c.shapes.len) return;
+                c.shapes[i].cpu_ns = c.time(&c.shapes[i], .{ .backend = .cpu }, c.shapes[i].cpu_pop, 0) catch blk: {
+                    c.failed.store(true, .monotonic);
+                    break :blk 0;
+                };
+            }
+        }
+
+        fn cardWork(c: *@This()) void {
+            for (c.shapes, 0..) |*sh, i| {
+                const warm = if (i == 0) placement.card_warm_ns else 0;
+                sh.card_ns = c.time(sh, .{ .backend = .vk, .device = c.opts.device }, sh.card_pop, warm) catch blk: {
+                    c.failed.store(true, .monotonic);
+                    break :blk std.math.nan(f64);
+                };
+            }
+        }
+
+        /// ns per step of `pop` networks of this shape. Data of the right
+        /// shape (its values do not change the time).
+        fn time(c: *@This(), sh: *const Shape, opts_t: trainer.Options, pop: usize, warm: f64) !f64 {
+            const a = std.heap.smp_allocator;
+            const s = sh.spec;
+            const task = c.tasks[sh.task];
+            const rows = @min(task.rows, 512);
+            const x = try a.alloc(f32, rows * s.inputs);
+            defer a.free(x);
+            const y = try a.alloc(f32, rows * s.outputs());
+            defer a.free(y);
+            var prng: std.Random.DefaultPrng = .init(1);
+            for (x) |*v| v.* = prng.random().float(f32) * 2 - 1;
+            for (y) |*v| v.* = prng.random().float(f32);
+            const lr = try a.alloc(f32, pop);
+            defer a.free(lr);
+            @memset(lr, 1e-3);
+            var t: trainer.Trainer = try .init(a, c.io, s, lr, 1, opts_t);
+            defer t.deinit();
+            try t.setData(x, y, rows);
+            return placement.perStepWarm(c.io, &t, task.recipe.batch, c.opts.trial_ns, warm);
+        }
+    };
+    var ctx: Ctx = .{ .gpa = gpa, .io = io, .tasks = tasks, .shapes = shapes, .opts = opts };
+    const card_thread: ?std.Thread = if (opts.device != null) try std.Thread.spawn(.{}, Ctx.cardWork, .{&ctx}) else null;
+    const pool = try cpu.Pool.init(gpa, threads);
+    defer pool.deinit();
+    pool.parallelFor(pool.workerCount(), &ctx, Ctx.cpuWork, 1);
+    if (card_thread) |t| t.join();
+    if (ctx.failed.load(.monotonic)) return error.TrialFailed;
 }
 
 test "runner: every seed of every task once, the same as a lone run, CPU and card" {
@@ -374,6 +625,8 @@ test "runner: every seed of every task once, the same as a lone run, CPU and car
         var r = base;
         r.seed = 10 * i;
         r.lr = 0.003 * @as(f32, @floatFromInt(i + 1));
+        // An ensemble task: its seeds go one at a time, two networks each.
+        if (i == 3) r.ensemble = 2;
         t.* = .{ .recipe = r, .loss = .mse, .raw = &x, .y = &y, .n_in = 2, .n_out = 1, .rows = rows, .seeds = 3 };
     }
     const s = try recipe.specFor(a, base, .mse, 2, 1);
@@ -385,21 +638,79 @@ test "runner: every seed of every task once, the same as a lone run, CPU and car
         card: [4][3]bool,
         fn done(ptr: *anyopaque, ti: usize, si: usize, tr: *const recipe.Trained, on_card: bool) void {
             const o: *@This() = @ptrCast(@alignCast(ptr));
-            @memcpy(o.params[ti][si], tr.params);
+            @memcpy(o.params[ti][si][0..tr.params.len], tr.params);
             o.card[ti][si] = on_card;
             _ = o.seen[ti][si].fetchAdd(1, .monotonic);
         }
     };
     var out: Out = undefined;
-    const buf = try a.alloc(f32, 12 * pc);
+    // Room for two networks per seed (the ensemble task).
+    const buf = try a.alloc(f32, 12 * 2 * pc);
     defer a.free(buf);
     for (0..4) |ti| for (0..3) |si| {
-        out.params[ti][si] = buf[(ti * 3 + si) * pc ..][0..pc];
+        out.params[ti][si] = buf[(ti * 3 + si) * 2 * pc ..][0 .. 2 * pc];
         out.seen[ti][si] = .init(0);
     };
     const dev: ?*vulkan.Device = vulkan.Device.init(a) catch null;
     defer if (dev) |d| d.deinit(a);
-    const st = try run(a, std.testing.io, &tasks, &out, Out.done, .{ .threads = 3, .device = dev });
+    // As planned; then everything planned for 3 CPU threads with backups
+    // forced, so the card steals unstarted work and races every CPU run
+    // still going once it is out of work. Either way every seed must land
+    // exactly once, as the lone run on the backend of the copy that won.
+    for ([_]bool{ true, false }) |card_plan| {
+        for (0..4) |ti| for (0..3) |si| out.seen[ti][si].store(0, .monotonic);
+        const gain: f64 = if (card_plan) 1 else std.math.inf(f64);
+        const st = try run(a, std.testing.io, &tasks, &out, Out.done, .{ .threads = 3, .device = dev, .backup_gain = gain, .card_plan = card_plan });
+        try check(a, &tasks, &out, st, dev, &x, &y, rows, pc);
+    }
+}
+
+test "backups: the card races the run with most time left; the first copy wins once; a reused slot is not claimed" {
+    const io = std.testing.io;
+    var tasks: [2]Task = undefined;
+    for (&tasks) |*t| t.* = .{ .recipe = .{ .steps = 1000 }, .loss = .mse, .raw = &.{}, .y = &.{}, .n_in = 1, .n_out = 1, .rows = 1, .seeds = 1 };
+    // Card 1 µs a step (1 ms a run); CPU 10 µs (10 ms a run).
+    var state = [_]TaskState{ .{ .cpu_ns = 1e4, .card_ns = 1e3 }, .{ .cpu_ns = 1e4, .card_ns = 1e3 } };
+    var slots: [2]Slot = @splat(.{});
+    const Noop = struct {
+        fn done(_: *anyopaque, _: usize, _: usize, _: *const recipe.Trained, _: bool) void {}
+    };
+    var dummy: u8 = 0;
+    var sh: Shared = .{ .gpa = std.testing.allocator, .io = io, .tasks = &tasks, .state = &state, .card_list = &.{}, .cpu_list = &.{}, .ctx = &dummy, .done = Noop.done, .dev = null, .groups = true, .slots = &slots, .backup_gain = 1 };
+    sh.start = std.Io.Clock.awake.now(io);
+    // Worker 1's run has more time left than worker 0's.
+    for (&slots, 0..) |*s, w| s.* = .{ .active = true, .gen = 1, .claim = .{ .task = w, .first = 0, .count = 1 }, .est_ns = if (w == 1) 1e9 else 5e8 };
+    const r1 = sh.pickBackup().?;
+    try std.testing.expectEqual(1, r1.slot);
+    try std.testing.expect(slots[1].backed_up);
+    // The CPU copy finishes first: it wins and cancels the card's copy.
+    try std.testing.expect(sh.win(.{ .claim = slots[1].claim, .slot = 1, .gen = 1, .side = .cpu }));
+    try std.testing.expect(sh.card_cancel.load(.monotonic));
+    try std.testing.expect(!sh.win(r1));
+    // Next: worker 0. This time the card finishes first and cancels the CPU copy.
+    const r0 = sh.pickBackup().?;
+    try std.testing.expectEqual(0, r0.slot);
+    try std.testing.expect(!sh.card_cancel.load(.monotonic));
+    try std.testing.expect(sh.win(r0));
+    try std.testing.expect(slots[0].cancel.load(.monotonic));
+    try std.testing.expect(!sh.win(.{ .claim = slots[0].claim, .slot = 0, .gen = 1, .side = .cpu }));
+    // Nothing left to race.
+    try std.testing.expectEqual(null, sh.pickBackup());
+    // A backup of a slot's earlier run cannot claim the worker's next run.
+    slots[0] = .{ .active = true, .gen = 2, .claim = .{ .task = 0, .first = 0, .count = 1 }, .est_ns = 1e9 };
+    try std.testing.expect(!sh.win(.{ .claim = slots[0].claim, .slot = 0, .gen = 1, .side = .card }));
+    // A run past its estimate is still raced (a quarter of its time so far
+    // is taken as still to go).
+    slots[0].est_ns = 0;
+    sh.start = .{ .nanoseconds = sh.start.nanoseconds - 1_000_000_000 };
+    try std.testing.expectEqual(0, sh.pickBackup().?.slot);
+    // Not raced when the card would not finish sooner.
+    // (A run just started, 0.5 ms to go; the card needs 1 ms.)
+    slots[1] = .{ .active = true, .gen = 5, .claim = .{ .task = 1, .first = 0, .count = 1 }, .est_ns = 5e5, .start_ns = sh.sinceStart() };
+    try std.testing.expectEqual(null, sh.pickBackup());
+}
+
+fn check(a: Allocator, tasks: []const Task, out: anytype, st: Stats, dev: ?*vulkan.Device, x: []const f32, y: []const f32, rows: usize, pc: usize) !void {
     try std.testing.expectEqual(0, st.failed);
     try std.testing.expectEqual(12, st.card_runs + st.cpu_runs);
     for (0..4) |ti| for (0..3) |si| try std.testing.expectEqual(1, out.seen[ti][si].load(.monotonic));
@@ -411,9 +722,10 @@ test "runner: every seed of every task once, the same as a lone run, CPU and car
         r.shuffle_seed = tasks[ti].recipe.seed;
         const where: recipe.Where = if (out.card[ti][si]) .{ .backend = .vk, .device = dev } else .{};
         on_card += @intFromBool(out.card[ti][si]);
-        var one = try recipe.train(a, std.testing.io, r, .mse, &x, &y, 2, 1, rows, where);
+        var one = try recipe.train(a, std.testing.io, r, .mse, x, y, 2, 1, rows, where);
         defer one.deinit(a);
-        try std.testing.expectEqualSlices(f32, one.params, out.params[ti][si]);
+        try std.testing.expectEqualSlices(f32, one.params, out.params[ti][si][0..one.params.len]);
+        try std.testing.expectEqual(tasks[ti].recipe.ensemble * pc, one.params.len);
     };
     try std.testing.expectEqual(st.card_runs, on_card);
     // With a card, it took some (it starts claiming before the CPU workers).

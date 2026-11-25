@@ -73,6 +73,9 @@ pub const Where = struct {
     pool: ?*cpu.Pool = null,
     /// Vulkan: borrowed device.
     device: ?*vulkan.Device = null,
+    /// Set from another thread to stop training (train returns
+    /// error.Canceled; fit `cancel`).
+    cancel: ?*const std.atomic.Value(bool) = null,
 };
 
 pub const Trained = struct {
@@ -223,6 +226,7 @@ pub fn train(gpa: Allocator, io: std.Io, r: Recipe, loss: spec_mod.Loss, raw: []
         .lr = lrs,
         .independent = r.runs > 1,
         .best_steps = if (r.runs > 1) best_steps else null,
+        .cancel = where.cancel,
     });
     // Without independent runs (or without a held-back part) every network
     // shares the report's best step.

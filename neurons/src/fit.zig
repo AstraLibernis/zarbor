@@ -57,7 +57,16 @@ pub const Options = struct {
     best_steps: ?[]usize = null,
     /// With `independent`: filled with each network's best held-back loss.
     held_losses: ?[]f32 = null,
+    /// Checked after every `check_every` steps: once set, fit stops and
+    /// returns error.Canceled (zneuro.runner cancels the slower copy of a
+    /// run it started twice).
+    cancel: ?*const std.atomic.Value(bool) = null,
 };
+
+fn canceled(opts: Options) bool {
+    const c = opts.cancel orelse return false;
+    return c.load(.monotonic);
+}
 
 pub const Schedule = union(enum) {
     constant,
@@ -123,8 +132,14 @@ pub fn fit(gpa: Allocator, t: *Trainer, x: []f32, y: []f32, rows: usize, opts: O
     const held = try gpa.alloc(f32, pop);
     defer gpa.free(held);
     if (!watching and !scheduled) {
-        try t.train(opts.steps, opts.batch, last);
-        rep.steps = opts.steps;
+        // One call, or chunks when it may be canceled.
+        const chunk = if (opts.cancel != null) @max(opts.check_every, 1) else @max(opts.steps, 1);
+        while (rep.steps < opts.steps) {
+            if (canceled(opts)) return error.Canceled;
+            const n = @min(chunk, opts.steps - rep.steps);
+            try t.train(n, opts.batch, last);
+            rep.steps += n;
+        }
         rep.best_step = opts.steps;
     } else if (independent) {
         try fitIndependent(gpa, t, opts, &rep, sp, params, last, held, scaled);
@@ -143,6 +158,7 @@ pub fn fit(gpa: Allocator, t: *Trainer, x: []f32, y: []f32, rows: usize, opts: O
             }
             try t.train(chunk, opts.batch, last);
             rep.steps += chunk;
+            if (canceled(opts)) return error.Canceled;
             if (!watching) {
                 rep.best_step = rep.steps;
                 continue;
@@ -203,6 +219,7 @@ fn fitIndependent(gpa: Allocator, t: *Trainer, opts: Options, rep: *Report, sp: 
         try t.setLr(scaled);
         try t.train(chunk, opts.batch, last);
         rep.steps += chunk;
+        if (canceled(opts)) return error.Canceled;
         try t.evalLoss(held);
         var read = false;
         for (0..pop) |p| {

@@ -56,41 +56,19 @@ fn knobs(t: *const zn.recipe.Trained) usize {
 const Run = struct { part: enum { grid, data }, rule: usize, shape: usize, rows: usize, seed: usize };
 const Result = struct { cells: f64 = std.math.nan(f64), boards: f64 = std.math.nan(f64), knobs: usize = 0, secs: f64 = 0 };
 
-const Job = struct {
-    io: std.Io,
-    runs: []const Run,
-    results: []Result,
-    done: std.atomic.Value(usize) = .init(0),
-    next: std.atomic.Value(usize) = .init(0),
-
-    fn work(ctx: *anyopaque, _: usize, _: usize, _: usize) void {
-        const job: *Job = @ptrCast(@alignCast(ctx));
-        while (true) {
-            const i = job.next.fetchAdd(1, .monotonic);
-            if (i >= job.runs.len) return;
-            job.results[i] = job.one(job.runs[i]) catch |err| blk: {
-                std.log.err("run {d}: {t}", .{ i, err });
-                break :blk .{};
-            };
-            const d = job.done.fetchAdd(1, .monotonic) + 1;
-            if (d % 25 == 0 or d == job.runs.len) std.debug.print("  {d}/{d} runs\n", .{ d, job.runs.len });
-        }
+/// The weights a shape uses, from the network the recipe builds.
+fn knobsOf(gpa: std.mem.Allocator, set: *const ch.Set, s: Shape) !usize {
+    var r = recipeFor(s, 0);
+    r.grid = set.grid;
+    const spec = try zn.recipe.specFor(gpa, r, set.loss(), set.inputs, set.outputs);
+    defer gpa.free(spec.layers);
+    var n: usize = 0;
+    for (spec.layers, 0..) |l, i| {
+        const cv = l.conv.?;
+        n += cv.seen() * spec.gridIn(i).c * cv.channels + cv.channels;
     }
-
-    fn one(job: *Job, run: Run) !Result {
-        const gpa = std.heap.smp_allocator;
-        var c: ch.Challenge = .{ .kind = .rule, .level = @intCast(run.rule), .test_rows = 1000 };
-        if (run.part == .data) c.rows = run.rows;
-        var set = try ch.make(gpa, c);
-        defer set.deinit(gpa);
-        var r = recipeFor(shapes[run.shape], run.seed);
-        if (run.part == .data and run.rows < 100) r.holdout = 0.2;
-        var tr = try set.train(gpa, job.io, r, .{});
-        defer tr.deinit(gpa);
-        const sc = try ch.score(gpa, &set, &tr);
-        return .{ .cells = sc.value, .boards = sc.whole, .knobs = knobs(&tr), .secs = tr.secs };
-    }
-};
+    return n;
+}
 
 pub fn main(init: std.process.Init) !void {
     const gpa = std.heap.smp_allocator;
@@ -115,13 +93,35 @@ pub fn main(init: std.process.Init) !void {
     for (0..ch.rules.len) |ru| for ([_]usize{ matched[ru], big_square }) |s| for (data_rows) |rows| for (0..seeds) |sd| {
         try runs.append(arena, .{ .part = .data, .rule = ru, .shape = s, .rows = rows, .seed = sd });
     };
-    var job: Job = .{ .io = init.io, .runs = runs.items, .results = try arena.alloc(Result, runs.items.len) };
-    @memset(job.results, .{});
+    // One set per rule (part 1) and per rule and row count (part 2).
+    const grid_sets = try arena.alloc(ch.Set, ch.rules.len);
+    const data_sets = try arena.alloc(ch.Set, ch.rules.len * data_rows.len);
+    for (0..ch.rules.len) |ru| {
+        grid_sets[ru] = try ch.make(arena, .{ .kind = .rule, .level = @intCast(ru), .test_rows = 1000 });
+        for (data_rows, 0..) |rows, ri| data_sets[ru * data_rows.len + ri] = try ch.make(arena, .{ .kind = .rule, .level = @intCast(ru), .rows = rows, .test_rows = 1000 });
+    }
+    // Runs are seed-innermost: job j, seed s is run j * seeds + s.
+    const jobs = try arena.alloc(ch.Job, runs.items.len / seeds);
+    for (jobs, 0..) |*j, ji| {
+        const run = runs.items[ji * seeds];
+        var r = recipeFor(shapes[run.shape], 0);
+        if (run.part == .data and run.rows < 100) r.holdout = 0.2;
+        const set = if (run.part == .grid) &grid_sets[run.rule] else &data_sets[run.rule * data_rows.len + std.mem.findScalar(usize, &data_rows, run.rows).?];
+        j.* = .{ .recipe = r, .set = set };
+    }
+    const outcomes = try arena.alloc(ch.Outcome, runs.items.len);
+    const dev: ?*zn.vulkan.Device = zn.vulkan.Device.init(gpa) catch null;
+    defer if (dev) |d| d.deinit(gpa);
+    const t0 = std.Io.Clock.awake.now(init.io);
+    const stats = try ch.runMany(gpa, init.io, jobs, seeds, outcomes, .{ .device = dev });
+    const job = .{ .results = try arena.alloc(Result, runs.items.len) };
+    for (job.results, outcomes, runs.items) |*res, o, run| {
+        res.* = if (o.ok) .{ .cells = o.score.value, .boards = o.score.whole, .knobs = try knobsOf(gpa, &grid_sets[run.rule], shapes[run.shape]), .secs = o.secs } else .{};
+    }
+    // The maps train one network at a time on the whole pool.
     const cores = try std.Thread.getCpuCount();
     const pool = try zn.cpu.Pool.init(gpa, @intCast(@max(1, cores - 1)));
     defer pool.deinit();
-    const t0 = std.Io.Clock.awake.now(init.io);
-    pool.parallelFor(pool.workerCount(), &job, Job.work, 1);
 
     const Acc = struct { cells: f64 = 0, boards: f64 = 0, knobs: usize = 0, n: f64 = 0 };
     const find = struct {
@@ -184,7 +184,7 @@ pub fn main(init: std.process.Init) !void {
 
     try maps(gpa, init.io, out, pool);
     const wall = @as(f64, @floatFromInt(t0.durationTo(std.Io.Clock.awake.now(init.io)).nanoseconds)) / 1e9;
-    try out.print("\n{d} runs plus the maps, {d:.1} s wall on {d} threads\n", .{ runs.items.len, wall, pool.workerCount() });
+    try out.print("\n{d} runs ({d} on the card in {d} populations; {d:.1} s, plus {d:.1} s of placement trials, through zneuro.runner) plus the maps: {d:.1} s wall\n", .{ runs.items.len, stats.card_runs, stats.card_groups, stats.wall_s, stats.trial_s, wall });
     try out.flush();
 }
 

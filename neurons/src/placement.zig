@@ -48,9 +48,16 @@ pub const Trial = struct {
 /// a few milliseconds of warm-up, short trials read the card up to 1.7x slow
 /// and picked wrong on 2 of 10 shapes.
 pub fn perStep(io: std.Io, t: *trainer.Trainer, batch: usize, min_ns: f64) !f64 {
+    return perStepWarm(io, t, batch, min_ns, if (t.* == .vk) card_warm_ns else 0);
+}
+
+/// `perStep` with the card's warm-up chosen by the caller: a series of
+/// trials back to back keeps the card's clocks up, so only the first needs
+/// `card_warm_ns` (zneuro.runner).
+pub fn perStepWarm(io: std.Io, t: *trainer.Trainer, batch: usize, min_ns: f64, warm_ns: f64) !f64 {
     const loss = try std.heap.page_allocator.alloc(f32, t.population());
     defer std.heap.page_allocator.free(loss);
-    const warm_target = if (t.* == .vk) @max(min_ns / 2, card_warm_ns) else min_ns / 2;
+    const warm_target = @max(min_ns / 2, warm_ns);
     var k: usize = 1;
     var warm: f64 = 0;
     while (warm < warm_target and k < 1 << 16) : (k *= 2) warm += try timed(io, t, k, batch, loss);
