@@ -59,14 +59,23 @@ fn act(a: spec_mod.Activation, z: f32) f32 {
         .identity => z,
         .relu => @max(z, 0),
         .tanh => std.math.tanh(z),
+        .leaky_relu => if (z > 0) z else spec_mod.leaky_slope * z,
+        .sigmoid => 1 / (1 + @exp(-z)),
+        .softplus => @max(z, 0) + @log(1 + @exp(-@abs(z))),
+        .elu => if (z > 0) z else @exp(z) - 1,
     };
 }
 
+/// Derivative of the activation, in terms of its output (as the reference).
 fn actGrad(a: spec_mod.Activation, out: f32) f32 {
     return switch (a) {
         .identity => 1,
         .relu => if (out > 0) 1 else 0,
         .tanh => 1 - out * out,
+        .leaky_relu => if (out > 0) 1 else spec_mod.leaky_slope,
+        .sigmoid => out * (1 - out),
+        .softplus => 1 - @exp(-out),
+        .elu => if (out > 0) 1 else out + 1,
     };
 }
 
@@ -403,6 +412,7 @@ test "matches the reference: odd widths, partial chunks, both losses" {
     const cases = [_]Case{
         .{ .spec = .{ .inputs = 13, .layers = &.{ .{ .width = 37, .act = .tanh }, .{ .width = 20, .act = .relu }, .{ .width = 3, .act = .identity } }, .loss = .mse }, .rows = 50, .batch = 21, .steps = 3 },
         .{ .spec = .{ .inputs = 64, .layers = &.{ .{ .width = 48, .act = .relu }, .{ .width = 14, .act = .identity } }, .loss = .{ .softmax_groups = &groups } }, .rows = 40, .batch = 40, .steps = 3 },
+        .{ .spec = .{ .inputs = 11, .layers = &.{ .{ .width = 33, .act = .leaky_relu }, .{ .width = 18, .act = .sigmoid }, .{ .width = 17, .act = .softplus }, .{ .width = 16, .act = .elu }, .{ .width = 3, .act = .identity } }, .loss = .mse }, .rows = 45, .batch = 19, .steps = 3 },
     };
     for (cases) |cs| {
         var arena: std.heap.ArenaAllocator = .init(a);

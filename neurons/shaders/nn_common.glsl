@@ -37,7 +37,8 @@ layout(push_constant) uniform Push {
     uint b_off;      // this layer's biases
     uint n_in;       // this layer's input width
     uint width;      // this layer's width
-    uint act;        // this layer's activation: 0 identity, 1 relu, 2 tanh
+    uint act;        // this layer's activation: 0 identity, 1 relu, 2 tanh,
+                     // 3 leaky relu, 4 sigmoid, 5 softplus, 6 elu (spec.Activation)
     uint in_off;     // where this layer's input sits in an acts row; NO_IN = read x
     uint out_off;    // where this layer's output sits in an acts row
     uint below_act;  // activation of the layer below (delta kernel)
@@ -53,9 +54,15 @@ layout(push_constant) uniform Push {
 
 const uint NO_IN = 0xFFFFFFFFu;
 
+const float LEAKY_SLOPE = 0.01; // spec.leaky_slope
+
 float activate(uint a, float z) {
     if (a == 1u) return max(z, 0.0);
     if (a == 2u) return tanh(z);
+    if (a == 3u) return z > 0.0 ? z : LEAKY_SLOPE * z;
+    if (a == 4u) return 1.0 / (1.0 + exp(-z));
+    if (a == 5u) return max(z, 0.0) + log(1.0 + exp(-abs(z)));
+    if (a == 6u) return z > 0.0 ? z : exp(z) - 1.0;
     return z;
 }
 
@@ -63,6 +70,10 @@ float activate(uint a, float z) {
 float activateGrad(uint a, float o) {
     if (a == 1u) return o > 0.0 ? 1.0 : 0.0;
     if (a == 2u) return 1.0 - o * o;
+    if (a == 3u) return o > 0.0 ? 1.0 : LEAKY_SLOPE;
+    if (a == 4u) return o * (1.0 - o);
+    if (a == 5u) return 1.0 - exp(-o);
+    if (a == 6u) return o > 0.0 ? 1.0 : o + 1.0;
     return 1.0;
 }
 

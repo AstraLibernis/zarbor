@@ -12,11 +12,34 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 
+/// The bend inside each neuron. Every backend computes the derivative from
+/// the activation's output alone (it does not keep the value before the
+/// bend), so only bends whose slope can be read off their output are here.
+/// (GELU and SiLU cannot; they would need the pre-activation kept.)
 pub const Activation = enum(u32) {
     identity,
     relu,
     tanh,
+    /// z, or 0.01 z below zero (keeps a small slope where ReLU has none).
+    leaky_relu,
+    /// 1 / (1 + e^-z), between 0 and 1.
+    sigmoid,
+    /// log(1 + e^z): a smooth ReLU.
+    softplus,
+    /// z, or e^z - 1 below zero.
+    elu,
+
+    /// ReLU-like bends get He initialisation; the others Glorot.
+    pub fn reluLike(a: Activation) bool {
+        return switch (a) {
+            .relu, .leaky_relu, .softplus, .elu => true,
+            else => false,
+        };
+    }
 };
+
+/// The leaky ReLU's slope below zero.
+pub const leaky_slope: f32 = 0.01;
 
 pub const Layer = struct {
     width: u32,
@@ -113,7 +136,7 @@ pub fn initParams(s: Spec, seed: u64, out: []f32) void {
     for (s.layers, 0..) |layer, l| {
         const fan_in: f32 = @floatFromInt(s.fanIn(l));
         const fan_out: f32 = @floatFromInt(layer.width);
-        const limit = if (layer.act == .relu) @sqrt(6.0 / fan_in) else @sqrt(6.0 / (fan_in + fan_out));
+        const limit = if (layer.act.reluLike()) @sqrt(6.0 / fan_in) else @sqrt(6.0 / (fan_in + fan_out));
         const w = out[s.weightOffset(l)..s.biasOffset(l)];
         for (w) |*x| x.* = (r.float(f32) * 2 - 1) * limit;
         @memset(out[s.biasOffset(l) .. s.biasOffset(l) + layer.width], 0);

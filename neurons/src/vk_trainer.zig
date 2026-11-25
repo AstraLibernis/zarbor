@@ -465,6 +465,7 @@ test "the card's gradient equals the reference's batch-mean gradient" {
     const specs = [_]Spec{
         .{ .inputs = 9, .layers = &.{ .{ .width = 17, .act = .tanh }, .{ .width = 11, .act = .relu }, .{ .width = 5, .act = .identity } }, .loss = .mse },
         .{ .inputs = 6, .layers = &.{ .{ .width = 19, .act = .relu }, .{ .width = 7, .act = .identity } }, .loss = .{ .softmax_groups = &groups } },
+        .{ .inputs = 7, .layers = &.{ .{ .width = 15, .act = .leaky_relu }, .{ .width = 13, .act = .sigmoid }, .{ .width = 12, .act = .softplus }, .{ .width = 10, .act = .elu }, .{ .width = 3, .act = .identity } }, .loss = .mse },
     };
     for (specs) |s| {
         var arena: std.heap.ArenaAllocator = .init(a);

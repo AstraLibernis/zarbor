@@ -78,6 +78,9 @@ fn compileShader(b: *std.Build, name: []const u8) std.Build.LazyPath {
     const glslc = b.addSystemCommand(&.{ b.fmt("{s}/bin/{s}", .{ prefix, if (windows) "glslc.exe" else "glslc" }), "--target-env=vulkan1.3", "-O", "-o" });
     const spv = glslc.addOutputFileArg(b.fmt("{s}.spv", .{name}));
     glslc.addFileArg(b.path(b.fmt("shaders/{s}.comp", .{name})));
+    // The shared include: without this, editing it left stale shaders in
+    // the cache (found when new activations failed only on the card).
+    glslc.addFileInput(b.path("shaders/nn_common.glsl"));
     return spv;
 }
 

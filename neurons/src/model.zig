@@ -97,7 +97,7 @@ pub fn decode(gpa: Allocator, bytes: []const u8) DecodeError!Model {
     for (layers) |*l| {
         l.width = try get(bytes, &at);
         const act = try get(bytes, &at);
-        if (act > 2) return error.BadSpec;
+        if (act >= @typeInfo(spec_mod.Activation).@"enum".field_names.len) return error.BadSpec;
         l.act = @fromBackingInt(act);
     }
     const kind = try get(bytes, &at);

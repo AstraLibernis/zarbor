@@ -25,6 +25,11 @@ pub fn Math(comptime T: type) type {
                 .identity => z,
                 .relu => @max(z, 0),
                 .tanh => std.math.tanh(z),
+                .leaky_relu => if (z > 0) z else spec_mod.leaky_slope * z,
+                .sigmoid => 1 / (1 + @exp(-z)),
+                // Stable form: max(z, 0) + log(1 + e^-|z|).
+                .softplus => @max(z, 0) + @log(1 + @exp(-@abs(z))),
+                .elu => if (z > 0) z else @exp(z) - 1,
             };
         }
 
@@ -34,6 +39,12 @@ pub fn Math(comptime T: type) type {
                 .identity => 1,
                 .relu => if (out > 0) 1 else 0,
                 .tanh => 1 - out * out,
+                .leaky_relu => if (out > 0) 1 else spec_mod.leaky_slope,
+                .sigmoid => out * (1 - out),
+                // d/dz log(1 + e^z) = sigmoid(z) = 1 - e^-softplus(z).
+                .softplus => 1 - @exp(-out),
+                // Below zero out = e^z - 1, so the slope e^z = out + 1.
+                .elu => if (out > 0) 1 else out + 1,
             };
         }
 
@@ -328,6 +339,17 @@ test "gradients match finite differences: tanh and ReLU layers, squared error" {
     const s: Spec = .{ .inputs = 4, .layers = &.{ .{ .width = 6, .act = .tanh }, .{ .width = 5, .act = .relu }, .{ .width = 3, .act = .identity } }, .loss = .mse };
     try gradCheck(s, 1);
     try gradCheck(s, 2);
+}
+
+test "gradients match finite differences: leaky ReLU, sigmoid, softplus and ELU layers" {
+    const s: Spec = .{ .inputs = 4, .layers = &.{ .{ .width = 6, .act = .leaky_relu }, .{ .width = 5, .act = .sigmoid }, .{ .width = 5, .act = .softplus }, .{ .width = 4, .act = .elu }, .{ .width = 2, .act = .identity } }, .loss = .mse };
+    try gradCheck(s, 1);
+    try gradCheck(s, 2);
+    // Each bend as the output layer too (its slope enters the first delta).
+    for ([_]spec_mod.Activation{ .leaky_relu, .sigmoid, .softplus, .elu }) |a| {
+        const s2: Spec = .{ .inputs = 3, .layers = &.{ .{ .width = 5, .act = .tanh }, .{ .width = 2, .act = a } }, .loss = .mse };
+        try gradCheck(s2, 3);
+    }
 }
 
 test "gradients match finite differences: softmax over groups with soft targets" {
