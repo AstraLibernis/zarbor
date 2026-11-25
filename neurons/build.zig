@@ -94,6 +94,13 @@ pub fn build(b: *std.Build) void {
         .imports = &.{.{ .name = "zneuro", .module = mod }},
     }) });
     b.step("allchallenges", "Build: every challenge through the runner (run zig-out/bin/allchallenges [cpu])").dependOn(&b.addInstallArtifact(allchallenges, .{}).step);
+    const shapeproof = b.addExecutable(.{ .name = "shapeproof", .root_module = b.createModule(.{
+        .root_source_file = b.path("experiments/shapeproof.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "zneuro", .module = mod }},
+    }) });
+    b.step("shapeproof", "Build: do patch shapes help? (run zig-out/bin/shapeproof [dry])").dependOn(&b.addInstallArtifact(shapeproof, .{}).step);
     const gradients = b.addExecutable(.{ .name = "gradients", .root_module = b.createModule(.{
         .root_source_file = b.path("experiments/gradients.zig"),
         .target = target,
@@ -114,7 +121,7 @@ pub fn build(b: *std.Build) void {
     // Every experiment compiled and installed, none run: checks that an API
     // change left none of them broken.
     const all_experiments = b.step("experiments", "Build every experiment without running any (zig-out/bin)");
-    for ([_]*std.Build.Step.Compile{ l4, shapes, matrix, blocks, patches, blockspeed, blocksweep, allchallenges, gradients, goebel }) |e| {
+    for ([_]*std.Build.Step.Compile{ l4, shapes, matrix, blocks, patches, blockspeed, blocksweep, allchallenges, gradients, goebel, shapeproof }) |e| {
         all_experiments.dependOn(&b.addInstallArtifact(e, .{}).step);
     }
 
@@ -126,6 +133,7 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&tests.step);
     // Experiments' own logic (gradients combo: the Pareto front).
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = gradients.root_module })).step);
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = shapeproof.root_module })).step);
 
     const check = b.addTest(.{ .root_module = mod });
     b.step("check", "Type-check without running").dependOn(&check.step);

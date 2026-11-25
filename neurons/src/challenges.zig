@@ -47,6 +47,7 @@ const Allocator = std.mem.Allocator;
 const spec_mod = @import("spec.zig");
 const recipe = @import("recipe.zig");
 const runner = @import("runner.zig");
+const conv = @import("conv.zig");
 
 /// One setting on one challenge, for `runMany`.
 pub const Job = struct {
@@ -54,6 +55,9 @@ pub const Job = struct {
     /// when null, is the set's.
     recipe: recipe.Recipe,
     set: *const Set,
+    /// Read the first block's patch off each trained seed (conv.weightMap,
+    /// then conv.maskFrom at this share of the largest) into `Outcome.mask`.
+    read_mask: ?f64 = null,
 };
 
 /// One finished seed of a `runMany` job.
@@ -62,6 +66,8 @@ pub const Outcome = struct {
     secs: f64 = 0,
     best_step: usize = 0,
     on_card: bool = false,
+    /// The read-off patch, when the job asked for it (`Job.read_mask`).
+    mask: u64 = 0,
     /// False when the run or its scoring failed (logged).
     ok: bool = false,
 };
@@ -91,6 +97,14 @@ pub fn runMany(gpa: Allocator, io: std.Io, jobs: []const Job, seeds: usize, out:
                 std.log.err("scoring job {d} seed {d}: {t}", .{ task, seed, err });
                 return;
             };
+            if (c.jobs[task].read_mask) |frac| {
+                const map = conv.weightMap(std.heap.smp_allocator, tr.spec, tr.params, 0) catch |err| {
+                    std.log.err("reading the patch of job {d} seed {d}: {t}", .{ task, seed, err });
+                    return;
+                };
+                defer std.heap.smp_allocator.free(map);
+                o.mask = conv.maskFrom(map, frac);
+            }
             o.ok = true;
         }
     };
@@ -125,7 +139,63 @@ pub const Rule = struct {
     born: u32 = 0,
     survive: u32 = 0,
     wind: bool = false,
+    /// A neighbourhood of any shape over the (2·reach + 1)² window, bit
+    /// (ky·k + kx), in place of `patch` (the centre bit is ignored: the
+    /// centre is the cell itself, which decides born or survive).
+    mask: ?u64 = null,
+
+    /// The patch a block needs to see this rule exactly: the neighbourhood
+    /// and the cell itself.
+    pub fn needs(r: Rule) u64 {
+        const k = 2 * r.reach + 1;
+        const centre = @as(u64, 1) << @intCast(r.reach * k + r.reach);
+        return (r.mask orelse r.patch.mask(r.reach)) | centre;
+    }
 };
+
+/// Rule levels from here on are `randomRule(level - random_rules)`.
+pub const random_rules = 100;
+/// How many random rules there are.
+pub const random_rule_count = 100;
+
+/// Random rule `i` (deterministic): 3 to 8 cells anywhere in the 5x5
+/// window around the cell (not the cell itself), born on a random set of
+/// live counts, surviving on another. A test of shapes that nobody picked.
+pub fn randomRule(i: u32) Rule {
+    var prng: std.Random.DefaultPrng = .init(0x5eed_0000 + @as(u64, i));
+    const r = prng.random();
+    const n = 3 + r.uintLessThan(u32, 6);
+    var mask: u64 = 0;
+    var have: u32 = 0;
+    while (have < n) {
+        const p = r.uintLessThan(u6, 25);
+        if (p == 12 or (mask >> p) & 1 == 1) continue; // 12: the centre
+        mask |= @as(u64, 1) << p;
+        have += 1;
+    }
+    // Counts 0..n; at least one birth count (not 0) and one count that
+    // kills, so the rule changes boards both ways.
+    var born: u32 = 0;
+    var survive: u32 = 0;
+    while (born == 0) {
+        for (1..n + 1) |c| if (r.float(f32) < 0.3) {
+            born |= @as(u32, 1) << @intCast(c);
+        };
+    }
+    const all = (@as(u32, 1) << @intCast(n + 1)) - 1;
+    while (survive == 0 or survive == all) {
+        survive = 0;
+        for (0..n + 1) |c| if (r.float(f32) < 0.5) {
+            survive |= @as(u32, 1) << @intCast(c);
+        };
+    }
+    return .{ .name = "random (5x5 window)", .patch = .square, .reach = 2, .born = born, .survive = survive, .mask = mask };
+}
+
+/// The rule a `rule` challenge's level names.
+pub fn ruleOf(level: u32) Rule {
+    return if (level >= random_rules) randomRule(level - random_rules) else rules[level];
+}
 
 pub const rules = [_]Rule{
     .{ .name = "square (Life, 8 neighbours)", .patch = .square, .reach = 1, .born = 1 << 3, .survive = 1 << 2 | 1 << 3 },
@@ -140,7 +210,8 @@ pub const rule_side = 10;
 /// One step of `rule` on an n × n board (dead beyond the edge), as a
 /// two-way target per cell like `lifeStep`.
 pub fn ruleStep(rule: Rule, n: u32, board: []const f32, target: []f32) void {
-    const cv = rule.patch.conv(1, rule.reach);
+    var cv = rule.patch.conv(1, rule.reach);
+    if (rule.mask) |m| cv.mask = m;
     const r: i64 = rule.reach;
     const at = struct {
         fn f(b: []const f32, side: u32, yy: i64, xx: i64) bool {
@@ -253,7 +324,7 @@ pub fn validate(c: Challenge) error{BadLevel}!void {
         .galaxy => c.level >= 1 and c.level <= 64,
         .noisy, .smooth => c.level >= 1 and c.level <= 1000,
         .life => c.level >= 3 and c.level <= 64,
-        .rule => c.level < rules.len,
+        .rule => c.level < rules.len or (c.level >= random_rules and c.level < random_rules + random_rule_count),
     };
     if (!ok or c.rows == 0 or c.test_rows == 0) return error.BadLevel;
 }
@@ -333,7 +404,7 @@ pub fn make(gpa: Allocator, c_in: Challenge) !Set {
                     // births, deaths and crowding all occur.
                     const density = 0.15 + 0.45 * r.float(f32);
                     for (xr) |*v| v.* = if (r.float(f32) < density) 1 else 0;
-                    if (c.kind == .life) lifeStep(c.level, xr, yr) else ruleStep(rules[c.level], side, xr, yr);
+                    if (c.kind == .life) lifeStep(c.level, xr, yr) else ruleStep(ruleOf(c.level), side, xr, yr);
                 },
             }
         }
@@ -615,4 +686,39 @@ test "challenge sets: shapes, one-hot targets, every arm present" {
     var g = try make(a, .{ .kind = .galaxy, .level = 2, .rows = 100, .test_rows = 10 });
     defer g.deinit(a);
     try std.testing.expectEqual(.mse, std.meta.activeTag(g.loss()));
+}
+
+test "random rules: 3 to 8 cells, read exactly their neighbourhood, change boards both ways" {
+    var prng: std.Random.DefaultPrng = .init(2);
+    const r = prng.random();
+    for (0..random_rule_count) |i| {
+        const rule = randomRule(@intCast(i));
+        const m = rule.mask.?;
+        try std.testing.expect(@popCount(m) >= 3 and @popCount(m) <= 8);
+        try std.testing.expectEqual(0, (m >> 12) & 1);
+        try std.testing.expectEqual(rule.needs(), m | 1 << 12);
+        // The centre cell (5, 5) of a 10x10 board: flip each window cell.
+        var b: [100]f32 = undefined;
+        var t0: [200]f32 = undefined;
+        var t1: [200]f32 = undefined;
+        var moved_inside = false;
+        for (0..40) |_| {
+            for (&b) |*v| v.* = if (r.boolean()) 1 else 0;
+            ruleStep(rule, 10, &b, &t0);
+            for (0..5) |ky| for (0..5) |kx| {
+                if (ky == 2 and kx == 2) continue;
+                const cell = (3 + ky) * 10 + (3 + kx);
+                b[cell] = 1 - b[cell];
+                ruleStep(rule, 10, &b, &t1);
+                b[cell] = 1 - b[cell];
+                const changed = t0[2 * 55] != t1[2 * 55];
+                const inside = (m >> @intCast(ky * 5 + kx)) & 1 == 1;
+                if (!inside) try std.testing.expect(!changed);
+                if (inside and changed) moved_inside = true;
+            };
+        }
+        try std.testing.expect(moved_inside);
+    }
+    // Deterministic.
+    try std.testing.expectEqual(randomRule(7), randomRule(7));
 }

@@ -33,8 +33,9 @@ const trainer = @import("trainer.zig");
 const placement = @import("placement.zig");
 
 pub const Task = struct {
-    /// Its `seed` is the base seed; `runs` and `shuffle_seed` are set by
-    /// the runner.
+    /// Its `seed` is the base seed; `runs` is set by the runner, and
+    /// `shuffle_seed` too when the recipe leaves it null (then every seed
+    /// shares the base seed's shuffle).
     recipe: recipe.Recipe,
     loss: spec_mod.Loss,
     raw: []const f32,
@@ -423,7 +424,7 @@ const Shared = struct {
         var r = task.recipe;
         r.runs = c.count;
         r.seed = task.recipe.seed + c.first;
-        r.shuffle_seed = task.recipe.seed;
+        r.shuffle_seed = task.recipe.shuffle_seed orelse task.recipe.seed;
         const on_card = where.backend == .vk;
         const t0 = std.Io.Clock.awake.now(sh.io);
         var tr = try recipe.train(sh.gpa, sh.io, r, task.loss, task.raw, task.y, task.n_in, task.n_out, task.rows, where);
