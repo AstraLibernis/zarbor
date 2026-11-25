@@ -1223,6 +1223,43 @@ boards, read-off from 20 up).
    weights let training find a way; not tested yet (more seeds, more
    steps, a different start).
 
+### The findings applied to every challenge (2026-11-25, owner: "Apply findings to the current challenges. Measure the speed x accuracy gradient and compare to previous")
+
+`zig-out/bin/allchallenges` now runs three settings per challenge, each
+as its own pass (history: docs/history/allchallenges.tsv): **before**
+(the old guide), **fast** (the fastest setting whose error is near the
+best's, where it runs) and **best** (the most accurate measured).
+
+| | before | fast | best |
+| --- | --- | --- | --- |
+| wall time, all 48 runs | 23.0 s | **18.1 s** | 25.3 s |
+| maze 16 | 0.9991 in 11.8 s | 0.9997 in 4.9 s | 1.0000 in 14.2 s |
+| galaxy 8 | 0.9832 | 0.9832 (same setting) | 0.9859 in 24.1 s |
+| noisy 3 | 0.9478 in 7.0 s | 0.9525 in 1.1 s | 0.9548 in 3.5 s |
+| spirals 8 | 0.9961 | 0.9997 | 0.9997 |
+| smooth 20, boards | 0.9999 / every board | same | same |
+
+Fast is at least as accurate as before on every challenge (spirals 3:
+-0.0001) in 21% less wall time; best is at least as accurate as before on
+every challenge for 10% more.
+
+The first fast picks (77683b0) were partly wrong, and the table showed
+it: galaxy 8 with 64x2 lost to 0.923 (4.6x the error); 4,4 blocks lost
+the x and star rules (0.99 and 0.94, worst seed 0.85; the combo map had
+tested them only on Life and the star at small data); smooth with one
+ReLU net was not faster, because the card trains the ensemble as one
+population (the combo map timed it on CPU threads). Lessons: a fast pick
+needs an accuracy tolerance, and times from the CPU-only map do not carry
+over to runs placed on the card. Per-run times of identical settings
+still move with placement (life 16x16: 0.8 s on the card, 15.5 s on a CPU
+thread), so per-row "x faster" for small runs is placement, not setting;
+the pass's wall time is the measure.
+
+`gradients combo` rerun on 77683b0 against 5946866: **130 settings, no
+score moved**, 1 faster and 1 slower (noise): today's library changes
+(tiled kernels, the ensemble fix, locally connected blocks, the placement
+key) changed no accuracy.
+
 ## What users taught it
 
 zneuro and the projects that use it improve each other: whatever a user

@@ -47,3 +47,51 @@ date	commit	dirty	challenge	variant	setting	seeds	score	worst	boards_right	secs	
 2026-11-25 20:28 UTC	77683b0	no	rule: wind	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.566	22.2
 2026-11-25 20:28 UTC	77683b0	no	rule: wind	fast	blocks 4,4, batch 16	3	1.000000	1.000000	1.000000	0.423	9.2
 2026-11-25 20:28 UTC	77683b0	no	rule: wind	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.537	25.1
+2026-11-25 20:34 UTC	033eb13	no	spirals 3 arms	before	defaults (ReLU 64,64)	3	0.999200	0.999200	0.000000	3.455	23.0
+2026-11-25 20:34 UTC	033eb13	no	spirals 3 arms	fast	fourier 3	3	0.999133	0.998800	0.000000	4.010	18.1
+2026-11-25 20:34 UTC	033eb13	no	spirals 3 arms	best	fourier 3, patience 50	3	0.999133	0.998800	0.000000	4.238	25.3
+2026-11-25 20:34 UTC	033eb13	no	spirals 8 arms	before	defaults (ReLU 64,64)	3	0.996067	0.995200	0.000000	3.875	23.0
+2026-11-25 20:34 UTC	033eb13	no	spirals 8 arms	fast	fourier 3	3	0.999667	0.999600	0.000000	5.238	18.1
+2026-11-25 20:34 UTC	033eb13	no	spirals 8 arms	best	fourier 3, patience 50	3	0.999667	0.999600	0.000000	5.711	25.3
+2026-11-25 20:34 UTC	033eb13	no	maze 8	before	fourier 3, 128x3, cosine	3	1.000000	1.000000	0.000000	11.041	23.0
+2026-11-25 20:34 UTC	033eb13	no	maze 8	fast	fourier 3, 64x2, cosine	3	1.000000	1.000000	0.000000	4.808	18.1
+2026-11-25 20:34 UTC	033eb13	no	maze 8	best	fourier 3, 128x4, cosine, patience 50	3	1.000000	1.000000	0.000000	15.120	25.3
+2026-11-25 20:34 UTC	033eb13	no	maze 16	before	fourier 3, 128x3, cosine	3	0.999082	0.997245	0.000000	11.812	23.0
+2026-11-25 20:34 UTC	033eb13	no	maze 16	fast	fourier 3, 64x2, cosine	3	0.999694	0.999082	0.000000	4.858	18.1
+2026-11-25 20:34 UTC	033eb13	no	maze 16	best	fourier 3, 128x4, cosine, patience 50	3	1.000000	1.000000	0.000000	14.245	25.3
+2026-11-25 20:34 UTC	033eb13	no	galaxy 2	before	fourier 3, 128x3, cosine	3	0.999209	0.999103	0.000000	17.941	23.0
+2026-11-25 20:34 UTC	033eb13	no	galaxy 2	fast	fourier 3, 128x3, cosine	3	0.999209	0.999103	0.000000	17.353	18.1
+2026-11-25 20:34 UTC	033eb13	no	galaxy 2	best	fourier 3, 128x4, cosine, patience 50	3	0.999406	0.999254	0.000000	24.347	25.3
+2026-11-25 20:34 UTC	033eb13	no	galaxy 8	before	fourier 3, 128x3, cosine	3	0.983221	0.982216	0.000000	17.415	23.0
+2026-11-25 20:34 UTC	033eb13	no	galaxy 8	fast	fourier 3, 128x3, cosine	3	0.983221	0.982216	0.000000	17.227	18.1
+2026-11-25 20:34 UTC	033eb13	no	galaxy 8	best	fourier 3, 128x4, cosine, patience 50	3	0.985860	0.984972	0.000000	24.099	25.3
+2026-11-25 20:34 UTC	033eb13	no	noisy 3 (300 rows)	before	sigmoid, ensemble 4	3	0.947805	0.940127	0.000000	7.040	23.0
+2026-11-25 20:34 UTC	033eb13	no	noisy 3 (300 rows)	fast	softplus, one layer of 64	3	0.952487	0.951780	0.000000	1.094	18.1
+2026-11-25 20:34 UTC	033eb13	no	noisy 3 (300 rows)	best	sigmoid, ensemble 4, one layer of 64	3	0.954807	0.954049	0.000000	3.509	25.3
+2026-11-25 20:34 UTC	033eb13	no	smooth 20 (20k rows)	before	softplus, fourier 3, ensemble 4	3	0.999924	0.999910	0.000000	3.075	23.0
+2026-11-25 20:34 UTC	033eb13	no	smooth 20 (20k rows)	fast	softplus, fourier 3, ensemble 4	3	0.999924	0.999910	0.000000	2.988	18.1
+2026-11-25 20:34 UTC	033eb13	no	smooth 20 (20k rows)	best	softplus, fourier 3, ensemble 4, patience 50	3	0.999924	0.999910	0.000000	3.069	25.3
+2026-11-25 20:34 UTC	033eb13	no	life 8x8	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.487	23.0
+2026-11-25 20:34 UTC	033eb13	no	life 8x8	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	3.810	18.1
+2026-11-25 20:34 UTC	033eb13	no	life 8x8	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.476	25.3
+2026-11-25 20:34 UTC	033eb13	no	life 16x16	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.771	23.0
+2026-11-25 20:34 UTC	033eb13	no	life 16x16	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	15.500	18.1
+2026-11-25 20:34 UTC	033eb13	no	life 16x16	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.783	25.3
+2026-11-25 20:34 UTC	033eb13	no	life 32x32	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	1.679	23.0
+2026-11-25 20:34 UTC	033eb13	no	life 32x32	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	1.653	18.1
+2026-11-25 20:34 UTC	033eb13	no	life 32x32	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	1.732	25.3
+2026-11-25 20:34 UTC	033eb13	no	rule: square (Life)	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	6.386	23.0
+2026-11-25 20:34 UTC	033eb13	no	rule: square (Life)	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.488	18.1
+2026-11-25 20:34 UTC	033eb13	no	rule: square (Life)	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.569	25.3
+2026-11-25 20:34 UTC	033eb13	no	rule: plus	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	6.191	23.0
+2026-11-25 20:34 UTC	033eb13	no	rule: plus	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.558	18.1
+2026-11-25 20:34 UTC	033eb13	no	rule: plus	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.575	25.3
+2026-11-25 20:34 UTC	033eb13	no	rule: x	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.362	23.0
+2026-11-25 20:34 UTC	033eb13	no	rule: x	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.570	18.1
+2026-11-25 20:34 UTC	033eb13	no	rule: x	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.563	25.3
+2026-11-25 20:34 UTC	033eb13	no	rule: star, reach 2	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.558	23.0
+2026-11-25 20:34 UTC	033eb13	no	rule: star, reach 2	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.595	18.1
+2026-11-25 20:34 UTC	033eb13	no	rule: star, reach 2	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.593	25.3
+2026-11-25 20:34 UTC	033eb13	no	rule: wind	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.540	23.0
+2026-11-25 20:34 UTC	033eb13	no	rule: wind	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.598	18.1
+2026-11-25 20:34 UTC	033eb13	no	rule: wind	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.550	25.3
