@@ -18,6 +18,8 @@ pub const train_usage =
     \\  --blocks 16,16         conv layers ("blocks") before the walls: channels of each;
     \\                         each cell sees the --block-k (default 3) patch around it
     \\                         below; with --layers none the answer is per cell too
+    \\  --block-patch square|plus|x|diamond|star|above|upper_half
+    \\                         which cells of the patch a block sees (default square)
     \\  --act relu|tanh|leaky_relu|sigmoid|softplus|elu|identity
     \\                         hidden activation (default relu: measured better than tanh)
     \\  --optimizer adam|momentum  --momentum 0.9
@@ -147,6 +149,8 @@ pub fn parseOptions(arena: Allocator, args: []const [:0]const u8, o: *TrainOpts)
             r.blocks = try parseList(arena, v);
         } else if (std.mem.eql(u8, a, "--block-k")) {
             r.block_k = try std.fmt.parseInt(u32, v, 10);
+        } else if (std.mem.eql(u8, a, "--block-patch")) {
+            r.block_patch = std.meta.stringToEnum(zneuro.spec.Patch, v) orelse return error.BadPatch;
         } else if (std.mem.eql(u8, a, "--grid")) {
             var it = std.mem.splitScalar(u8, v, 'x');
             var g: [3]u32 = undefined;
@@ -342,7 +346,7 @@ pub fn challenge(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]
         .spirals => try out.print("test: {d:.4} right (chance {d:.4})\n", .{ sc.value, 1 / @as(f64, @floatFromInt(level)) }),
         .maze => try out.print("test: {d:.4} right; pixel centres {d:.4} right; redrawn exactly: {s}\n", .{ sc.value, sc.pixels, if (sc.redrawn) "yes" else "no" }),
         .galaxy, .noisy, .smooth => try out.print("test: error {d:.4} of the variance\n", .{sc.value}),
-        .life => try out.print("test: {d:.4} of cells right; {d:.4} of boards entirely right\n", .{ sc.value, sc.whole }),
+        .life, .rule => try out.print("test: {d:.4} of cells right; {d:.4} of boards entirely right\n", .{ sc.value, sc.whole }),
     }
 }
 

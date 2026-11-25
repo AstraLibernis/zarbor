@@ -389,6 +389,63 @@ Lessons:
 The gate gained a check: one block learns 8×8 Life exactly in 2000 steps,
 and the same weights play 32×32 boards with every board right.
 
+### Patch shapes on a flat board (2026-11-24, owner: "patch on flat first. Should be symmetrical or for the board of data")
+
+A block's patch can be any shape: a mask over its k × k window
+(`spec.Conv.mask`, named shapes in `spec.Patch`: square, plus, x, diamond,
+star, and the lopsided above and upper_half; `--block-patch`,
+`Recipe.block_patch` / `block_mask`; model file version 4). Masked weights
+stay zero and get no gradient (gradient-checked; fast path equals plain).
+The test is a family of grid rules on 10×10 boards (`challenges` kind
+`rule`), each reading a different neighbourhood: the square (Life), the
+plus, the diagonals, a reach-2 star, and "wind" (rule 110 from the three
+cells above, lopsided).
+
+`zig build patches -Doptimize=ReleaseFast && zig-out/bin/patches`
+(experiments/patches.zig): one block of 16 then a 1x1 output, at most
+3000 steps of 64, 3 seeds, 255 runs in 176 s. Boards entirely right:
+
+| shape (weights used) | square (Life) | plus | x | star, reach 2 | wind |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| square 3x3 (194) | **1.000** | 1.000 | 1.000 | 0.000 | 1.000 |
+| plus (130) | 0.000 | **1.000** | 0.000 | 0.000 | 0.000 |
+| x (130) | 0.000 | 0.000 | **1.000** | 0.000 | 0.000 |
+| above (114) | 0.000 | 0.000 | 0.000 | 0.000 | **1.000** |
+| diamond, reach 2 (258) | 1.000 | 1.000 | 1.000 | 0.000 | 1.000 |
+| star, reach 2 (322) | 1.000 | 1.000 | 1.000 | **1.000** | 1.000 |
+| upper half, reach 2 (258) | 0.000 | 0.000 | 0.000 | 0.000 | 1.000 |
+| square 5x5 (450) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| two plus blocks (1,426) | 1.000 | 1.000 | 1.000 | 0.000 | 1.000 |
+
+(Bold: the shape that matches the rule.) It is all or nothing: a shape
+that covers the rule's neighbourhood gets every board right; one that
+misses a single needed cell gets none (0.67-0.77 of cells, about what
+guessing scores). Two plus blocks reach the diagonals by stacking (a plus
+of a plus is a diamond), so they learn Life and the X rule, but not the
+star, whose corners lie past a diamond. Every covering shape learned from
+30 training boards, the matched one and the big 5x5 square alike.
+
+**Symmetric or fitted to the data: let the data choose.** Train a big
+square block, read where its weight went (`conv.weightMap`), keep the
+positions with at least 30% of the largest (`conv.maskFrom`), and train
+that shape alone:
+
+| rule | shape read off the trained 5x5 square | trained alone: boards right | weights (5x5 square: 450) |
+| --- | --- | ---: | ---: |
+| square (Life) | the 3x3 ring and the centre | 1.000 | 194 |
+| plus | the plus | 1.000 | 130 |
+| x | the diagonals and the centre | 1.000 | 130 |
+| star, reach 2 | the star | 1.000 | 322 |
+| wind | the three cells above only | 1.000 | **98** |
+
+The data found each rule's neighbourhood exactly, and for wind it found
+a better shape than mine: rule 110 does not use the cell itself, so the
+read-off shape drops it (98 weights against 114 for "above"). A symmetric
+shape is right only when the rule is symmetric; a lopsided rule wants a
+lopsided patch; and a big square plus `weightMap` / `maskFrom` tells you
+which. The gate gained this as a check (the plus rule gives back exactly
+the plus).
+
 ### What the experiments left in the library (2026-11-24, owner: "these need to be tests on how the nn is made and tools available ... a learning point or usable on other similar items")
 
 | Tool | Where | What it is for | Learned from |

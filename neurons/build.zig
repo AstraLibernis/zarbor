@@ -62,6 +62,15 @@ pub fn build(b: *std.Build) void {
         .imports = &.{.{ .name = "zneuro", .module = mod }},
     }) });
     b.step("blocks", "Walls against blocks on the Game of Life").dependOn(&b.addRunArtifact(blocks).step);
+    // Installed, not run: run zig-out/bin/patches directly so its output
+    // streams (the build runner holds a step's output until it exits).
+    const patches = b.addExecutable(.{ .name = "patches", .root_module = b.createModule(.{
+        .root_source_file = b.path("experiments/patches.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "zneuro", .module = mod }},
+    }) });
+    b.step("patches", "Build the patch-shape experiment (run zig-out/bin/patches)").dependOn(&b.addInstallArtifact(patches, .{}).step);
     const gradients = b.addExecutable(.{ .name = "gradients", .root_module = b.createModule(.{
         .root_source_file = b.path("experiments/gradients.zig"),
         .target = target,

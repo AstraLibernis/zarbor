@@ -427,6 +427,13 @@ test "gradients match finite differences: conv layers (3x3 and 1x1, odd grid), t
     try gradCheck(s2, 3);
     // Under a dropout mask too.
     try gradCheckDrop(s, 4, spec_mod.Drop.of(.{ .dropout = 0.3 }, 7, 0, 2));
+    // Masked patches: a reach-2 star, then the row above.
+    const s3: Spec = .{ .inputs = g.size(), .grid = g, .layers = &.{
+        .{ .width = g.h * g.w * 3, .act = .tanh, .conv = spec_mod.Patch.star.conv(3, 2) },
+        .{ .width = g.h * g.w * 2, .act = .identity, .conv = spec_mod.Patch.above.conv(2, 1) },
+    }, .loss = .mse };
+    try s3.validate();
+    try gradCheck(s3, 5);
 }
 
 fn cellGroups(comptime cells: u32) [cells]spec_mod.Group {

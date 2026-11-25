@@ -47,6 +47,13 @@ pub const Recipe = struct {
     blocks: []const u32 = &.{},
     /// Patch side of every block.
     block_k: u32 = 3,
+    /// Patch shape of every block (reach = block_k / 2): the square sees
+    /// the whole window; plus, x, diamond, star, above and upper_half see
+    /// part of it (spec.Patch).
+    block_patch: spec_mod.Patch = .square,
+    /// Any mask over the block_k x block_k window instead of a named shape
+    /// (e.g. one read off a trained block with conv.maskFrom).
+    block_mask: ?u64 = null,
 };
 
 pub const Where = struct {
@@ -98,7 +105,7 @@ pub const Trained = struct {
         for (t.spec.layers) |l| if (l.conv == null) return error.WallsFixTheSize;
         const layers = try gpa.alloc(spec_mod.Layer, t.spec.layers.len);
         errdefer gpa.free(layers);
-        for (layers, t.spec.layers) |*n, l| n.* = .convOn(g, l.conv.?.channels, l.conv.?.k, l.act);
+        for (layers, t.spec.layers) |*n, l| n.* = .convWith(g, l.conv.?, l.act);
         const s: Spec = .{ .inputs = g.size(), .grid = g, .layers = layers, .loss = t.spec.loss };
         std.debug.assert(s.paramCount() == t.spec.paramCount());
         const params = try gpa.dupe(f32, t.params);
@@ -130,7 +137,12 @@ pub fn train(gpa: Allocator, io: std.Io, r: Recipe, loss: spec_mod.Loss, raw: []
     errdefer gpa.free(ys);
     const layers = try gpa.alloc(spec_mod.Layer, r.blocks.len + r.layers.len + 1);
     errdefer gpa.free(layers);
-    for (r.blocks, 0..) |ch, i| layers[i] = .convOn(r.grid.?, ch, r.block_k, r.act);
+    if (r.block_k % 2 == 0 or r.block_k > 7) return error.BadBlockSize;
+    for (r.blocks, 0..) |ch, i| {
+        var cv = r.block_patch.conv(ch, r.block_k / 2);
+        if (r.block_mask) |m| cv.mask = m;
+        layers[i] = .convWith(r.grid.?, cv, r.act);
+    }
     for (r.layers, r.blocks.len..) |w, i| layers[i] = .{ .width = w, .act = r.act };
     const cells = if (r.grid) |g| g.h * g.w else 0;
     layers[layers.len - 1] = if (r.blocks.len > 0 and r.layers.len == 0 and n_out % cells == 0)

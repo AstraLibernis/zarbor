@@ -60,14 +60,78 @@ pub const Layer = struct {
 
     /// A conv layer on `g`'s grid: its width filled in.
     pub fn convOn(g: Grid, channels: u32, k: u32, act: Activation) Layer {
-        return .{ .width = g.h * g.w * channels, .act = act, .conv = .{ .channels = channels, .k = k } };
+        return convWith(g, .{ .channels = channels, .k = k }, act);
+    }
+
+    /// A conv layer on `g`'s grid with any patch (a mask included).
+    pub fn convWith(g: Grid, cv: Conv, act: Activation) Layer {
+        return .{ .width = g.h * g.w * cv.channels, .act = act, .conv = cv };
     }
 };
 
 pub const Conv = struct {
     channels: u32,
-    /// Patch side, odd (1, 3, 5, ...).
+    /// Patch side, odd (1, 3, 5, 7).
     k: u32 = 3,
+    /// Which cells of the k x k window the block sees: bit (ky·k + kx)
+    /// (null: all of them, the square). Weights outside the mask are kept
+    /// at zero and get no gradient. See `Patch` for named shapes.
+    mask: ?u64 = null,
+
+    pub fn sees(cv: Conv, ky: usize, kx: usize) bool {
+        const m = cv.mask orelse return true;
+        return (m >> @intCast(ky * cv.k + kx)) & 1 == 1;
+    }
+
+    /// Window cells seen (the effective patch size).
+    pub fn seen(cv: Conv) u32 {
+        return if (cv.mask) |m| @popCount(m) else cv.k * cv.k;
+    }
+};
+
+/// Named patch shapes as masks over a k x k window (k = 2·reach + 1), the
+/// centre at (reach, reach). Symmetric ones, and lopsided ones for rules
+/// that have a direction.
+pub const Patch = enum {
+    square,
+    /// Up, down, left, right, out to `reach` (von Neumann for reach 1).
+    plus,
+    /// The diagonals out to `reach`.
+    x,
+    /// Every cell within city-block distance `reach`.
+    diamond,
+    /// plus and x together.
+    star,
+    /// The row above (k cells) and the cell itself.
+    above,
+    /// The upper half: the rows above, and the cells left of the centre.
+    upper_half,
+
+    /// The mask for this shape with the given reach (1 to 3).
+    pub fn mask(p: Patch, reach: u32) u64 {
+        const k = 2 * reach + 1;
+        const r: i32 = @intCast(reach);
+        var m: u64 = 0;
+        for (0..k) |ky| for (0..k) |kx| {
+            const dy = @as(i32, @intCast(ky)) - r;
+            const dx = @as(i32, @intCast(kx)) - r;
+            const on = switch (p) {
+                .square => true,
+                .plus => dy == 0 or dx == 0,
+                .x => dy == dx or dy == -dx,
+                .diamond => @abs(dy) + @abs(dx) <= r,
+                .star => dy == 0 or dx == 0 or dy == dx or dy == -dx,
+                .above => dy == -1 or (dy == 0 and dx == 0),
+                .upper_half => dy < 0 or (dy == 0 and dx <= 0),
+            };
+            if (on) m |= @as(u64, 1) << @intCast(ky * k + kx);
+        };
+        return m;
+    }
+
+    pub fn conv(p: Patch, channels: u32, reach: u32) Conv {
+        return .{ .channels = channels, .k = 2 * reach + 1, .mask = if (p == .square) null else p.mask(reach) };
+    }
 };
 
 /// An h × w grid with c values per cell, cell-major: (y·w + x)·c + channel.
@@ -177,6 +241,10 @@ pub const Spec = struct {
                 if (dense_seen) return error.ConvAfterDense;
                 const g = s.grid orelse return error.BadGrid;
                 if (cv.channels == 0 or cv.k % 2 == 0 or cv.k > 2 * @max(g.h, g.w) + 1) return error.BadConv;
+                if (cv.mask) |m| {
+                    // At most 7x7 fits 64 bits; no bits past the window; not empty.
+                    if (cv.k > 7 or m == 0 or (cv.k * cv.k < 64 and m >> @intCast(cv.k * cv.k) != 0)) return error.BadConv;
+                }
                 if (l.width != g.h * g.w * cv.channels) return error.BadConv;
             } else dense_seen = true;
         }
@@ -310,12 +378,19 @@ pub fn initParams(s: Spec, seed: u64, out: []f32) void {
     const r = prng.random();
     for (s.layers, 0..) |layer, l| {
         // What one unit sums over, and what one input feeds.
-        const fi: u32, const fo: u32 = if (layer.conv) |cv| .{ cv.k * cv.k * s.gridIn(l).c, cv.k * cv.k * cv.channels } else .{ s.fanIn(l), layer.width };
+        const fi: u32, const fo: u32 = if (layer.conv) |cv| .{ cv.seen() * s.gridIn(l).c, cv.seen() * cv.channels } else .{ s.fanIn(l), layer.width };
         const fan_in: f32 = @floatFromInt(fi);
         const fan_out: f32 = @floatFromInt(fo);
         const limit = if (layer.act.reluLike()) @sqrt(6.0 / fan_in) else @sqrt(6.0 / (fan_in + fan_out));
         const w = out[s.weightOffset(l)..s.biasOffset(l)];
         for (w) |*x| x.* = (r.float(f32) * 2 - 1) * limit;
+        // Weights outside a conv mask start (and stay) at zero.
+        if (layer.conv) |cv| if (cv.mask != null) {
+            const cin = s.gridIn(l).c;
+            for (0..cv.channels) |co| for (0..cv.k) |ky| for (0..cv.k) |kx| {
+                if (!cv.sees(ky, kx)) @memset(w[((co * cv.k + ky) * cv.k + kx) * cin ..][0..cin], 0);
+            };
+        };
         @memset(out[s.biasOffset(l)..][0..s.biasCount(l)], 0);
     }
 }

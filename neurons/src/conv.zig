@@ -38,27 +38,30 @@ fn vaxpy(comptime T: type, y: []T, s: T, x: []const T) void {
     while (i < y.len) : (i += 1) y[i] += s * x[i];
 }
 
-/// The k × k patch around (y, x), every input channel, zeros outside.
-fn gather(comptime T: type, g: Grid, k: usize, y: usize, x: usize, in: []const T, patch: []T) void {
+/// The k × k patch around (y, x), every input channel; zeros outside the
+/// grid and outside the mask (so masked weights neither act nor learn).
+fn gather(comptime T: type, g: Grid, cv: Conv, y: usize, x: usize, in: []const T, patch: []T) void {
+    const k = cv.k;
     const r: i64 = @intCast(k / 2);
     for (0..k) |ky| for (0..k) |kx| {
         const dst = patch[(ky * k + kx) * g.c ..][0..g.c];
         const yy = @as(i64, @intCast(y)) + @as(i64, @intCast(ky)) - r;
         const xx = @as(i64, @intCast(x)) + @as(i64, @intCast(kx)) - r;
-        if (yy < 0 or xx < 0 or yy >= g.h or xx >= g.w) {
+        if (!cv.sees(ky, kx) or yy < 0 or xx < 0 or yy >= g.h or xx >= g.w) {
             @memset(dst, 0);
         } else @memcpy(dst, in[(@as(usize, @intCast(yy)) * g.w + @as(usize, @intCast(xx))) * g.c ..][0..g.c]);
     };
 }
 
 /// Adds a patch back onto the grid (the inverse of gather), skipping
-/// positions outside it.
-fn scatterAdd(comptime T: type, g: Grid, k: usize, y: usize, x: usize, patch: []const T, out: []T) void {
+/// positions outside the grid or the mask.
+fn scatterAdd(comptime T: type, g: Grid, cv: Conv, y: usize, x: usize, patch: []const T, out: []T) void {
+    const k = cv.k;
     const r: i64 = @intCast(k / 2);
     for (0..k) |ky| for (0..k) |kx| {
         const yy = @as(i64, @intCast(y)) + @as(i64, @intCast(ky)) - r;
         const xx = @as(i64, @intCast(x)) + @as(i64, @intCast(kx)) - r;
-        if (yy < 0 or xx < 0 or yy >= g.h or xx >= g.w) continue;
+        if (!cv.sees(ky, kx) or yy < 0 or xx < 0 or yy >= g.h or xx >= g.w) continue;
         const dst = out[(@as(usize, @intCast(yy)) * g.w + @as(usize, @intCast(xx))) * g.c ..][0..g.c];
         for (dst, patch[(ky * k + kx) * g.c ..][0..g.c]) |*o, p| o.* += p;
     };
@@ -72,7 +75,7 @@ pub fn forward(comptime T: type, g: Grid, cv: Conv, w: []const T, b: []const T, 
         var buf: [max_patch]T = undefined;
         const patch = buf[0..plen];
         for (0..g.h) |y| for (0..g.w) |x| {
-            gather(T, g, cv.k, y, x, in, patch);
+            gather(T, g, cv, y, x, in, patch);
             const zo = z[(y * g.w + x) * cv.channels ..][0..cv.channels];
             for (zo, 0..) |*o, co| o.* = b[co] + vdot(T, w[co * plen ..][0..plen], patch);
         };
@@ -94,7 +97,7 @@ fn forwardPlain(comptime T: type, g: Grid, cv: Conv, w: []const T, b: []const T,
             if (yy < 0 or yy >= g.h) continue;
             for (0..k) |kx| {
                 const xx = @as(i64, @intCast(x)) + @as(i64, @intCast(kx)) - r;
-                if (xx < 0 or xx >= g.w) continue;
+                if (xx < 0 or xx >= g.w or !cv.sees(ky, kx)) continue;
                 const bi = (@as(usize, @intCast(yy)) * g.w + @as(usize, @intCast(xx))) * ci_n;
                 const bw = ((co * k + ky) * k + kx) * ci_n;
                 for (0..ci_n) |ci| sum += w[bw + ci] * in[bi + ci];
@@ -117,7 +120,7 @@ pub fn backward(comptime T: type, g: Grid, cv: Conv, w: []const T, in: []const T
         const dpatch = dbuf[0..plen];
         if (d_in) |di| @memset(di[0..g.size()], 0);
         for (0..g.h) |y| for (0..g.w) |x| {
-            gather(T, g, cv.k, y, x, in, patch);
+            gather(T, g, cv, y, x, in, patch);
             if (d_in != null) @memset(dpatch, 0);
             const dc = d[(y * g.w + x) * cv.channels ..][0..cv.channels];
             for (dc, 0..) |dv, co| {
@@ -125,7 +128,7 @@ pub fn backward(comptime T: type, g: Grid, cv: Conv, w: []const T, in: []const T
                 vaxpy(T, gw[co * plen ..][0..plen], scale * dv, patch);
                 if (d_in != null) vaxpy(T, dpatch, dv, w[co * plen ..][0..plen]);
             }
-            if (d_in) |di| scatterAdd(T, g, cv.k, y, x, dpatch, di);
+            if (d_in) |di| scatterAdd(T, g, cv, y, x, dpatch, di);
         };
         return;
     }
@@ -145,7 +148,7 @@ fn backwardPlain(comptime T: type, g: Grid, cv: Conv, w: []const T, in: []const 
             if (yy < 0 or yy >= g.h) continue;
             for (0..k) |kx| {
                 const xx = @as(i64, @intCast(x)) + @as(i64, @intCast(kx)) - r;
-                if (xx < 0 or xx >= g.w) continue;
+                if (xx < 0 or xx >= g.w or !cv.sees(ky, kx)) continue;
                 const bi = (@as(usize, @intCast(yy)) * g.w + @as(usize, @intCast(xx))) * ci_n;
                 const bw = ((co * k + ky) * k + kx) * ci_n;
                 for (0..ci_n) |ci| gw[bw + ci] += scale * dv * in[bi + ci];
@@ -157,13 +160,70 @@ fn backwardPlain(comptime T: type, g: Grid, cv: Conv, w: []const T, in: []const 
     };
 }
 
+/// How much a trained conv layer `l` leans on each window position: the
+/// mean |weight| over every input and output channel, per position
+/// (k·k values, row-major), network 0. Train a big square block, read
+/// this, and the rule's neighbourhood shows. Caller frees.
+pub fn weightMap(gpa: std.mem.Allocator, s: spec.Spec, params: []const f32, l: usize) ![]f64 {
+    const cv = s.layers[l].conv orelse return error.NotAConvLayer;
+    const cin = s.gridIn(l).c;
+    const kk = cv.k * cv.k;
+    const w = params[s.weightOffset(l)..s.biasOffset(l)];
+    const map = try gpa.alloc(f64, kk);
+    @memset(map, 0);
+    for (0..cv.channels) |co| for (0..kk) |p| for (0..cin) |ci| {
+        map[p] += @abs(w[(co * kk + p) * cin + ci]);
+    };
+    for (map) |*m| m.* /= @floatFromInt(cv.channels * cin);
+    return map;
+}
+
+/// The window positions carrying at least `frac` of the largest weight in
+/// `map`, as a patch mask (spec.Conv.mask).
+pub fn maskFrom(map: []const f64, frac: f64) u64 {
+    std.debug.assert(map.len <= 64);
+    var top: f64 = 0;
+    for (map) |m| top = @max(top, m);
+    var mask: u64 = 0;
+    for (map, 0..) |m, p| if (m >= frac * top) {
+        mask |= @as(u64, 1) << @intCast(p);
+    };
+    return mask;
+}
+
+test "weightMap and maskFrom: a block that only uses the plus gives back the plus" {
+    const a = std.testing.allocator;
+    const g: Grid = .{ .h = 4, .w = 4, .c = 2 };
+    const s: spec.Spec = .{ .inputs = g.size(), .grid = g, .layers = &.{.convOn(g, 3, 3, .identity)}, .loss = .mse };
+    const params = try a.alloc(f32, s.paramCount());
+    defer a.free(params);
+    @memset(params, 0.01);
+    // Big weights at the plus positions only.
+    const plus = spec.Patch.plus.mask(1);
+    for (0..3) |co| for (0..9) |p| for (0..2) |ci| {
+        if ((plus >> @intCast(p)) & 1 == 1) params[(co * 9 + p) * 2 + ci] = if (ci == 0) -0.8 else 0.6;
+    };
+    const map = try weightMap(a, s, params, 0);
+    defer a.free(map);
+    try std.testing.expectApproxEqAbs(0.7, map[4], 1e-6);
+    try std.testing.expectApproxEqAbs(0.01, map[0], 1e-6);
+    try std.testing.expectEqual(plus, maskFrom(map, 0.3));
+}
+
 test "the fast path (gathered patches, vector dots) equals the plain loops" {
     const a = std.testing.allocator;
     var prng: std.Random.DefaultPrng = .init(3);
     const r = prng.random();
     // Odd sizes; channels around and past the 16-wide vectors.
     for ([_]Grid{ .{ .h = 5, .w = 7, .c = 3 }, .{ .h = 4, .w = 4, .c = 17 }, .{ .h = 1, .w = 6, .c = 1 } }) |g| {
-        for ([_]Conv{ .{ .channels = 4, .k = 3 }, .{ .channels = 2, .k = 1 }, .{ .channels = 3, .k = 5 } }) |cv| {
+        for ([_]Conv{
+            .{ .channels = 4, .k = 3 },
+            .{ .channels = 2, .k = 1 },
+            .{ .channels = 3, .k = 5 },
+            spec.Patch.plus.conv(3, 1),
+            spec.Patch.star.conv(2, 2),
+            spec.Patch.above.conv(4, 1),
+        }) |cv| {
             const plen = cv.k * cv.k * g.c;
             const w = try a.alloc(f64, plen * cv.channels);
             defer a.free(w);
@@ -201,6 +261,41 @@ test "the fast path (gathered patches, vector dots) equals the plain loops" {
             for (di1, di2) |p, q| try std.testing.expectApproxEqAbs(q, p, 1e-12);
         }
     }
+}
+
+test "a masked patch ignores the weights it does not see, and gives them no gradient" {
+    // A plus: corners masked out. Weights of 1 everywhere, corners too.
+    const g: Grid = .{ .h = 3, .w = 3, .c = 1 };
+    const cv = spec.Patch.plus.conv(1, 1);
+    try std.testing.expectEqual(5, cv.seen());
+    const w: [9]f32 = @splat(1);
+    const b = [_]f32{0};
+    const in: [9]f32 = @splat(1);
+    var z: [9]f32 = undefined;
+    forward(f32, g, cv, &w, &b, &in, &z);
+    // Centre: itself + 4 neighbours; a corner cell: itself + 2.
+    try std.testing.expectEqual(5, z[4]);
+    try std.testing.expectEqual(3, z[0]);
+    var gw: [9]f32 = @splat(0);
+    var gb = [_]f32{0};
+    const d: [9]f32 = @splat(1);
+    backward(f32, g, cv, &w, &in, &d, 1, &gw, &gb, null);
+    for ([_]usize{ 0, 2, 6, 8 }) |corner| try std.testing.expectEqual(0, gw[corner]);
+    try std.testing.expect(gw[4] > 0);
+}
+
+test "patch shapes: counts and the lopsided ones" {
+    try std.testing.expectEqual(9, spec.Patch.square.conv(1, 1).seen());
+    try std.testing.expectEqual(5, spec.Patch.plus.conv(1, 1).seen());
+    try std.testing.expectEqual(5, spec.Patch.x.conv(1, 1).seen());
+    try std.testing.expectEqual(13, spec.Patch.diamond.conv(1, 2).seen());
+    try std.testing.expectEqual(17, spec.Patch.star.conv(1, 2).seen());
+    // above: the 3 cells of the row above and the cell itself.
+    const a = spec.Patch.above.conv(1, 1);
+    try std.testing.expectEqual(4, a.seen());
+    try std.testing.expect(a.sees(0, 0) and a.sees(0, 2) and a.sees(1, 1) and !a.sees(1, 0) and !a.sees(2, 1));
+    // Two rows above (10) and the centre row up to the centre (3).
+    try std.testing.expectEqual(13, spec.Patch.upper_half.conv(1, 2).seen());
 }
 
 test "a 3x3 conv of ones counts the live neighbours (and itself)" {

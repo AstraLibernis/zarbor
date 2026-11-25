@@ -28,8 +28,13 @@
 //!   The rule is local (each cell and its 8 neighbours), so it is the test
 //!   of conv layers ("blocks") against dense ones ("walls").
 //!
+//! - rule, level = index into `rules`: grid rules on a 10 × 10 board that
+//!   each read a different neighbourhood (the full square, the plus, the
+//!   diagonals, a reach-2 star, the row above). Scored as life. They test
+//!   whether a block's patch shape (spec.Patch) should match the rule.
+//!
 //! Inputs are in [-1, 1]: two coordinates for the pictures, 5 or 4 for the
-//! regressions; life's are the cells.
+//! regressions; life's and rule's are the cells.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -43,13 +48,71 @@ pub const Kind = enum {
     noisy,
     smooth,
     life,
+    rule,
 
     /// Classification (share right, higher is better) or regression (error
     /// share, lower is better).
     pub fn classifies(k: Kind) bool {
-        return k == .spirals or k == .maze or k == .life;
+        return k == .spirals or k == .maze or k == .life or k == .rule;
     }
 };
+
+/// A grid rule: a cell's next state from how many live cells it sees in
+/// its neighbourhood (not counting itself): born (dead now) or survives
+/// (alive now) when that count's bit is set. `wind` rules instead apply
+/// elementary automaton rule 110 to the three cells of the row above.
+pub const Rule = struct {
+    name: []const u8,
+    patch: spec_mod.Patch,
+    reach: u32,
+    born: u32 = 0,
+    survive: u32 = 0,
+    wind: bool = false,
+};
+
+pub const rules = [_]Rule{
+    .{ .name = "square (Life, 8 neighbours)", .patch = .square, .reach = 1, .born = 1 << 3, .survive = 1 << 2 | 1 << 3 },
+    .{ .name = "plus (4 neighbours)", .patch = .plus, .reach = 1, .born = 1 << 2, .survive = 1 << 1 | 1 << 2 },
+    .{ .name = "x (4 diagonals)", .patch = .x, .reach = 1, .born = 1 << 2, .survive = 1 << 1 | 1 << 2 },
+    .{ .name = "star, reach 2 (16 cells)", .patch = .star, .reach = 2, .born = 1 << 4 | 1 << 5, .survive = 1 << 3 | 1 << 4 | 1 << 5 | 1 << 6 },
+    .{ .name = "wind (rule 110 from the row above)", .patch = .above, .reach = 1, .wind = true },
+};
+
+pub const rule_side = 10;
+
+/// One step of `rule` on an n × n board (dead beyond the edge), as a
+/// two-way target per cell like `lifeStep`.
+pub fn ruleStep(rule: Rule, n: u32, board: []const f32, target: []f32) void {
+    const cv = rule.patch.conv(1, rule.reach);
+    const r: i64 = rule.reach;
+    const at = struct {
+        fn f(b: []const f32, side: u32, yy: i64, xx: i64) bool {
+            if (yy < 0 or xx < 0 or yy >= side or xx >= side) return false;
+            return b[@as(usize, @intCast(yy)) * side + @as(usize, @intCast(xx))] > 0.5;
+        }
+    }.f;
+    for (0..n) |y| for (0..n) |x| {
+        const yi: i64 = @intCast(y);
+        const xi: i64 = @intCast(x);
+        const next = if (rule.wind) blk: {
+            const pattern = @as(u3, @intFromBool(at(board, n, yi - 1, xi - 1))) << 2 |
+                @as(u3, @intFromBool(at(board, n, yi - 1, xi))) << 1 |
+                @as(u3, @intFromBool(at(board, n, yi - 1, xi + 1)));
+            break :blk (@as(u8, 110) >> pattern) & 1 == 1;
+        } else blk: {
+            var live: u5 = 0;
+            for (0..cv.k) |ky| for (0..cv.k) |kx| {
+                if (ky == rule.reach and kx == rule.reach) continue;
+                if (!cv.sees(ky, kx)) continue;
+                if (at(board, n, yi + @as(i64, @intCast(ky)) - r, xi + @as(i64, @intCast(kx)) - r)) live += 1;
+            };
+            const set = if (at(board, n, yi, xi)) rule.survive else rule.born;
+            break :blk (set >> live) & 1 == 1;
+        };
+        target[2 * (y * n + x)] = if (next) 0 else 1;
+        target[2 * (y * n + x) + 1] = if (next) 1 else 0;
+    };
+}
 
 /// Inputs per row of a challenge.
 pub fn inputsOf(c: Challenge) u32 {
@@ -58,6 +121,7 @@ pub fn inputsOf(c: Challenge) u32 {
         .noisy => 5,
         .smooth => 4,
         .life => c.level * c.level,
+        .rule => rule_side * rule_side,
     };
 }
 
@@ -132,6 +196,7 @@ pub fn validate(c: Challenge) error{BadLevel}!void {
         .galaxy => c.level >= 1 and c.level <= 64,
         .noisy, .smooth => c.level >= 1 and c.level <= 1000,
         .life => c.level >= 3 and c.level <= 64,
+        .rule => c.level < rules.len,
     };
     if (!ok or c.rows == 0 or c.test_rows == 0) return error.BadLevel;
 }
@@ -154,8 +219,11 @@ pub fn make(gpa: Allocator, c_in: Challenge) !Set {
         .maze => 2,
         .galaxy, .noisy, .smooth => 1,
         .life => 2 * c.level * c.level,
+        .rule => 2 * rule_side * rule_side,
     };
     const xin = inputsOf(c);
+    const side: u32 = if (c.kind == .rule) rule_side else c.level;
+    const per_cell = c.kind == .life or c.kind == .rule;
     const x = try gpa.alloc(f32, c.rows * xin);
     errdefer gpa.free(x);
     const y = try gpa.alloc(f32, c.rows * outs);
@@ -164,13 +232,13 @@ pub fn make(gpa: Allocator, c_in: Challenge) !Set {
     errdefer gpa.free(tx);
     const ty = try gpa.alloc(f32, c.test_rows * outs);
     errdefer gpa.free(ty);
-    const n_groups: usize = if (c.kind == .life) c.level * c.level else 1;
+    const n_groups: usize = if (per_cell) side * side else 1;
     const groups = try gpa.alloc(spec_mod.Group, n_groups);
     errdefer gpa.free(groups);
-    const glen: u32 = if (c.kind == .life) 2 else outs;
+    const glen: u32 = if (per_cell) 2 else outs;
     for (groups, 0..) |*g, i| g.* = .{ .start = @as(u32, @intCast(i)) * glen, .len = glen };
     var s: Set = .{ .challenge = c, .inputs = xin, .x = x, .y = y, .tx = tx, .ty = ty, .outputs = outs, .groups = groups };
-    if (c.kind == .life) s.grid = .{ .h = c.level, .w = c.level, .c = 1 };
+    if (per_cell) s.grid = .{ .h = side, .w = side, .c = 1 };
     if (c.kind == .maze) {
         s.walls = try makeMaze(gpa, c.level, c.seed);
         s.px = 2 * c.level + 1;
@@ -203,12 +271,12 @@ pub fn make(gpa: Allocator, c_in: Challenge) !Set {
                     for (xr) |*v| v.* = r.float(f32) * 2 - 1;
                     yr[0] = xr[0] * xr[1] + @sin(std.math.pi * xr[2]) * xr[3];
                 },
-                .life => {
+                .life, .rule => {
                     // Each board's own density, 0.15 to 0.6, so boards with
                     // births, deaths and crowding all occur.
                     const density = 0.15 + 0.45 * r.float(f32);
                     for (xr) |*v| v.* = if (r.float(f32) < density) 1 else 0;
-                    lifeStep(c.level, xr, yr);
+                    if (c.kind == .life) lifeStep(c.level, xr, yr) else ruleStep(rules[c.level], side, xr, yr);
                 },
             }
         }
@@ -251,7 +319,7 @@ pub fn score(gpa: Allocator, s: *const Set, tr: *const recipe.Trained) !Score {
         if (row_right == s.groups.len) whole += 1;
     }
     res.value = @as(f64, @floatFromInt(right)) / @as(f64, @floatFromInt(c.test_rows * s.groups.len));
-    if (c.kind == .life) res.whole = @as(f64, @floatFromInt(whole)) / @as(f64, @floatFromInt(c.test_rows));
+    if (c.kind == .life or c.kind == .rule) res.whole = @as(f64, @floatFromInt(whole)) / @as(f64, @floatFromInt(c.test_rows));
     if (c.kind == .maze) {
         const px = s.px;
         const n = px * px;
@@ -433,6 +501,40 @@ test "life: a blinker turns, a block stays, edges are dead" {
     try std.testing.expectEqual(36, s.groups.len);
     try std.testing.expectEqual(72, s.outputs);
     try std.testing.expectEqual(spec_mod.Grid{ .h = 6, .w = 6, .c = 1 }, s.grid.?);
+}
+
+test "rules: square equals Life, wind follows rule 110 from the row above, plus ignores diagonals" {
+    var prng: std.Random.DefaultPrng = .init(4);
+    const r = prng.random();
+    var b: [100]f32 = undefined;
+    var t1: [200]f32 = undefined;
+    var t2: [200]f32 = undefined;
+    for (0..20) |_| {
+        for (&b) |*v| v.* = if (r.float(f32) < 0.4) 1 else 0;
+        ruleStep(rules[0], 10, &b, &t1);
+        lifeStep(10, &b, &t2);
+        try std.testing.expectEqualSlices(f32, &t2, &t1);
+    }
+    // Wind: a single live cell above makes the pattern 010 below it (rule
+    // 110: on), 001 to its left (on) and 100 to its right (off).
+    @memset(&b, 0);
+    b[0 * 10 + 5] = 1;
+    ruleStep(rules[4], 10, &b, &t1);
+    try std.testing.expectEqual(1, t1[2 * (1 * 10 + 5) + 1]);
+    try std.testing.expectEqual(1, t1[2 * (1 * 10 + 4) + 1]);
+    try std.testing.expectEqual(0, t1[2 * (1 * 10 + 6) + 1]);
+    // Plus: two diagonal neighbours do not count, two straight ones do
+    // (born with exactly 2).
+    @memset(&b, 0);
+    b[4 * 10 + 4] = 1;
+    b[6 * 10 + 6] = 1;
+    ruleStep(rules[1], 10, &b, &t1);
+    try std.testing.expectEqual(0, t1[2 * (5 * 10 + 5) + 1]);
+    @memset(&b, 0);
+    b[4 * 10 + 5] = 1;
+    b[6 * 10 + 5] = 1;
+    ruleStep(rules[1], 10, &b, &t1);
+    try std.testing.expectEqual(1, t1[2 * (5 * 10 + 5) + 1]);
 }
 
 test "challenge sets: shapes, one-hot targets, every arm present" {

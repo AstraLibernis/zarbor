@@ -9,12 +9,14 @@
 //!   the bands are not 0, the raw columns' lo and hi as f32 (raw each);
 //!   then inputs u32, the input grid's h, w, c u32 (all 0: no grid), layers
 //!   u32, then per layer width u32, activation u32, conv channels u32 (0: a
-//!   dense layer) and conv patch side u32; loss u32 (0 mse, 1 softmax
+//!   dense layer), conv patch side u32 and the patch mask as two u32, low
+//!   word first (both 0: the whole square); loss u32 (0 mse, 1 softmax
 //!   groups), groups u32, then per group start u32 and len u32; networks
-//!   u32, parameters per network u32; then the parameters as f32.
+//!   u32, parameters per network u32; then the parameters as f32. That is
+//!   version 4.
 //!
-//! Older files still load: version 2 has no grid and no conv fields,
-//! version 1 also no encoding part (the identity).
+//! Older files still load: version 3 has no masks, version 2 no grid and
+//! no conv fields, version 1 also no encoding part (the identity).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -23,7 +25,7 @@ const Spec = spec_mod.Spec;
 const Encoding = @import("data.zig").Encoding;
 
 const magic = "ZNRO";
-const version: u32 = 3;
+const version: u32 = 4;
 
 pub const Model = struct {
     /// Raw columns → the spec's inputs (owned).
@@ -56,6 +58,7 @@ pub fn encode(gpa: Allocator, enc: Encoding, s: Spec, params: []const f32) Alloc
 fn encodeAs(gpa: Allocator, ver: u32, enc: Encoding, s: Spec, params: []const f32) Allocator.Error![]u8 {
     std.debug.assert(enc.width() == s.inputs);
     std.debug.assert(ver >= 3 or (s.grid == null and !s.hasConv()));
+    if (ver < 4) for (s.layers) |l| if (l.conv) |cv| std.debug.assert(cv.mask == null);
     std.debug.assert(ver >= 2 or enc.fourier == 0);
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(gpa);
@@ -89,6 +92,11 @@ fn encodeAs(gpa: Allocator, ver: u32, enc: Encoding, s: Spec, params: []const f3
             const cv: spec_mod.Conv = l.conv orelse .{ .channels = 0, .k = 0 };
             try put(&out, gpa, cv.channels);
             try put(&out, gpa, cv.k);
+            if (ver >= 4) {
+                const m = cv.mask orelse 0;
+                try put(&out, gpa, @truncate(m));
+                try put(&out, gpa, @truncate(m >> 32));
+            }
         }
     }
     switch (s.loss) {
@@ -166,7 +174,13 @@ pub fn decode(gpa: Allocator, bytes: []const u8) DecodeError!Model {
         if (ver >= 3) {
             const ch = try get(bytes, &at);
             const k = try get(bytes, &at);
-            if (ch != 0) l.conv = .{ .channels = ch, .k = k };
+            var mask: u64 = 0;
+            if (ver >= 4) {
+                const lo = try get(bytes, &at);
+                const hi = try get(bytes, &at);
+                mask = @as(u64, hi) << 32 | lo;
+            }
+            if (ch != 0) l.conv = .{ .channels = ch, .k = k, .mask = if (mask == 0) null else mask };
         }
     }
     const kind = try get(bytes, &at);
@@ -233,7 +247,7 @@ test "a model survives encode and decode exactly, softmax groups and all" {
 test "a model keeps its grid and conv layers" {
     const a = std.testing.allocator;
     const g: spec_mod.Grid = .{ .h = 4, .w = 3, .c = 2 };
-    const s: Spec = .{ .inputs = g.size(), .grid = g, .layers = &.{ .convOn(g, 5, 3, .relu), .convOn(g, 2, 1, .identity) }, .loss = .mse };
+    const s: Spec = .{ .inputs = g.size(), .grid = g, .layers = &.{ .convWith(g, spec_mod.Patch.star.conv(5, 2), .relu), .convOn(g, 2, 1, .identity) }, .loss = .mse };
     const params = try a.alloc(f32, s.paramCount());
     defer a.free(params);
     spec_mod.initParams(s, 9, params);
@@ -242,7 +256,7 @@ test "a model keeps its grid and conv layers" {
     var m = try decode(a, bytes);
     defer m.deinit(a);
     try std.testing.expectEqual(g, m.spec.grid.?);
-    try std.testing.expectEqual(spec_mod.Conv{ .channels = 5, .k = 3 }, m.spec.layers[0].conv.?);
+    try std.testing.expectEqual(spec_mod.Patch.star.conv(5, 2), m.spec.layers[0].conv.?);
     try std.testing.expectEqual(spec_mod.Conv{ .channels = 2, .k = 1 }, m.spec.layers[1].conv.?);
     try std.testing.expectEqualSlices(f32, params, m.params);
 }

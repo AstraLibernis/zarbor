@@ -23,8 +23,10 @@ pub const model = @import("model.zig");
 pub const recipe = @import("recipe.zig");
 pub const challenges = @import("challenges.zig");
 pub const assemble = @import("assemble.zig");
+pub const conv = @import("conv.zig");
 
 test {
+    _ = conv;
     _ = assemble;
     _ = recipe;
     _ = challenges;

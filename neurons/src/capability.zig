@@ -99,6 +99,26 @@ test "blocks: one 3x3 block learns Life on 8x8 boards exactly, and the same weig
     try std.testing.expect(sb.whole == 1);
 }
 
+test "patch shape from the data: a 5x5 block trained on the plus rule leans on exactly the plus" {
+    const a = std.heap.smp_allocator;
+    var set = try ch.make(a, .{ .kind = .rule, .level = 1 });
+    defer set.deinit(a);
+    const pool = try zn.cpu.Pool.init(a, 0);
+    defer pool.deinit();
+    var tr = try set.train(a, std.testing.io, .{ .layers = &.{}, .blocks = &.{16}, .block_k = 5, .steps = 3000, .batch = 64 }, .{ .pool = pool });
+    defer tr.deinit(a);
+    const sc = try ch.score(a, &set, &tr);
+    const map = try zn.conv.weightMap(a, tr.spec, tr.params, 0);
+    defer a.free(map);
+    const mask = zn.conv.maskFrom(map, 0.3);
+    std.debug.print("  rule plus, 5x5 block: boards {d:.4}; mask read off {x}\n", .{ sc.whole, mask });
+    try std.testing.expect(sc.whole == 1);
+    // The reach-1 plus inside the 5x5 window: centre (2,2) and (1,2), (2,1), (2,3), (3,2).
+    var want: u64 = 0;
+    for ([_]usize{ 7, 11, 12, 13, 17 }) |p| want |= @as(u64, 1) << @intCast(p);
+    try std.testing.expectEqual(want, mask);
+}
+
 test "known limit: from raw coordinates the 4-winding galaxy stays above 0.25 of the variance (measured 0.34 at patience 50, 0.42-0.61 at 20)" {
     const sc = try run(.{ .kind = .galaxy, .level = 8 }, .{ .layers = deep, .steps = 30_000, .batch = 64, .schedule = .{ .cosine = .{} } });
     try std.testing.expect(sc.value > 0.25);
