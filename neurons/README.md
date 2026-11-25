@@ -89,7 +89,7 @@ zneuro predict model.zn new.csv          # outputs, or error and share right if 
 | Option | Default | What it does |
 | --- | --- | --- |
 | `--layers 64,64` | 64,64 | hidden layer widths |
-| `--act relu\|tanh\|leaky_relu\|sigmoid\|softplus\|elu\|identity` | relu | hidden activation (ReLU beat tanh on every problem measured) |
+| `--act relu\|tanh\|leaky_relu\|sigmoid\|softplus\|elu\|identity` | relu | hidden activation (ReLU for regions and boundaries: pictures, mazes, which class; tanh or softplus for counting logic such as parity and brackets, and for smooth or noisy numbers; which one wins depends on the kind of data, see the guide above) |
 | `--optimizer adam\|momentum`, `--momentum 0.9` | adam | the update rule; momentum is plain gradient descent with momentum |
 | `--weight-decay W` | 0 | decoupled (AdamW): every step pulls each parameter toward zero by lr·W·w |
 | `--dropout D` | 0 | while training, each hidden output is zeroed with chance D (kept ones scaled by 1/(1-D)); predictions use the whole network |
