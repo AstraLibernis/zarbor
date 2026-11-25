@@ -322,6 +322,73 @@ depth 1). On the few noisy rows every one of those turns the other way.
 The first question for any data is which side it is on: does a held-back
 error rise while the training error falls?
 
+### Layer shapes: walls stacked differently (2026-11-24, owner: "What about layer shapes")
+
+`zig build gradients -Doptimize=ReleaseFast -- shape`: 8 profiles of dense
+layers, 8 challenges, 3 seeds, 192 runs in 58 s.
+
+| shape | spirals 8 | maze 8 | maze 16 | galaxy 2 | galaxy 8 | noisy 3 | smooth 20 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| even 64,64 (base) | 0.9949 | 0.9250 | 0.6241 | 0.0231 | 0.6110 | 0.1630 | 0.0011 |
+| even 96,96,96 | 0.9967 | 0.9827 | 0.6630 | **0.0085** | 0.5098 | **0.1453** | 0.0016 |
+| funnel 256,64,16 | 0.9296 | 0.9516 | 0.6113 | 0.0174 | 0.4983 | 0.1528 | 0.0018 |
+| widening 16,64,256 | 0.9976 | 0.9873 | **0.7692** | 0.0110 | 0.4553 | 0.2262 | 0.0020 |
+| diamond 32,128,32 | 0.9951 | 0.9781 | 0.6887 | 0.0129 | 0.4478 | 0.1627 | 0.0013 |
+| hourglass 128,16,128 | 0.9915 | 0.7958 | 0.5534 | 0.0141 | 0.6103 | 0.1803 | 0.0016 |
+| even 128x4 | **0.9983** | **0.9965** | 0.7224 | 0.0106 | **0.1124** | 0.2190 | 0.0017 |
+| funnel 256,128,64,32 | 0.9811 | 0.9873 | 0.6700 | 0.0120 | 0.6044 | 0.2219 | **0.0011** |
+
+Even, deep stacks win most; a narrow waist (hourglass) hurts; a funnel
+gains nothing over an even stack.
+
+### Blocks: conv layers ("3D layers") against walls (2026-11-24, owner: "Is it possible to build 3d layers instead of walls?")
+
+A conv layer (`spec.Layer.conv`, `Spec.grid`) puts its units on the
+input's h × w grid with channels per cell; each unit sees only the k × k
+patch around its cell, and every cell uses the same weights. On the
+reference (gradient-checked in f64, also under dropout) and the CPU
+backend (matches the reference; bit-identical at 1, 3, 16 threads); the
+card refuses them for now. Model file version 3; `--blocks 16,16`,
+`--block-k`, `--grid HxWxC`, `--layers none`; `Recipe.blocks`;
+`Trained.regrid` plays a block network on another board size.
+
+The test is the Game of Life (`challenges` kind `life`): one generation,
+every cell a two-way choice, scored by cells right and by boards entirely
+right. `zig build blocks -Doptimize=ReleaseFast` (experiments/blocks.zig),
+at most 4000 steps of 64 boards, 1000 test boards, 3 seeds, 537 s:
+
+| network | 8x8 knobs | 8x8 cells / boards | 16x16 cells / boards | 32x32 cells / boards |
+| --- | ---: | ---: | ---: | ---: |
+| walls 256,256 | 115,328 | 0.9994 / 0.961 | 0.7506 / 0.000 | 0.7162 / 0.000 |
+| walls 1024,1024 | 1,247,360 | 0.9965 / 0.808 | 0.7312 / 0.000 | 0.7158 / 0.000 |
+| one block of 16 | 194 | **1.0000 / 1.000** | 0.9958 / 0.684 | 0.9959 / 0.667 |
+| blocks 16,16 | 2,514 | **1.0000 / 1.000** | **1.0000 / 1.000** | **1.0000 / 1.000** |
+
+Training boards needed (8×8): one block learns the rule exactly from **30
+boards**; walls 1024,1024 reach 0.77 of cells from 3000 boards and get
+almost no board entirely right.
+
+Transfer: one block of 16 trained on 8×8 boards, played with the same 194
+weights on 16×16, 32×32 and 64×64: every cell and every board right, all
+three seeds. Walls cannot be moved at all (their weights are tied to the
+board), and trained directly on 16×16 they fall to 0.75 of cells (about
+what "every cell dead" scores) with no board right.
+
+Lessons:
+- When the answer at each place depends on its neighbourhood by the same
+  rule everywhere, blocks are the right shape: 1,900× fewer knobs, 100×
+  fewer examples, and the rule moves to any board size. Walls must learn
+  the rule again for every cell, and fail as soon as the board grows.
+- Trained on small boards, then moved, beat training on big boards
+  directly (one block: perfect from 8×8; 0.68 of boards trained on 16×16
+  within the same steps). Small examples first is a cheap curriculum.
+- Speed: conv patches are gathered and dotted 16 wide (1.75× on one input
+  channel, more on wide layers); the 32×32 runs still took 2-6 minutes.
+  Next: blocks on the card, and a faster first layer.
+
+The gate gained a check: one block learns 8×8 Life exactly in 2000 steps,
+and the same weights play 32×32 boards with every board right.
+
 ### What the experiments left in the library (2026-11-24, owner: "these need to be tests on how the nn is made and tools available ... a learning point or usable on other similar items")
 
 | Tool | Where | What it is for | Learned from |

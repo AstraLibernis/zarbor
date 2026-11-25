@@ -18,6 +18,7 @@ pub const Pool = @import("pool").Pool;
 const simd = @import("simd.zig");
 const spec_mod = @import("spec.zig");
 const Spec = spec_mod.Spec;
+const conv = @import("conv.zig");
 
 const n = simd.width(f32);
 const V = @Vector(n, f32);
@@ -234,7 +235,12 @@ pub const Trainer = struct {
                 const w = params[s.weightOffset(l)..];
                 const b = params[s.biasOffset(l)..];
                 const out = acts[j * tw + at ..][0..layer.width];
-                for (out, 0..) |*o, k| o.* = act(layer.act, b[k] + dot(w[k * n_in ..][0..n_in], in));
+                if (layer.conv) |cv| {
+                    conv.forward(f32, s.gridIn(l), cv, w, b, in, out);
+                    for (out) |*o| o.* = act(layer.act, o.*);
+                } else for (out, 0..) |*o, k| {
+                    o.* = act(layer.act, b[k] + dot(w[k * n_in ..][0..n_in], in));
+                }
                 if (drop.threshold != 0 and l + 1 < s.layers.len) {
                     const row: u32 = @intCast(first + j);
                     for (out, 0..) |*o, k| o.* = if (drop.keep(row, @intCast(at + k))) o.* * scale else 0;
@@ -276,7 +282,18 @@ pub const Trainer = struct {
             const n_in = s.fanIn(l);
             const gw = g[s.weightOffset(l)..];
             const gb = g[s.biasOffset(l)..];
-            for (0..count) |j| {
+            const w = params[s.weightOffset(l)..];
+            if (s.layers[l].conv) |cv| {
+                // One pass per row: weights, biases and the sums for the
+                // layer below (unscaled, as the dense path: Adam divides by
+                // the batch).
+                for (0..count) |j| {
+                    const d = deltas[j * tw + at ..][0..width];
+                    const in = if (l == 0) t.x[row_index[j] * s.inputs ..][0..s.inputs] else acts[j * tw + at - n_in ..][0..n_in];
+                    const d_in: ?[]f32 = if (l == 0) null else deltas[j * tw + at - n_in ..][0..n_in];
+                    conv.backward(f32, s.gridIn(l), cv, w, in, d, 1, gw, gb, d_in);
+                }
+            } else for (0..count) |j| {
                 const d = deltas[j * tw + at ..][0..width];
                 const in = if (l == 0) t.x[row_index[j] * s.inputs ..][0..s.inputs] else acts[j * tw + at - n_in ..][0..n_in];
                 for (d, 0..) |dk, k| {
@@ -285,14 +302,15 @@ pub const Trainer = struct {
                 }
             }
             if (l == 0) break;
-            const w = params[s.weightOffset(l)..];
             const below = s.layers[l - 1].act;
             for (0..count) |j| {
                 const d = deltas[j * tw + at ..][0..width];
                 const d_in = deltas[j * tw + at - n_in ..][0..n_in];
                 const a_in = acts[j * tw + at - n_in ..][0..n_in];
-                @memset(d_in, 0);
-                for (d, 0..) |dk, k| axpy(d_in, dk, w[k * n_in ..][0..n_in]);
+                if (s.layers[l].conv == null) {
+                    @memset(d_in, 0);
+                    for (d, 0..) |dk, k| axpy(d_in, dk, w[k * n_in ..][0..n_in]);
+                }
                 if (drop.threshold == 0) {
                     for (d_in, a_in) |*di, a| di.* *= actGrad(below, a);
                 } else {
@@ -415,7 +433,12 @@ pub fn forward(s: Spec, params: []const f32, x: []const f32, rows: usize, out: [
             const w = params[s.weightOffset(l)..];
             const b = params[s.biasOffset(l)..];
             const o = acts[at..][0..layer.width];
-            for (o, 0..) |*ov, k| ov.* = act(layer.act, b[k] + dot(w[k * n_in ..][0..n_in], in));
+            if (layer.conv) |cv| {
+                conv.forward(f32, s.gridIn(l), cv, w, b, in, o);
+                for (o) |*ov| ov.* = act(layer.act, ov.*);
+            } else for (o, 0..) |*ov, k| {
+                ov.* = act(layer.act, b[k] + dot(w[k * n_in ..][0..n_in], in));
+            }
             in = o;
             at += layer.width;
         }
@@ -428,6 +451,7 @@ pub fn forward(s: Spec, params: []const f32, x: []const f32, rows: usize, out: [
 const reference = @import("reference.zig");
 
 const Case = struct { spec: Spec, rows: usize, batch: usize, steps: usize };
+const conv_grid: spec_mod.Grid = .{ .h = 5, .w = 6, .c = 2 };
 
 fn makeData(a: Allocator, s: Spec, rows: usize, seed: u64) !struct { x: []f32, y: []f32 } {
     var prng: std.Random.DefaultPrng = .init(seed);
@@ -455,6 +479,9 @@ test "matches the reference: odd widths, partial chunks, both losses" {
         .{ .spec = .{ .inputs = 13, .layers = &.{ .{ .width = 37, .act = .tanh }, .{ .width = 20, .act = .relu }, .{ .width = 3, .act = .identity } }, .loss = .mse }, .rows = 50, .batch = 21, .steps = 3 },
         .{ .spec = .{ .inputs = 64, .layers = &.{ .{ .width = 48, .act = .relu }, .{ .width = 14, .act = .identity } }, .loss = .{ .softmax_groups = &groups } }, .rows = 40, .batch = 40, .steps = 3 },
         .{ .spec = .{ .inputs = 11, .layers = &.{ .{ .width = 33, .act = .leaky_relu }, .{ .width = 18, .act = .sigmoid }, .{ .width = 17, .act = .softplus }, .{ .width = 16, .act = .elu }, .{ .width = 3, .act = .identity } }, .loss = .mse }, .rows = 45, .batch = 19, .steps = 3 },
+        // Conv blocks on a 5x6 grid of 2 channels, then a wall; a batch of
+        // two chunks, the second partial.
+        .{ .spec = .{ .inputs = conv_grid.size(), .grid = conv_grid, .layers = &.{ .convOn(conv_grid, 4, 3, .relu), .convOn(conv_grid, 3, 1, .tanh), .{ .width = 3, .act = .identity } }, .loss = .mse }, .rows = 30, .batch = 23, .steps = 3 },
     };
     for (cases) |cs| {
         var arena: std.heap.ArenaAllocator = .init(a);
@@ -537,24 +564,29 @@ test "a population trains each network exactly as if it were alone" {
     }
 }
 
-test "bit-identical at 1, 3 and 16 threads" {
+test "bit-identical at 1, 3 and 16 threads, walls and blocks" {
     const a = std.testing.allocator;
-    const s: Spec = .{ .inputs = 33, .layers = &.{ .{ .width = 70, .act = .tanh }, .{ .width = 9, .act = .identity } }, .loss = .mse };
-    var arena: std.heap.ArenaAllocator = .init(a);
-    defer arena.deinit();
-    const d = try makeData(arena.allocator(), s, 300, 4);
-    const lrs = [_]f32{ 0.01, 0.02, 0.005 };
-    var first: ?[]f32 = null;
-    for ([_]u32{ 1, 3, 16 }) |threads| {
-        const pool = try Pool.init(a, threads);
-        defer pool.deinit();
-        var tr: Trainer = try .init(a, s, &lrs, 9, .{}, pool);
-        defer tr.deinit();
-        tr.setData(d.x, d.y, 300);
-        var loss: [3]f32 = undefined;
-        try tr.train(25, 100, &loss);
-        if (first) |f| {
-            try std.testing.expectEqualSlices(f32, f, tr.params);
-        } else first = try arena.allocator().dupe(f32, tr.params);
+    const specs = [_]Spec{
+        .{ .inputs = 33, .layers = &.{ .{ .width = 70, .act = .tanh }, .{ .width = 9, .act = .identity } }, .loss = .mse },
+        .{ .inputs = conv_grid.size(), .grid = conv_grid, .layers = &.{ .convOn(conv_grid, 5, 3, .relu), .{ .width = 4, .act = .identity } }, .loss = .mse },
+    };
+    for (specs) |s| {
+        var arena: std.heap.ArenaAllocator = .init(a);
+        defer arena.deinit();
+        const d = try makeData(arena.allocator(), s, 300, 4);
+        const lrs = [_]f32{ 0.01, 0.02, 0.005 };
+        var first: ?[]f32 = null;
+        for ([_]u32{ 1, 3, 16 }) |threads| {
+            const pool = try Pool.init(a, threads);
+            defer pool.deinit();
+            var tr: Trainer = try .init(a, s, &lrs, 9, .{}, pool);
+            defer tr.deinit();
+            tr.setData(d.x, d.y, 300);
+            var loss: [3]f32 = undefined;
+            try tr.train(25, 100, &loss);
+            if (first) |f| {
+                try std.testing.expectEqualSlices(f32, f, tr.params);
+            } else first = try arena.allocator().dupe(f32, tr.params);
+        }
     }
 }

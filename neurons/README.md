@@ -35,6 +35,7 @@ option (`zig build matrix`, docs/PLAN.md), the kind of data decides:
 | Few rows with noise | `--act sigmoid` (or softplus/tanh), `--ensemble 4`, `--weight-decay 1` | `--fourier`, `--holdout 0` |
 | A smooth formula, many clean rows | `--act softplus`, `--fourier 3`, `--ensemble 4` | `--dropout`, `--weight-decay` |
 | Sharp classes (which spiral arm) | the defaults (ReLU, Adam) | smooth bends, `--weight-decay` |
+| A grid where each place follows the same local rule (boards, images, cellular automata) | `--grid HxWxC --blocks 16,16 --layers none` (conv layers: 194 knobs learn Life exactly from 30 boards, and run on any board size) | walls (dense layers): they fail from 16x16 boards |
 
 Dropout, momentum, a larger learning rate and short patience helped nowhere. The capability gate
 (`src/capability.zig`) holds the measured abilities and the known limits.

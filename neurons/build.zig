@@ -55,6 +55,13 @@ pub fn build(b: *std.Build) void {
         .imports = &.{.{ .name = "zneuro", .module = mod }},
     }) });
     b.step("matrix", "What helps what: every challenge against every option").dependOn(&b.addRunArtifact(matrix).step);
+    const blocks = b.addExecutable(.{ .name = "blocks", .root_module = b.createModule(.{
+        .root_source_file = b.path("experiments/blocks.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "zneuro", .module = mod }},
+    }) });
+    b.step("blocks", "Walls against blocks on the Game of Life").dependOn(&b.addRunArtifact(blocks).step);
     const gradients = b.addExecutable(.{ .name = "gradients", .root_module = b.createModule(.{
         .root_source_file = b.path("experiments/gradients.zig"),
         .target = target,

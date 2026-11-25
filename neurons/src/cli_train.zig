@@ -13,7 +13,11 @@ const zneuro = @import("zneuro");
 pub const train_usage =
     \\usage: zneuro train DATA.csv --inputs N [options]
     \\  the first N columns are inputs, the rest targets; a header line is skipped
-    \\  --layers 64,64         hidden layer widths (default 64,64)
+    \\  --layers 64,64         hidden dense layers ("walls"), widths (default 64,64; none for none)
+    \\  --grid HxWxC           the inputs are an H x W grid with C values per cell
+    \\  --blocks 16,16         conv layers ("blocks") before the walls: channels of each;
+    \\                         each cell sees the --block-k (default 3) patch around it
+    \\                         below; with --layers none the answer is per cell too
     \\  --act relu|tanh|leaky_relu|sigmoid|softplus|elu|identity
     \\                         hidden activation (default relu: measured better than tanh)
     \\  --optimizer adam|momentum  --momentum 0.9
@@ -138,10 +142,17 @@ pub fn parseOptions(arena: Allocator, args: []const [:0]const u8, o: *TrainOpts)
         if (std.mem.eql(u8, a, "--inputs")) {
             o.inputs = try std.fmt.parseInt(u32, v, 10);
         } else if (std.mem.eql(u8, a, "--layers")) {
-            var ws: std.ArrayList(u32) = .empty;
-            var it = std.mem.splitScalar(u8, v, ',');
-            while (it.next()) |p| try ws.append(arena, try std.fmt.parseInt(u32, p, 10));
-            r.layers = ws.items;
+            r.layers = if (std.mem.eql(u8, v, "none")) &.{} else try parseList(arena, v);
+        } else if (std.mem.eql(u8, a, "--blocks")) {
+            r.blocks = try parseList(arena, v);
+        } else if (std.mem.eql(u8, a, "--block-k")) {
+            r.block_k = try std.fmt.parseInt(u32, v, 10);
+        } else if (std.mem.eql(u8, a, "--grid")) {
+            var it = std.mem.splitScalar(u8, v, 'x');
+            var g: [3]u32 = undefined;
+            for (&g) |*d| d.* = try std.fmt.parseInt(u32, it.next() orelse return error.BadGrid, 10);
+            if (it.next() != null) return error.BadGrid;
+            r.grid = .{ .h = g[0], .w = g[1], .c = g[2] };
         } else if (std.mem.eql(u8, a, "--act")) {
             r.act = std.meta.stringToEnum(zneuro.spec.Activation, v) orelse return error.BadActivation;
         } else if (std.mem.eql(u8, a, "--loss")) {
@@ -185,6 +196,14 @@ pub fn parseOptions(arena: Allocator, args: []const [:0]const u8, o: *TrainOpts)
         } else return error.UnknownOption;
     }
     if (r.ensemble == 0 or r.holdout < 0 or r.holdout >= 1) return error.BadValue;
+}
+
+/// "16,32,64" (arena-owned).
+fn parseList(arena: Allocator, v: []const u8) ![]const u32 {
+    var ws: std.ArrayList(u32) = .empty;
+    var it = std.mem.splitScalar(u8, v, ',');
+    while (it.next()) |p| try ws.append(arena, try std.fmt.parseInt(u32, p, 10));
+    return ws.items;
 }
 
 /// The CPU pool or the card for a run, by `--backend`.
@@ -279,7 +298,7 @@ pub fn train(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]cons
 }
 
 pub const challenge_usage =
-    \\usage: zneuro challenge spirals|maze|galaxy|noisy|smooth LEVEL [--rows N] [train options]
+    \\usage: zneuro challenge spirals|maze|galaxy|noisy|smooth|life LEVEL [--rows N] [train options]
     \\  a problem with a known answer, trained with the same options as
     \\  `zneuro train` (no DATA, --inputs or --loss) and scored exactly:
     \\  spirals LEVEL arms: share of test points right
@@ -287,6 +306,8 @@ pub const challenge_usage =
     \\  galaxy LEVEL = windings x 2: error as a share of the variance (0 is perfect)
     \\  noisy LEVEL x 100 rows with noise, 5 inputs: error against the true function
     \\  smooth LEVEL x 1000 clean rows, 4 inputs: error share
+    \\  life LEVEL x LEVEL board, next generation: cells right, boards entirely right
+    \\       e.g. zneuro challenge life 8 --blocks 16,16 --layers none
     \\  --rows N               training rows for the pictures (default 20000; 5000 test rows)
     \\  e.g. zneuro challenge maze 16 --fourier 6 --layers 128,128,128 --schedule cosine
     \\
@@ -321,6 +342,7 @@ pub fn challenge(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]
         .spirals => try out.print("test: {d:.4} right (chance {d:.4})\n", .{ sc.value, 1 / @as(f64, @floatFromInt(level)) }),
         .maze => try out.print("test: {d:.4} right; pixel centres {d:.4} right; redrawn exactly: {s}\n", .{ sc.value, sc.pixels, if (sc.redrawn) "yes" else "no" }),
         .galaxy, .noisy, .smooth => try out.print("test: error {d:.4} of the variance\n", .{sc.value}),
+        .life => try out.print("test: {d:.4} of cells right; {d:.4} of boards entirely right\n", .{ sc.value, sc.whole }),
     }
 }
 

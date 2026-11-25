@@ -5,15 +5,16 @@
 //! activations, loss) and every network's parameters (an ensemble keeps all
 //! of them). Little-endian:
 //!
-//!   "ZNRO", version u32 = 2, raw inputs u32, fourier bands u32, and when
+//!   "ZNRO", version u32 = 3, raw inputs u32, fourier bands u32, and when
 //!   the bands are not 0, the raw columns' lo and hi as f32 (raw each);
-//!   then inputs u32, layers u32, then per layer width u32 and activation
-//!   u32; loss u32 (0 mse, 1 softmax groups), groups u32, then per group
-//!   start u32 and len u32; networks u32, parameters per network u32; then
-//!   the parameters as f32.
+//!   then inputs u32, the input grid's h, w, c u32 (all 0: no grid), layers
+//!   u32, then per layer width u32, activation u32, conv channels u32 (0: a
+//!   dense layer) and conv patch side u32; loss u32 (0 mse, 1 softmax
+//!   groups), groups u32, then per group start u32 and len u32; networks
+//!   u32, parameters per network u32; then the parameters as f32.
 //!
-//! Version 1 files (no encoding part) still load, with the identity
-//! encoding.
+//! Older files still load: version 2 has no grid and no conv fields,
+//! version 1 also no encoding part (the identity).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -22,7 +23,7 @@ const Spec = spec_mod.Spec;
 const Encoding = @import("data.zig").Encoding;
 
 const magic = "ZNRO";
-const version: u32 = 2;
+const version: u32 = 3;
 
 pub const Model = struct {
     /// Raw columns → the spec's inputs (owned).
@@ -47,7 +48,15 @@ pub const Model = struct {
 /// The bytes of a model file. `enc.width()` must equal `s.inputs`. Caller
 /// frees.
 pub fn encode(gpa: Allocator, enc: Encoding, s: Spec, params: []const f32) Allocator.Error![]u8 {
+    return encodeAs(gpa, version, enc, s, params);
+}
+
+/// The bytes in an older version's format (tests prove old files load).
+/// Versions below 3 cannot hold a grid or conv layers.
+fn encodeAs(gpa: Allocator, ver: u32, enc: Encoding, s: Spec, params: []const f32) Allocator.Error![]u8 {
     std.debug.assert(enc.width() == s.inputs);
+    std.debug.assert(ver >= 3 or (s.grid == null and !s.hasConv()));
+    std.debug.assert(ver >= 2 or enc.fourier == 0);
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(gpa);
     try out.appendSlice(gpa, magic);
@@ -58,18 +67,29 @@ pub fn encode(gpa: Allocator, enc: Encoding, s: Spec, params: []const f32) Alloc
             try o.appendSlice(a, &b);
         }
     }.u;
-    try put(&out, gpa, version);
-    try put(&out, gpa, enc.raw);
-    try put(&out, gpa, enc.fourier);
-    if (enc.fourier > 0) {
-        for (enc.lo) |v| try put(&out, gpa, @bitCast(v));
-        for (enc.hi) |v| try put(&out, gpa, @bitCast(v));
+    try put(&out, gpa, ver);
+    if (ver >= 2) {
+        try put(&out, gpa, enc.raw);
+        try put(&out, gpa, enc.fourier);
+        if (enc.fourier > 0) {
+            for (enc.lo) |v| try put(&out, gpa, @bitCast(v));
+            for (enc.hi) |v| try put(&out, gpa, @bitCast(v));
+        }
     }
     try put(&out, gpa, s.inputs);
+    if (ver >= 3) {
+        const g: spec_mod.Grid = s.grid orelse .{ .h = 0, .w = 0, .c = 0 };
+        for ([_]u32{ g.h, g.w, g.c }) |v| try put(&out, gpa, v);
+    }
     try put(&out, gpa, @intCast(s.layers.len));
     for (s.layers) |l| {
         try put(&out, gpa, l.width);
         try put(&out, gpa, @backingInt(l.act));
+        if (ver >= 3) {
+            const cv: spec_mod.Conv = l.conv orelse .{ .channels = 0, .k = 0 };
+            try put(&out, gpa, cv.channels);
+            try put(&out, gpa, cv.k);
+        }
     }
     switch (s.loss) {
         .mse => {
@@ -107,11 +127,11 @@ pub fn decode(gpa: Allocator, bytes: []const u8) DecodeError!Model {
         }
     }.u;
     const ver = try get(bytes, &at);
-    if (ver != 1 and ver != 2) return error.BadVersion;
+    if (ver < 1 or ver > version) return error.BadVersion;
     var enc: Encoding = .identity(0);
     var enc_owned = false;
     errdefer if (enc_owned) enc.deinit(gpa);
-    if (ver == 2) {
+    if (ver >= 2) {
         enc.raw = try get(bytes, &at);
         enc.fourier = try get(bytes, &at);
         if (enc.fourier > Encoding.max_fourier or enc.raw > 1 << 20) return error.BadSpec;
@@ -129,15 +149,25 @@ pub fn decode(gpa: Allocator, bytes: []const u8) DecodeError!Model {
     const inputs = try get(bytes, &at);
     if (ver == 1) enc.raw = inputs;
     if (enc.width() != inputs) return error.BadSpec;
+    var grid: ?spec_mod.Grid = null;
+    if (ver >= 3) {
+        const g: spec_mod.Grid = .{ .h = try get(bytes, &at), .w = try get(bytes, &at), .c = try get(bytes, &at) };
+        if (g.h != 0 or g.w != 0 or g.c != 0) grid = g;
+    }
     const nl = try get(bytes, &at);
     if (nl == 0 or nl > 64) return error.BadSpec;
     const layers = try gpa.alloc(spec_mod.Layer, nl);
     errdefer gpa.free(layers);
     for (layers) |*l| {
-        l.width = try get(bytes, &at);
+        const width = try get(bytes, &at);
         const act = try get(bytes, &at);
         if (act >= @typeInfo(spec_mod.Activation).@"enum".field_names.len) return error.BadSpec;
-        l.act = @fromBackingInt(act);
+        l.* = .{ .width = width, .act = @fromBackingInt(act) };
+        if (ver >= 3) {
+            const ch = try get(bytes, &at);
+            const k = try get(bytes, &at);
+            if (ch != 0) l.conv = .{ .channels = ch, .k = k };
+        }
     }
     const kind = try get(bytes, &at);
     const ng = try get(bytes, &at);
@@ -148,7 +178,7 @@ pub fn decode(gpa: Allocator, bytes: []const u8) DecodeError!Model {
         g.start = try get(bytes, &at);
         g.len = try get(bytes, &at);
     }
-    const s: Spec = .{ .inputs = inputs, .layers = layers, .loss = switch (kind) {
+    const s: Spec = .{ .inputs = inputs, .grid = grid, .layers = layers, .loss = switch (kind) {
         0 => .mse,
         1 => .{ .softmax_groups = groups },
         else => return error.BadSpec,
@@ -187,18 +217,34 @@ test "a model survives encode and decode exactly, softmax groups and all" {
     try std.testing.expectError(error.Truncated, decode(a, bytes[0 .. bytes.len - 4]));
     try std.testing.expectError(error.NotAModel, decode(a, "nope"));
 
-    // A version 1 file (no encoding part) loads with the identity encoding.
-    var v1: std.ArrayList(u8) = .empty;
-    defer v1.deinit(a);
-    try v1.appendSlice(a, "ZNRO");
-    var one: [4]u8 = undefined;
-    std.mem.writeInt(u32, &one, 1, .little);
-    try v1.appendSlice(a, &one);
-    try v1.appendSlice(a, bytes[16..]);
-    var old = try decode(a, v1.items);
-    defer old.deinit(a);
-    try std.testing.expectEqual(3, old.encoding.raw);
-    try std.testing.expectEqualSlices(f32, params, old.params);
+    // Version 1 (no encoding part) and 2 (no grid, no conv) files still load.
+    for ([_]u32{ 1, 2 }) |ver| {
+        const old_bytes = try encodeAs(a, ver, .identity(3), s, params);
+        defer a.free(old_bytes);
+        try std.testing.expect(old_bytes.len < bytes.len);
+        var old = try decode(a, old_bytes);
+        defer old.deinit(a);
+        try std.testing.expectEqual(3, old.encoding.raw);
+        try std.testing.expectEqual(null, old.spec.layers[0].conv);
+        try std.testing.expectEqualSlices(f32, params, old.params);
+    }
+}
+
+test "a model keeps its grid and conv layers" {
+    const a = std.testing.allocator;
+    const g: spec_mod.Grid = .{ .h = 4, .w = 3, .c = 2 };
+    const s: Spec = .{ .inputs = g.size(), .grid = g, .layers = &.{ .convOn(g, 5, 3, .relu), .convOn(g, 2, 1, .identity) }, .loss = .mse };
+    const params = try a.alloc(f32, s.paramCount());
+    defer a.free(params);
+    spec_mod.initParams(s, 9, params);
+    const bytes = try encode(a, .identity(g.size()), s, params);
+    defer a.free(bytes);
+    var m = try decode(a, bytes);
+    defer m.deinit(a);
+    try std.testing.expectEqual(g, m.spec.grid.?);
+    try std.testing.expectEqual(spec_mod.Conv{ .channels = 5, .k = 3 }, m.spec.layers[0].conv.?);
+    try std.testing.expectEqual(spec_mod.Conv{ .channels = 2, .k = 1 }, m.spec.layers[1].conv.?);
+    try std.testing.expectEqualSlices(f32, params, m.params);
 }
 
 test "a model keeps its Fourier encoding" {

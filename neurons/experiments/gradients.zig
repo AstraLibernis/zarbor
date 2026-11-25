@@ -31,6 +31,8 @@ const base: Recipe = .{ .steps = 30_000, .batch = 64, .patience = 20 };
 const Knob = struct {
     name: []const u8,
     values: []const f64,
+    /// Names for the values, when they are choices rather than amounts.
+    labels: ?[]const []const u8 = null,
     /// The baseline's value (marked in the table).
     at_base: f64,
     apply: *const fn (*Recipe, f64) void,
@@ -74,6 +76,32 @@ fn setBatch(r: *Recipe, v: f64) void {
     r.batch = @trunc(v);
 }
 
+/// Wall shapes: the same kind of layer, stacked in different profiles.
+const shapes = [_][]const u32{
+    &.{ 64, 64 },
+    &.{ 96, 96, 96 },
+    &.{ 256, 64, 16 },
+    &.{ 16, 64, 256 },
+    &.{ 32, 128, 32 },
+    &.{ 128, 16, 128 },
+    &.{ 128, 128, 128, 128 },
+    &.{ 256, 128, 64, 32 },
+};
+const shape_names = [_][]const u8{
+    "even 64,64 (base)",
+    "even 96,96,96",
+    "funnel 256,64,16",
+    "widening 16,64,256",
+    "diamond 32,128,32",
+    "hourglass 128,16,128",
+    "even 128x4",
+    "funnel 256,128,64,32",
+};
+fn setShape(r: *Recipe, v: f64) void {
+    const i: usize = @trunc(v);
+    r.layers = shapes[i];
+}
+
 const knobs = [_]Knob{
     .{ .name = "fourier bands", .values = &.{ 0, 1, 2, 3, 4, 6, 8 }, .at_base = 0, .apply = setFourier },
     .{ .name = "width (2 layers)", .values = &.{ 16, 32, 64, 128, 256 }, .at_base = 64, .apply = setWidth },
@@ -84,6 +112,7 @@ const knobs = [_]Knob{
     .{ .name = "ensemble", .values = &.{ 1, 2, 4, 8 }, .at_base = 1, .apply = setEnsemble },
     .{ .name = "patience (checks of 100 steps)", .values = &.{ 1, 3, 10, 20, 50 }, .at_base = 20, .apply = setPatience },
     .{ .name = "batch", .values = &.{ 16, 32, 64, 128, 256 }, .at_base = 64, .apply = setBatch },
+    .{ .name = "layer shape", .values = &.{ 0, 1, 2, 3, 4, 5, 6, 7 }, .labels = &shape_names, .at_base = -1, .apply = setShape },
 };
 
 const seeds = 3;
@@ -131,7 +160,7 @@ fn weight(run: Run) f64 {
     var r = base;
     k.apply(&r, k.values[run.value]);
     var w: f64 = 0;
-    var prev: f64 = @floatFromInt(problems[run.problem].kind.inputs() * (1 + 2 * r.fourier));
+    var prev: f64 = @floatFromInt(ch.inputsOf(problems[run.problem]) * (1 + 2 * r.fourier));
     for (r.layers) |l| {
         w += prev * @as(f64, @floatFromInt(l));
         prev = @floatFromInt(l);
@@ -205,7 +234,7 @@ pub fn main(init: std.process.Init) !void {
         for (problems) |_| try out.print(" ---: |", .{});
         try out.print(" ---: |\n", .{});
         for (k.values, 0..) |v, vi| {
-            try out.print("| {d}{s} |", .{ v, if (v == k.at_base) " (base)" else "" });
+            if (k.labels) |l| try out.print("| {s} |", .{l[vi]}) else try out.print("| {d}{s} |", .{ v, if (v == k.at_base) " (base)" else "" });
             var secs: f64 = 0;
             for (0..problems.len) |pi| {
                 const c = cells[ki][vi][pi];
@@ -224,7 +253,9 @@ pub fn main(init: std.process.Init) !void {
     for (knobs, 0..) |k, ki| {
         if (cells[ki][0][0].n == 0) continue;
         try out.print("| {s} |", .{k.name});
-        for (0..problems.len) |pi| try out.print(" {d} |", .{k.values[best[ki][pi]]});
+        for (0..problems.len) |pi| {
+            if (k.labels) |l| try out.print(" {s} |", .{l[best[ki][pi]]}) else try out.print(" {d} |", .{k.values[best[ki][pi]]});
+        }
         try out.print("\n", .{});
     }
     try out.print("\n{d} runs, {d:.1} s wall on {d} threads\n", .{ runs.items.len, wall, pool.workerCount() });

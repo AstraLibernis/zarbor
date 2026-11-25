@@ -79,6 +79,26 @@ test "Fourier features on few noisy rows over-learn: worse than raw inputs (matr
     try std.testing.expect(four.value > 2 * raw.value);
 }
 
+test "blocks: one 3x3 block learns Life on 8x8 boards exactly, and the same weights play it on 32x32" {
+    const a = std.heap.smp_allocator;
+    var set = try ch.make(a, .{ .kind = .life, .level = 8 });
+    defer set.deinit(a);
+    const pool = try zn.cpu.Pool.init(a, 0);
+    defer pool.deinit();
+    var tr = try set.train(a, std.testing.io, .{ .layers = &.{}, .blocks = &.{16}, .steps = 2000, .batch = 64 }, .{ .pool = pool });
+    defer tr.deinit(a);
+    const sc = try ch.score(a, &set, &tr);
+    std.debug.print("  life 8 (one block, {d} knobs): cells {d:.4}, boards {d:.4}\n", .{ tr.spec.paramCount(), sc.value, sc.whole });
+    try std.testing.expect(sc.whole == 1);
+    var big = try ch.make(a, .{ .kind = .life, .level = 32, .rows = 1, .test_rows = 500 });
+    defer big.deinit(a);
+    var moved = try tr.regrid(a, big.grid.?);
+    defer moved.deinit(a);
+    const sb = try ch.score(a, &big, &moved);
+    std.debug.print("  life 32 with the 8x8 weights: cells {d:.4}, boards {d:.4}\n", .{ sb.value, sb.whole });
+    try std.testing.expect(sb.whole == 1);
+}
+
 test "known limit: from raw coordinates the 4-winding galaxy stays above 0.25 of the variance (measured 0.34 at patience 50, 0.42-0.61 at 20)" {
     const sc = try run(.{ .kind = .galaxy, .level = 8 }, .{ .layers = deep, .steps = 30_000, .batch = 64, .schedule = .{ .cosine = .{} } });
     try std.testing.expect(sc.value > 0.25);

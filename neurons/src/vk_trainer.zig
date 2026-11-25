@@ -104,6 +104,8 @@ pub const Trainer = struct {
     pub fn init(gpa: Allocator, io: std.Io, dev: *vulkan.Device, s: Spec, lr: []const f32, seed: u64, cfg: spec_mod.Adam) !Trainer {
         try s.validate();
         try cfg.check();
+        // Conv layers run on the reference and CPU backends only (so far).
+        if (s.hasConv()) return error.ConvNotOnCard;
         const ctx = &dev.ctx;
         const pc = s.paramCount();
         const pop = lr.len;

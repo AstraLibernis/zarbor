@@ -17,6 +17,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const spec_mod = @import("spec.zig");
 const Spec = spec_mod.Spec;
+const conv = @import("conv.zig");
 
 pub fn Math(comptime T: type) type {
     return struct {
@@ -67,12 +68,17 @@ pub fn Math(comptime T: type) type {
                 const b = params[s.biasOffset(l)..];
                 const out = acts[at .. at + layer.width];
                 const hidden = l + 1 < s.layers.len;
-                for (out, 0..) |*o, k| {
+                if (layer.conv) |cv| {
+                    conv.forward(T, s.gridIn(l), cv, w, b, in, out);
+                    for (out) |*o| o.* = act(layer.act, o.*);
+                } else for (out, 0..) |*o, k| {
                     var z: T = b[k];
                     for (0..n_in) |i| z += w[k * n_in + i] * in[i];
                     o.* = act(layer.act, z);
-                    if (hidden) o.* = if (drop.keep(row, @intCast(at + k))) o.* * scale else 0;
                 }
+                if (hidden) for (out, 0..) |*o, k| {
+                    o.* = if (drop.keep(row, @intCast(at + k))) o.* * scale else 0;
+                };
                 in = out;
                 at += layer.width;
             }
@@ -161,26 +167,34 @@ pub fn Math(comptime T: type) type {
                     const in = if (l == 0) xr else acts[at - n_in .. at];
                     const gw = grad[s.weightOffset(l)..];
                     const gb = grad[s.biasOffset(l)..];
-                    for (d, 0..) |dk, k| {
-                        for (0..n_in) |i| gw[k * n_in + i] += inv * dk * in[i];
-                        gb[k] += inv * dk;
+                    const w = params[s.weightOffset(l)..];
+                    const d_in: ?[]T = if (l == 0) null else delta[at - n_in .. at];
+                    if (s.layers[l].conv) |cv| {
+                        // Weights, biases and the sums for the layer below.
+                        conv.backward(T, s.gridIn(l), cv, w, in, d, inv, gw, gb, d_in);
+                    } else {
+                        for (d, 0..) |dk, k| {
+                            for (0..n_in) |i| gw[k * n_in + i] += inv * dk * in[i];
+                            gb[k] += inv * dk;
+                        }
+                        if (d_in) |di| for (di, 0..) |*v, i| {
+                            var sum: T = 0;
+                            for (d, 0..) |dk, k| sum += w[k * n_in + i] * dk;
+                            v.* = sum;
+                        };
                     }
                     if (l == 0) break;
-                    // Delta of the layer below.
-                    const w = params[s.weightOffset(l)..];
+                    // Delta of the layer below. It is hidden: its stored
+                    // outputs carry the mask and the scale, so its slope is
+                    // the activation's slope at the unscaled output, times the
+                    // scale.
                     const below = s.layers[l - 1].act;
-                    const d_in = delta[at - n_in .. at];
-                    // The layer below is hidden: its stored outputs carry the
-                    // mask and the scale, so its slope is the activation's
-                    // slope at the unscaled output, times the scale.
-                    for (d_in, in, 0..) |*di, a, i| {
+                    for (d_in.?, in, 0..) |*di, a, i| {
                         if (!drop.keep(@intCast(r), @intCast(at - n_in + i))) {
                             di.* = 0;
                             continue;
                         }
-                        var sum: T = 0;
-                        for (d, 0..) |dk, k| sum += w[k * n_in + i] * dk;
-                        di.* = sum * actGrad(below, a / scale) * scale;
+                        di.* = di.* * actGrad(below, a / scale) * scale;
                     }
                     at -= n_in;
                 }
@@ -339,7 +353,7 @@ fn gradCheckDrop(s: Spec, seed: u64, drop: spec_mod.Drop) !void {
     defer a.free(params);
     for (params, p32) |*d, f| d.* = f;
     // Biases away from zero so ReLU kinks are not hit by the probe.
-    for (s.layers, 0..) |layer, l| for (params[s.biasOffset(l)..][0..layer.width]) |*b| {
+    for (0..s.layers.len) |l| for (params[s.biasOffset(l)..][0..s.biasCount(l)]) |*b| {
         b.* = 0.1;
     };
 
@@ -393,6 +407,47 @@ test "gradients match finite differences: leaky ReLU, sigmoid, softplus and ELU 
         const s2: Spec = .{ .inputs = 3, .layers = &.{ .{ .width = 5, .act = .tanh }, .{ .width = 2, .act = a } }, .loss = .mse };
         try gradCheck(s2, 3);
     }
+}
+
+test "gradients match finite differences: conv layers (3x3 and 1x1, odd grid), then dense" {
+    const g: spec_mod.Grid = .{ .h = 5, .w = 4, .c = 2 };
+    const s: Spec = .{ .inputs = g.size(), .grid = g, .layers = &.{
+        .convOn(g, 3, 3, .tanh),
+        .convOn(g, 2, 1, .elu),
+        .{ .width = 4, .act = .identity },
+    }, .loss = .mse };
+    try s.validate();
+    try gradCheck(s, 1);
+    try gradCheck(s, 2);
+    // A conv layer as the output, with a softmax per cell (the Life shape).
+    const s2: Spec = .{ .inputs = g.size(), .grid = g, .layers = &.{
+        .convOn(g, 4, 3, .sigmoid),
+        .convOn(g, 2, 1, .identity),
+    }, .loss = .{ .softmax_groups = &cellGroups(20) } };
+    try gradCheck(s2, 3);
+    // Under a dropout mask too.
+    try gradCheckDrop(s, 4, spec_mod.Drop.of(.{ .dropout = 0.3 }, 7, 0, 2));
+}
+
+fn cellGroups(comptime cells: u32) [cells]spec_mod.Group {
+    var out: [cells]spec_mod.Group = undefined;
+    for (&out, 0..) |*o, i| o.* = .{ .start = @intCast(2 * i), .len = 2 };
+    return out;
+}
+
+test "conv specs: layout, and what is refused" {
+    const g: spec_mod.Grid = .{ .h = 3, .w = 3, .c = 1 };
+    const s: Spec = .{ .inputs = 9, .grid = g, .layers = &.{ .convOn(g, 4, 3, .relu), .{ .width = 2, .act = .identity } }, .loss = .mse };
+    try s.validate();
+    // 3*3*1*4 weights + 4 biases, then 36*2 + 2.
+    try std.testing.expectEqual(40, s.biasOffset(0) + s.biasCount(0));
+    try std.testing.expectEqual(40 + 74, s.paramCount());
+    const after: Spec = .{ .inputs = 9, .grid = g, .layers = &.{ .{ .width = 9, .act = .relu }, .convOn(g, 1, 3, .identity) }, .loss = .mse };
+    try std.testing.expectError(error.ConvAfterDense, after.validate());
+    const no_grid: Spec = .{ .inputs = 9, .layers = &.{.convOn(g, 1, 3, .identity)}, .loss = .mse };
+    try std.testing.expectError(error.BadGrid, no_grid.validate());
+    const even: Spec = .{ .inputs = 9, .grid = g, .layers = &.{.convOn(g, 1, 2, .identity)}, .loss = .mse };
+    try std.testing.expectError(error.BadConv, even.validate());
 }
 
 test "gradients match finite differences under a dropout mask" {

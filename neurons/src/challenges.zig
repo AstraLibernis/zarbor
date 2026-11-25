@@ -21,8 +21,15 @@
 //! - smooth, level = training rows / 1000: y = x0·x1 + sin(π·x2)·x3, clean.
 //!   Score: error share. Tests how finely training settles.
 //!
+//! - life, level = board side: Conway's Game of Life, one generation on an
+//!   n × n board with dead cells beyond the edge. Input: the board (a grid,
+//!   0 or 1 per cell); target: the next board, a two-way choice per cell.
+//!   Score: share of cells right; also the share of boards entirely right.
+//!   The rule is local (each cell and its 8 neighbours), so it is the test
+//!   of conv layers ("blocks") against dense ones ("walls").
+//!
 //! Inputs are in [-1, 1]: two coordinates for the pictures, 5 or 4 for the
-//! regressions.
+//! regressions; life's are the cells.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -35,21 +42,24 @@ pub const Kind = enum {
     galaxy,
     noisy,
     smooth,
+    life,
 
     /// Classification (share right, higher is better) or regression (error
     /// share, lower is better).
     pub fn classifies(k: Kind) bool {
-        return k == .spirals or k == .maze;
-    }
-
-    pub fn inputs(k: Kind) u32 {
-        return switch (k) {
-            .spirals, .maze, .galaxy => 2,
-            .noisy => 5,
-            .smooth => 4,
-        };
+        return k == .spirals or k == .maze or k == .life;
     }
 };
+
+/// Inputs per row of a challenge.
+pub fn inputsOf(c: Challenge) u32 {
+    return switch (c.kind) {
+        .spirals, .maze, .galaxy => 2,
+        .noisy => 5,
+        .smooth => 4,
+        .life => c.level * c.level,
+    };
+}
 
 pub const Challenge = struct {
     kind: Kind,
@@ -70,7 +80,11 @@ pub const Set = struct {
     tx: []f32,
     ty: []f32,
     outputs: u32,
-    group: [1]spec_mod.Group,
+    /// The softmax groups (one for spirals and maze, one per cell for
+    /// life). Owned.
+    groups: []spec_mod.Group = &.{},
+    /// life only: the inputs as a grid.
+    grid: ?spec_mod.Grid = null,
     /// maze only: walls[py * px + px_], side px.
     walls: []bool = &.{},
     px: u32 = 0,
@@ -78,17 +92,21 @@ pub const Set = struct {
     pub fn deinit(s: *Set, gpa: Allocator) void {
         for ([_][]f32{ s.x, s.y, s.tx, s.ty }) |b| gpa.free(b);
         gpa.free(s.walls);
+        gpa.free(s.groups);
         s.* = undefined;
     }
 
     /// The loss to train with. Points into the set: keep it alive.
     pub fn loss(s: *const Set) spec_mod.Loss {
-        return if (s.challenge.kind.classifies()) .{ .softmax_groups = &s.group } else .mse;
+        return if (s.challenge.kind.classifies()) .{ .softmax_groups = s.groups } else .mse;
     }
 
-    /// Trains on the set's training rows. The result's loss points into
-    /// the set: keep the set alive while using it. Caller deinits.
-    pub fn train(s: *const Set, gpa: Allocator, io: std.Io, r: recipe.Recipe, where: recipe.Where) !recipe.Trained {
+    /// Trains on the set's training rows; the recipe gets the set's grid
+    /// when it has none. The result's loss points into the set: keep the
+    /// set alive while using it. Caller deinits.
+    pub fn train(s: *const Set, gpa: Allocator, io: std.Io, r_in: recipe.Recipe, where: recipe.Where) !recipe.Trained {
+        var r = r_in;
+        if (r.grid == null) r.grid = s.grid;
         return recipe.train(gpa, io, r, s.loss(), s.x, s.y, s.inputs, s.outputs, s.challenge.rows, where);
     }
 };
@@ -99,6 +117,8 @@ pub const Score = struct {
     /// maze: share of pixel centres right, and whether all are.
     pixels: f64 = std.math.nan(f64),
     redrawn: bool = false,
+    /// life: share of test boards with every cell right.
+    whole: f64 = std.math.nan(f64),
 
     pub fn higherIsBetter(kind: Kind) bool {
         return kind.classifies();
@@ -111,6 +131,7 @@ pub fn validate(c: Challenge) error{BadLevel}!void {
         .maze => c.level >= 1 and c.level <= 256,
         .galaxy => c.level >= 1 and c.level <= 64,
         .noisy, .smooth => c.level >= 1 and c.level <= 1000,
+        .life => c.level >= 3 and c.level <= 64,
     };
     if (!ok or c.rows == 0 or c.test_rows == 0) return error.BadLevel;
 }
@@ -132,8 +153,9 @@ pub fn make(gpa: Allocator, c_in: Challenge) !Set {
         .spirals => c.level,
         .maze => 2,
         .galaxy, .noisy, .smooth => 1,
+        .life => 2 * c.level * c.level,
     };
-    const xin = c.kind.inputs();
+    const xin = inputsOf(c);
     const x = try gpa.alloc(f32, c.rows * xin);
     errdefer gpa.free(x);
     const y = try gpa.alloc(f32, c.rows * outs);
@@ -142,7 +164,13 @@ pub fn make(gpa: Allocator, c_in: Challenge) !Set {
     errdefer gpa.free(tx);
     const ty = try gpa.alloc(f32, c.test_rows * outs);
     errdefer gpa.free(ty);
-    var s: Set = .{ .challenge = c, .inputs = xin, .x = x, .y = y, .tx = tx, .ty = ty, .outputs = outs, .group = .{.{ .start = 0, .len = outs }} };
+    const n_groups: usize = if (c.kind == .life) c.level * c.level else 1;
+    const groups = try gpa.alloc(spec_mod.Group, n_groups);
+    errdefer gpa.free(groups);
+    const glen: u32 = if (c.kind == .life) 2 else outs;
+    for (groups, 0..) |*g, i| g.* = .{ .start = @as(u32, @intCast(i)) * glen, .len = glen };
+    var s: Set = .{ .challenge = c, .inputs = xin, .x = x, .y = y, .tx = tx, .ty = ty, .outputs = outs, .groups = groups };
+    if (c.kind == .life) s.grid = .{ .h = c.level, .w = c.level, .c = 1 };
     if (c.kind == .maze) {
         s.walls = try makeMaze(gpa, c.level, c.seed);
         s.px = 2 * c.level + 1;
@@ -175,6 +203,13 @@ pub fn make(gpa: Allocator, c_in: Challenge) !Set {
                     for (xr) |*v| v.* = r.float(f32) * 2 - 1;
                     yr[0] = xr[0] * xr[1] + @sin(std.math.pi * xr[2]) * xr[3];
                 },
+                .life => {
+                    // Each board's own density, 0.15 to 0.6, so boards with
+                    // births, deaths and crowding all occur.
+                    const density = 0.15 + 0.45 * r.float(f32);
+                    for (xr) |*v| v.* = if (r.float(f32) < density) 1 else 0;
+                    lifeStep(c.level, xr, yr);
+                },
             }
         }
     }
@@ -202,13 +237,21 @@ pub fn score(gpa: Allocator, s: *const Set, tr: *const recipe.Trained) !Score {
         res.value = err / vari;
         return res;
     }
+    // Share of choices right (one per group), and of rows with all right.
     var right: usize = 0;
+    var whole: usize = 0;
     for (0..c.test_rows) |r| {
         const o = out[r * s.outputs ..][0..s.outputs];
         const t = s.ty[r * s.outputs ..][0..s.outputs];
-        if (std.mem.findMax(f32, o) == std.mem.findMax(f32, t)) right += 1;
+        var row_right: usize = 0;
+        for (s.groups) |g| {
+            if (std.mem.findMax(f32, o[g.start..][0..g.len]) == std.mem.findMax(f32, t[g.start..][0..g.len])) row_right += 1;
+        }
+        right += row_right;
+        if (row_right == s.groups.len) whole += 1;
     }
-    res.value = @as(f64, @floatFromInt(right)) / @as(f64, @floatFromInt(c.test_rows));
+    res.value = @as(f64, @floatFromInt(right)) / @as(f64, @floatFromInt(c.test_rows * s.groups.len));
+    if (c.kind == .life) res.whole = @as(f64, @floatFromInt(whole)) / @as(f64, @floatFromInt(c.test_rows));
     if (c.kind == .maze) {
         const px = s.px;
         const n = px * px;
@@ -298,6 +341,25 @@ fn isWall(walls: []const bool, px: u32, x: []const f32) bool {
     return walls[iy * px + ix];
 }
 
+/// One generation of Life on an n × n board (cells 0 or 1, dead beyond the
+/// edge), as a two-way target per cell: (1, 0) dead, (0, 1) alive.
+pub fn lifeStep(n: u32, board: []const f32, target: []f32) void {
+    for (0..n) |y| for (0..n) |x| {
+        var live: u32 = 0;
+        for ([_]i32{ -1, 0, 1 }) |dy| for ([_]i32{ -1, 0, 1 }) |dx| {
+            if (dx == 0 and dy == 0) continue;
+            const yy = @as(i64, @intCast(y)) + dy;
+            const xx = @as(i64, @intCast(x)) + dx;
+            if (yy < 0 or xx < 0 or yy >= n or xx >= n) continue;
+            if (board[@as(usize, @intCast(yy)) * n + @as(usize, @intCast(xx))] > 0.5) live += 1;
+        };
+        const alive = board[y * n + x] > 0.5;
+        const next = live == 3 or (alive and live == 2);
+        target[2 * (y * n + x)] = if (next) 0 else 1;
+        target[2 * (y * n + x) + 1] = if (next) 1 else 0;
+    };
+}
+
 fn galaxy(windings: f32, x: []const f32) f32 {
     const r = @sqrt(x[0] * x[0] + x[1] * x[1]);
     const th = std.math.atan2(x[1], x[0]);
@@ -344,6 +406,33 @@ test "a maze is perfect: every cell open, exactly cells - 1 passages, all connec
         }
         try std.testing.expectEqual(open, reached);
     }
+}
+
+test "life: a blinker turns, a block stays, edges are dead" {
+    // 5x5: a horizontal blinker in the middle row turns vertical.
+    var b: [25]f32 = @splat(0);
+    b[2 * 5 + 1] = 1;
+    b[2 * 5 + 2] = 1;
+    b[2 * 5 + 3] = 1;
+    var t: [50]f32 = undefined;
+    lifeStep(5, &b, &t);
+    for (0..25) |i| {
+        const want_alive = i == 1 * 5 + 2 or i == 2 * 5 + 2 or i == 3 * 5 + 2;
+        try std.testing.expectEqual(@as(f32, if (want_alive) 1 else 0), t[2 * i + 1]);
+        try std.testing.expectEqual(1 - t[2 * i + 1], t[2 * i]);
+    }
+    // A 2x2 block in a corner stays (the edge counts as dead, not wrapped).
+    var c: [9]f32 = .{ 1, 1, 0, 1, 1, 0, 0, 0, 0 };
+    var u: [18]f32 = undefined;
+    lifeStep(3, &c, &u);
+    for (0..9) |i| try std.testing.expectEqual(c[i], u[2 * i + 1]);
+    // The set: a grid, one group per cell.
+    const a = std.testing.allocator;
+    var s = try make(a, .{ .kind = .life, .level = 6, .rows = 50, .test_rows = 10 });
+    defer s.deinit(a);
+    try std.testing.expectEqual(36, s.groups.len);
+    try std.testing.expectEqual(72, s.outputs);
+    try std.testing.expectEqual(spec_mod.Grid{ .h = 6, .w = 6, .c = 1 }, s.grid.?);
 }
 
 test "challenge sets: shapes, one-hot targets, every arm present" {

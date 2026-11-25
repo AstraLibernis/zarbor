@@ -1,13 +1,23 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! What a network is, independent of where it runs: a stack of dense layers
-//! and a loss, plus the one parameter layout every backend shares, and the
-//! one deterministic initialisation they all start from.
+//! What a network is, independent of where it runs: a stack of layers and
+//! a loss, plus the one parameter layout every backend shares, and the one
+//! deterministic initialisation they all start from.
 //!
-//! Layout of one network's parameters: for each layer, its weights
-//! `W[out][in]` (row-major), then its biases `b[out]`. A population of P
-//! networks stores P such blocks back to back.
+//! Two kinds of layer:
+//! - dense (a "wall"): every unit sees every unit below.
+//! - conv (a "block"): units on an h × w grid with `channels` per cell
+//!   (unit (y, x, c) at (y·w + x)·channels + c); each sees only the k × k
+//!   patch around its cell in the layer below, every channel of it, and
+//!   every cell uses the same weights. Zero padding, stride 1, so the grid
+//!   keeps its size. The inputs are a grid (`Spec.grid`) when conv layers
+//!   come first; conv layers come before any dense one.
+//!
+//! Layout of one network's parameters: for each layer, its weights, then
+//! its biases. Dense: `W[out][in]` (row-major), `b[out]`. Conv:
+//! `W[c_out][ky][kx][c_in]`, `b[c_out]`. A population of P networks stores P
+//! such blocks back to back.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -42,8 +52,33 @@ pub const Activation = enum(u32) {
 pub const leaky_slope: f32 = 0.01;
 
 pub const Layer = struct {
+    /// Units. For a conv layer: h · w · channels.
     width: u32,
     act: Activation,
+    /// Set for a conv layer.
+    conv: ?Conv = null,
+
+    /// A conv layer on `g`'s grid: its width filled in.
+    pub fn convOn(g: Grid, channels: u32, k: u32, act: Activation) Layer {
+        return .{ .width = g.h * g.w * channels, .act = act, .conv = .{ .channels = channels, .k = k } };
+    }
+};
+
+pub const Conv = struct {
+    channels: u32,
+    /// Patch side, odd (1, 3, 5, ...).
+    k: u32 = 3,
+};
+
+/// An h × w grid with c values per cell, cell-major: (y·w + x)·c + channel.
+pub const Grid = struct {
+    h: u32,
+    w: u32,
+    c: u32,
+
+    pub fn size(g: Grid) u32 {
+        return g.h * g.w * g.c;
+    }
 };
 
 /// A contiguous range of outputs that forms one softmax.
@@ -62,6 +97,8 @@ pub const Spec = struct {
     inputs: u32,
     layers: []const Layer,
     loss: Loss,
+    /// The inputs as a grid (`inputs` = its size); needed by conv layers.
+    grid: ?Grid = null,
 
     pub fn outputs(s: Spec) u32 {
         return s.layers[s.layers.len - 1].width;
@@ -72,15 +109,41 @@ pub const Spec = struct {
         return if (l == 0) s.inputs else s.layers[l - 1].width;
     }
 
+    /// The grid a conv layer `l` reads (the inputs', or the conv layer
+    /// below's).
+    pub fn gridIn(s: Spec, l: usize) Grid {
+        if (l == 0) return s.grid.?;
+        const g = s.grid.?;
+        return .{ .h = g.h, .w = g.w, .c = s.layers[l - 1].conv.?.channels };
+    }
+
+    /// Weights of layer `l`.
+    pub fn weightCount(s: Spec, l: usize) usize {
+        const layer = s.layers[l];
+        if (layer.conv) |cv| return @as(usize, cv.k) * cv.k * s.gridIn(l).c * cv.channels;
+        return @as(usize, s.fanIn(l)) * layer.width;
+    }
+
+    /// Biases of layer `l`: one per unit, or one per channel for conv.
+    pub fn biasCount(s: Spec, l: usize) usize {
+        const layer = s.layers[l];
+        return if (layer.conv) |cv| cv.channels else layer.width;
+    }
+
     /// Where layer `l`'s weights start in one network's parameter block; its
     /// biases follow right after them.
     pub fn weightOffset(s: Spec, l: usize) usize {
         var at: usize = 0;
-        for (0..l) |k| at += @as(usize, s.fanIn(k)) * s.layers[k].width + s.layers[k].width;
+        for (0..l) |k| at += s.weightCount(k) + s.biasCount(k);
         return at;
     }
     pub fn biasOffset(s: Spec, l: usize) usize {
-        return s.weightOffset(l) + @as(usize, s.fanIn(l)) * s.layers[l].width;
+        return s.weightOffset(l) + s.weightCount(l);
+    }
+
+    pub fn hasConv(s: Spec) bool {
+        for (s.layers) |l| if (l.conv != null) return true;
+        return false;
     }
 
     pub fn paramCount(s: Spec) usize {
@@ -101,12 +164,22 @@ pub const Spec = struct {
         return t;
     }
 
-    pub const Invalid = error{ NoLayers, ZeroWidth, BadGroup, SoftmaxNeedsIdentity };
+    pub const Invalid = error{ NoLayers, ZeroWidth, BadGroup, SoftmaxNeedsIdentity, BadGrid, ConvAfterDense, BadConv };
 
     pub fn validate(s: Spec) Invalid!void {
         if (s.layers.len == 0) return error.NoLayers;
         if (s.inputs == 0) return error.ZeroWidth;
         for (s.layers) |l| if (l.width == 0) return error.ZeroWidth;
+        if (s.grid) |g| if (g.h == 0 or g.w == 0 or g.c == 0 or g.size() != s.inputs) return error.BadGrid;
+        var dense_seen = false;
+        for (s.layers) |l| {
+            if (l.conv) |cv| {
+                if (dense_seen) return error.ConvAfterDense;
+                const g = s.grid orelse return error.BadGrid;
+                if (cv.channels == 0 or cv.k % 2 == 0 or cv.k > 2 * @max(g.h, g.w) + 1) return error.BadConv;
+                if (l.width != g.h * g.w * cv.channels) return error.BadConv;
+            } else dense_seen = true;
+        }
         switch (s.loss) {
             .mse => {},
             .softmax_groups => |groups| {
@@ -236,12 +309,14 @@ pub fn initParams(s: Spec, seed: u64, out: []f32) void {
     var prng: std.Random.DefaultPrng = .init(seed);
     const r = prng.random();
     for (s.layers, 0..) |layer, l| {
-        const fan_in: f32 = @floatFromInt(s.fanIn(l));
-        const fan_out: f32 = @floatFromInt(layer.width);
+        // What one unit sums over, and what one input feeds.
+        const fi: u32, const fo: u32 = if (layer.conv) |cv| .{ cv.k * cv.k * s.gridIn(l).c, cv.k * cv.k * cv.channels } else .{ s.fanIn(l), layer.width };
+        const fan_in: f32 = @floatFromInt(fi);
+        const fan_out: f32 = @floatFromInt(fo);
         const limit = if (layer.act.reluLike()) @sqrt(6.0 / fan_in) else @sqrt(6.0 / (fan_in + fan_out));
         const w = out[s.weightOffset(l)..s.biasOffset(l)];
         for (w) |*x| x.* = (r.float(f32) * 2 - 1) * limit;
-        @memset(out[s.biasOffset(l) .. s.biasOffset(l) + layer.width], 0);
+        @memset(out[s.biasOffset(l)..][0..s.biasCount(l)], 0);
     }
 }
 

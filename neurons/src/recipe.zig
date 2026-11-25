@@ -38,6 +38,15 @@ pub const Recipe = struct {
     schedule: fit_mod.Schedule = .constant,
     /// `data.Encoding` bands (0: raw inputs).
     fourier: u32 = 0,
+    /// The inputs as a grid: needed by `blocks`.
+    grid: ?spec_mod.Grid = null,
+    /// Conv layers ("blocks") before the dense ones: channels of each, on
+    /// the input grid. With no dense `layers` and outputs that are a whole
+    /// number per cell, the output layer is a 1x1 block too (an answer per
+    /// cell); otherwise a dense one.
+    blocks: []const u32 = &.{},
+    /// Patch side of every block.
+    block_k: u32 = 3,
 };
 
 pub const Where = struct {
@@ -78,6 +87,25 @@ pub const Trained = struct {
         return data.split(t.x, t.y, t.spec.inputs, t.spec.outputs(), t.rows, t.holdout);
     }
 
+    /// The same network on another grid size: every layer must be a block
+    /// (a wall's weights are tied to its size; a block's are not, so a rule
+    /// learned on small boards runs on any). The copy has no training rows.
+    /// Caller deinits.
+    pub fn regrid(t: *const Trained, gpa: Allocator, g: spec_mod.Grid) !Trained {
+        const old = t.spec.grid orelse return error.NoGrid;
+        if (g.c != old.c) return error.ChannelsDiffer;
+        if (t.encoding.fourier != 0) return error.FourierOnGrid;
+        for (t.spec.layers) |l| if (l.conv == null) return error.WallsFixTheSize;
+        const layers = try gpa.alloc(spec_mod.Layer, t.spec.layers.len);
+        errdefer gpa.free(layers);
+        for (layers, t.spec.layers) |*n, l| n.* = .convOn(g, l.conv.?.channels, l.conv.?.k, l.act);
+        const s: Spec = .{ .inputs = g.size(), .grid = g, .layers = layers, .loss = t.spec.loss };
+        std.debug.assert(s.paramCount() == t.spec.paramCount());
+        const params = try gpa.dupe(f32, t.params);
+        errdefer gpa.free(params);
+        return .{ .encoding = .identity(g.size()), .spec = s, .layers = layers, .params = params, .networks = t.networks, .report = t.report, .secs = 0, .x = &.{}, .y = &.{}, .rows = 0, .holdout = 0 };
+    }
+
     /// The ensemble's averaged answer for `rows` raw rows, into `out`.
     pub fn predict(t: *const Trained, gpa: Allocator, raw: []const f32, rows: usize, out: []f32) Allocator.Error!void {
         const x = try t.encoding.applyAll(gpa, raw, rows);
@@ -91,17 +119,25 @@ pub const Trained = struct {
 pub fn train(gpa: Allocator, io: std.Io, r: Recipe, loss: spec_mod.Loss, raw: []const f32, y: []const f32, n_in: u32, n_out: u32, rows: usize, where: Where) !Trained {
     std.debug.assert(raw.len >= rows * n_in and y.len >= rows * n_out);
     if (r.ensemble == 0 or !(r.holdout >= 0 and r.holdout < 1)) return error.BadValue;
+    if (r.blocks.len > 0 and r.grid == null) return error.BlocksNeedGrid;
+    // Fourier bands would scatter a grid's cells: one or the other.
+    if (r.grid != null and r.fourier > 0) return error.FourierOnGrid;
     var enc = try data.Encoding.fit(gpa, n_in, r.fourier, raw, rows);
     errdefer enc.deinit(gpa);
     const x = try enc.applyAll(gpa, raw, rows);
     errdefer gpa.free(x);
     const ys = try gpa.dupe(f32, y[0 .. rows * n_out]);
     errdefer gpa.free(ys);
-    const layers = try gpa.alloc(spec_mod.Layer, r.layers.len + 1);
+    const layers = try gpa.alloc(spec_mod.Layer, r.blocks.len + r.layers.len + 1);
     errdefer gpa.free(layers);
-    for (r.layers, 0..) |w, i| layers[i] = .{ .width = w, .act = r.act };
-    layers[r.layers.len] = .{ .width = n_out, .act = .identity };
-    const s: Spec = .{ .inputs = enc.width(), .layers = layers, .loss = loss };
+    for (r.blocks, 0..) |ch, i| layers[i] = .convOn(r.grid.?, ch, r.block_k, r.act);
+    for (r.layers, r.blocks.len..) |w, i| layers[i] = .{ .width = w, .act = r.act };
+    const cells = if (r.grid) |g| g.h * g.w else 0;
+    layers[layers.len - 1] = if (r.blocks.len > 0 and r.layers.len == 0 and n_out % cells == 0)
+        .convOn(r.grid.?, n_out / cells, 1, .identity)
+    else
+        .{ .width = n_out, .act = .identity };
+    const s: Spec = .{ .inputs = enc.width(), .grid = r.grid, .layers = layers, .loss = loss };
     try s.validate();
 
     const lrs = try gpa.alloc(f32, r.ensemble);
