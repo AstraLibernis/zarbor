@@ -809,6 +809,31 @@ What went wrong on the way, and the rule it gives:
   network-row, 0.58x) still belong on the card when they are the longest
   runs: 5x one thread there.
 
+**Every experiment on the runner** (same day, ec24230). `challenges.runMany`
+runs any (setting, challenge) x seeds through it. Old scheduler (every
+thread, one run each, heaviest first; scoring already on the device) against
+the runner, same machine:
+
+| tool | old | runner |
+| --- | ---: | ---: |
+| patches, 255 runs + maps | 181.3 s | **82.2 s** (2.2x) |
+| matrix, 528 runs | 144.6 s | 114.6 s (1.26x) |
+| gradients, 1512 runs | 254.5 s | 236.5 s (1.08x: small walls are CPU work) |
+| blocksweep batch, 216 runs | 110.2 s | 71.0 s (1.55x) |
+
+- Trials first cost 43 s on gradients (one shape after another, the card
+  re-warmed for 25 ms each). Now: each shape once, CPU trials on every
+  thread at once (which measures a thread's shared speed directly; the
+  0.57 constant is gone), card trials back to back, warmed once: 0.2-6.5 s.
+- The card thread's host work is small: 1 s of setup and 5-8 s of scoring
+  results per sweep, against 50-200 s of training. Not worth moving.
+- Backups: the card, out of work, races the CPU run with the most time
+  left (fit `cancel`; the first copy to finish wins). Tested directly
+  (`backups` test; 4 mutants caught). On the batch sweep 5 started, 1 won.
+- **Open:** the size sweep still ends with CPU threads alone for ~45 s
+  after the card runs out (246 s; 226 s in an earlier run), and no backup
+  fired there. Not yet explained; measure before changing the plan again.
+
 The tables themselves did not change: every conclusion above holds
 (seeds now share a task's shuffle, so single seeds move: one block of 16
 on Life went from 0.684 to 0.926 of boards over 3 seeds).
