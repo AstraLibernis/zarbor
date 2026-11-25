@@ -918,8 +918,17 @@ unless `report.progress` is off, and zneuro cannot reach that switch
 (zstrata keeps `report` private). Fixed with the owner's yes (crossing
 repos): zstrata c83f827 defaults `report.progress` to off in any test
 build; zneuro pins it. Unit tests now print nothing but the summary (0
-loader lines, 72/72). The capability gate still prints its measured scores
-on purpose, so the build runner still marks that step. (2) Mutation
+loader lines, 72/72). Then (owner: "We don't need useless errors. Resolve
+the error in code or set it to ignore if we cannot"): the capability gate
+prints only when a check fails (what it measured against what it needed),
+and gained a check for the sigmoid-with-decay trap (12/12); `zig build run`
+finds the validation layer like the tests; zstrata f27b016 drops the
+loader's notes unless `gpu.show_loader_notes` is set (they are Steam layer
+files and a registry key this sandbox account may not read, and a
+duplicate AMD layer from an older driver: nothing a program can change),
+and its missing-layer hint names VK_ADD_LAYER_PATH on Windows instead of a
+Linux script. Measured silent: tests, gate, Debug and release runs, on the
+CPU and the card. (2) Mutation
 checks: failures on purpose. (3) Real
 failures from my code or tests: overdue runs never backed up (bug, fixed),
 two timing-dependent assertions (replaced by deterministic unit tests),

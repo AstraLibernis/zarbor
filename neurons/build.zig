@@ -27,6 +27,8 @@ pub fn build(b: *std.Build) void {
     b.installArtifact(exe);
     const run = b.addRunArtifact(exe);
     run.addPassthruArgs();
+    // A Debug build turns validation on: find the layer as the tests do.
+    useLocalLayers(b, run);
     b.step("run", "Run zneuro").dependOn(&run.step);
 
     // Experiments: measurements recorded in docs/PLAN.md.

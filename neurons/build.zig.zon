@@ -6,8 +6,8 @@
     .dependencies = .{
         // zstrata: the thread pool and the Vulkan layer (both LGPL since e48b187).
         .zstrata = .{
-            .url = "git+https://github.com/AstraLibernis/zstrata.git#c83f8277fb2f232532d6f8685295f0a4afb27b7d",
-            .hash = "zstrata-0.1.0-1cYpdeApBADxhNnYXBxGD_x18To5Z42HI5-3FlvWuMZv",
+            .url = "git+https://github.com/AstraLibernis/zstrata.git#f27b01626f1c27a8733938d3666eba8737456010",
+            .hash = "zstrata-0.1.0-1cYpde4sBAANQv1RCMa6xzQh-koaaG9UikCGrHq3AzLb",
         },
         // The same Vulkan bindings and headers zstrata is built with.
         .vulkan = .{
