@@ -1298,6 +1298,46 @@ Next: put them through `gradients combo`-style sweeps and the
 allchallenges passes, and find what solves parity, tic-tac-toe and
 connect exactly.
 
+### Speed x accuracy on the checkable challenges (2026-11-25, owner: "Lets do the speed x accuracy and settings to see it we can get more findings")
+
+`gradients combo` with five new families (bd26a00; 690 runs, the card's
+populations on their own thread beside the CPU pass: 160 s of card, 417
+s of CPU). Fronts, the fast end and the best (3 seeds, mean (worst)):
+
+| problem | fast | best | what decides it |
+| --- | --- | --- | --- |
+| tictactoe winner (3,000 of 5,478) | 64x2: 0.918 in 0.5 s | 256x3, ensemble 4: 0.942 (0.942) in 34 s | size and an ensemble, slowly |
+| tictactoe move | 64x2: 0.966 in 0.4 s | 64x2, ensemble 4: **0.982** in 2.1 s | an ensemble (4 votes on a move) |
+| brackets 16 (3,000 of 65,536) | 64x2 ReLU: 0.9915 in 0.4 s | 128x3 **tanh**: 0.9969 in 2.8 s | tanh |
+| parity 12 (3,000 of 4,096) | 64x2 ReLU: 0.912 | 64x2 **tanh, lr 0.01: 0.9997** (0.9995) in 5.5 s | **tanh: ReLU stays at 0.91-0.94** |
+| parity 16 (3,000 of 65,536) | ReLU: 0.50 (chance, every size) | 256x2 tanh: 0.914 (worst 0.840) | tanh, width; still open |
+| sorting 6 | 64x2: 0.9854 in 5.6 s | 256x3, patience 50, batch 256: 0.9974 in 134 s | batch 256 (64x2: 0.9854 → 0.9926 at 4x the time) |
+| connect 8 | blocks 16x2: 0.862 in 1.6 s | blocks 16x6 + dense 64, batch 16: 0.941 in 3.9 s | depth of blocks, a dense head, batch 16 |
+| regions 8 | blocks 16x2: 0.592 | blocks **32x4 + dense 64**, batch 16: 0.942 in 5.1 s | the dense head (16x2: 0.59 → 0.80 with it), width |
+
+New findings:
+
+1. **Counting logic wants tanh, not ReLU.** Parity and brackets are
+   counts (odd or even; never below zero, zero at the end); with ReLU,
+   parity 16 never leaves chance at any size here, and parity 12 stops at
+   0.94; tanh solves parity 12 (0.9997) and lifts parity 16 to 0.91. The
+   guide's "ReLU for sharp classes" holds for pictures, not for counting.
+2. **Games gain most from an ensemble**: 4 networks voting on a move
+   0.966 → 0.982 for 4x the time; bigger single networks gain less.
+3. **Global grid questions need depth and a dense head on the blocks**:
+   blocks answer locally, so the question "how many regions" needs
+   something that sees the whole board (no head: 0.59; head: 0.80; wider
+   blocks with a head: 0.94). Batch 16 beats 64 at equal compute again.
+4. **Sorting rewards big batches** (smoother gradients for a 36-way
+   output), at 4x the time.
+5. Nothing reached every input right except brackets 12 (earlier) and
+   parity 12 nearly (0.9995 worst seed): tic-tac-toe, parity 16 and the
+   graph questions remain open for exact solutions.
+
+History check: the 130 earlier settings kept every score; 17 card-trained
+board settings got 30-60% slower because the card now runs beside the
+CPU pass (its host work competes), a change of method, not of the code.
+
 ## What users taught it
 
 zneuro and the projects that use it improve each other: whatever a user

@@ -259,3 +259,233 @@ date	commit	dirty	problem	setting	seeds	score	score_sd	score_worst	secs	card_run
 2026-11-25 20:32 UTC	77683b0	no	rule star r2	blocks 16,16, batch 8 (equal compute)	3	1.000000	0.000000	1.000000	1.058	3
 2026-11-25 20:32 UTC	77683b0	no	rule star r2	blocks 16,16, batch 16 (equal compute)	3	1.000000	0.000000	1.000000	0.785	3
 2026-11-25 20:32 UTC	77683b0	no	rule star r2	blocks 16,16, batch 64 (equal compute)	3	0.999930	0.000053	0.999890	0.556	3
+2026-11-25 21:10 UTC	bd26a00	no	spirals 8	fourier 0, 64x2, constant, patience 20	3	0.996067	0.000902	0.995200	4.206	0
+2026-11-25 21:10 UTC	bd26a00	no	spirals 8	fourier 0, 64x2, constant, patience 50	3	0.996067	0.000902	0.995200	4.157	0
+2026-11-25 21:10 UTC	bd26a00	no	spirals 8	fourier 0, 64x2, cosine, patience 20	3	0.998467	0.000231	0.998200	4.167	0
+2026-11-25 21:10 UTC	bd26a00	no	spirals 8	fourier 0, 64x2, cosine, patience 50	3	0.998467	0.000231	0.998200	4.084	0
+2026-11-25 21:10 UTC	bd26a00	no	spirals 8	fourier 0, 128x3, constant, patience 20	3	0.998000	0.001000	0.997000	7.779	0
+2026-11-25 21:10 UTC	bd26a00	no	spirals 8	fourier 0, 128x3, constant, patience 50	3	0.998533	0.000902	0.997600	14.718	0
+2026-11-25 21:10 UTC	bd26a00	no	spirals 8	fourier 0, 128x3, cosine, patience 20	3	0.999533	0.000462	0.999000	13.413	0
+2026-11-25 21:10 UTC	bd26a00	no	spirals 8	fourier 0, 128x3, cosine, patience 50	3	0.999733	0.000115	0.999600	16.943	0
+2026-11-25 21:10 UTC	bd26a00	no	spirals 8	fourier 0, 128x4, constant, patience 20	3	0.998533	0.000503	0.998000	9.755	0
+2026-11-25 21:10 UTC	bd26a00	no	spirals 8	fourier 0, 128x4, constant, patience 50	3	0.998533	0.000503	0.998000	13.156	0
+2026-11-25 21:10 UTC	bd26a00	no	spirals 8	fourier 0, 128x4, cosine, patience 20	3	0.998867	0.000577	0.998200	5.810	0
+2026-11-25 21:10 UTC	bd26a00	no	spirals 8	fourier 0, 128x4, cosine, patience 50	3	0.999533	0.000115	0.999400	23.307	0
+2026-11-25 21:10 UTC	bd26a00	no	spirals 8	fourier 3, 64x2, constant, patience 20	3	0.999467	0.000231	0.999200	3.632	0
+2026-11-25 21:10 UTC	bd26a00	no	spirals 8	fourier 3, 64x2, constant, patience 50	3	0.999667	0.000115	0.999600	5.091	0
+2026-11-25 21:10 UTC	bd26a00	no	spirals 8	fourier 3, 64x2, cosine, patience 20	3	0.999467	0.000231	0.999200	4.221	0
+2026-11-25 21:10 UTC	bd26a00	no	spirals 8	fourier 3, 64x2, cosine, patience 50	3	0.999600	0.000000	0.999600	5.131	0
+2026-11-25 21:10 UTC	bd26a00	no	spirals 8	fourier 3, 128x3, constant, patience 20	3	0.999333	0.000306	0.999000	4.970	0
+2026-11-25 21:10 UTC	bd26a00	no	spirals 8	fourier 3, 128x3, constant, patience 50	3	0.999200	0.000200	0.999000	15.637	0
+2026-11-25 21:10 UTC	bd26a00	no	spirals 8	fourier 3, 128x3, cosine, patience 20	3	0.999333	0.000115	0.999200	5.413	0
+2026-11-25 21:10 UTC	bd26a00	no	spirals 8	fourier 3, 128x3, cosine, patience 50	3	0.999600	0.000000	0.999600	17.970	0
+2026-11-25 21:10 UTC	bd26a00	no	spirals 8	fourier 3, 128x4, constant, patience 20	3	0.998667	0.000306	0.998400	4.676	0
+2026-11-25 21:10 UTC	bd26a00	no	spirals 8	fourier 3, 128x4, constant, patience 50	3	0.999400	0.000000	0.999400	16.491	0
+2026-11-25 21:10 UTC	bd26a00	no	spirals 8	fourier 3, 128x4, cosine, patience 20	3	0.999067	0.000577	0.998400	8.649	0
+2026-11-25 21:10 UTC	bd26a00	no	spirals 8	fourier 3, 128x4, cosine, patience 50	3	0.999533	0.000115	0.999400	20.720	0
+2026-11-25 21:10 UTC	bd26a00	no	maze 16	fourier 0, 64x2, constant, patience 20	3	0.625650	0.020375	0.606979	2.288	0
+2026-11-25 21:10 UTC	bd26a00	no	maze 16	fourier 0, 64x2, constant, patience 50	3	0.636976	0.016940	0.622590	3.226	0
+2026-11-25 21:10 UTC	bd26a00	no	maze 16	fourier 0, 64x2, cosine, patience 20	3	0.640343	0.014236	0.626263	3.710	0
+2026-11-25 21:10 UTC	bd26a00	no	maze 16	fourier 0, 64x2, cosine, patience 50	3	0.640343	0.014236	0.626263	3.705	0
+2026-11-25 21:10 UTC	bd26a00	no	maze 16	fourier 0, 128x3, constant, patience 20	3	0.666361	0.029058	0.634527	12.558	0
+2026-11-25 21:10 UTC	bd26a00	no	maze 16	fourier 0, 128x3, constant, patience 50	3	0.692991	0.023345	0.667585	17.041	0
+2026-11-25 21:10 UTC	bd26a00	no	maze 16	fourier 0, 128x3, cosine, patience 20	3	0.686257	0.026381	0.666667	16.837	0
+2026-11-25 21:10 UTC	bd26a00	no	maze 16	fourier 0, 128x3, cosine, patience 50	3	0.686257	0.026381	0.666667	16.899	0
+2026-11-25 21:10 UTC	bd26a00	no	maze 16	fourier 0, 128x4, constant, patience 20	3	0.732170	0.034042	0.696970	21.474	0
+2026-11-25 21:10 UTC	bd26a00	no	maze 16	fourier 0, 128x4, constant, patience 50	3	0.756657	0.016757	0.737374	24.515	0
+2026-11-25 21:10 UTC	bd26a00	no	maze 16	fourier 0, 128x4, cosine, patience 20	3	0.730946	0.051423	0.672176	24.477	0
+2026-11-25 21:10 UTC	bd26a00	no	maze 16	fourier 0, 128x4, cosine, patience 50	3	0.730946	0.051423	0.672176	24.593	0
+2026-11-25 21:10 UTC	bd26a00	no	maze 16	fourier 3, 64x2, constant, patience 20	3	0.997551	0.002805	0.994490	1.590	0
+2026-11-25 21:10 UTC	bd26a00	no	maze 16	fourier 3, 64x2, constant, patience 50	3	0.996021	0.001912	0.994490	2.920	0
+2026-11-25 21:10 UTC	bd26a00	no	maze 16	fourier 3, 64x2, cosine, patience 20	3	0.999388	0.000530	0.999082	2.282	0
+2026-11-25 21:10 UTC	bd26a00	no	maze 16	fourier 3, 64x2, cosine, patience 50	3	0.999694	0.000530	0.999082	4.716	0
+2026-11-25 21:10 UTC	bd26a00	no	maze 16	fourier 3, 128x3, constant, patience 20	3	0.999388	0.000530	0.999082	5.857	0
+2026-11-25 21:10 UTC	bd26a00	no	maze 16	fourier 3, 128x3, constant, patience 50	3	0.999388	0.000530	0.999082	10.857	0
+2026-11-25 21:10 UTC	bd26a00	no	maze 16	fourier 3, 128x3, cosine, patience 20	3	0.998470	0.001403	0.997245	4.837	0
+2026-11-25 21:10 UTC	bd26a00	no	maze 16	fourier 3, 128x3, cosine, patience 50	3	0.999082	0.001590	0.997245	12.828	0
+2026-11-25 21:10 UTC	bd26a00	no	maze 16	fourier 3, 128x4, constant, patience 20	3	0.999694	0.000530	0.999082	8.437	0
+2026-11-25 21:10 UTC	bd26a00	no	maze 16	fourier 3, 128x4, constant, patience 50	3	0.999694	0.000530	0.999082	16.845	0
+2026-11-25 21:10 UTC	bd26a00	no	maze 16	fourier 3, 128x4, cosine, patience 20	3	0.998470	0.001060	0.997245	8.097	0
+2026-11-25 21:10 UTC	bd26a00	no	maze 16	fourier 3, 128x4, cosine, patience 50	3	1.000000	0.000000	1.000000	15.414	0
+2026-11-25 21:10 UTC	bd26a00	no	galaxy 8	fourier 0, 64x2, constant, patience 20	3	0.450038	0.098468	0.389846	1.748	0
+2026-11-25 21:10 UTC	bd26a00	no	galaxy 8	fourier 0, 64x2, constant, patience 50	3	0.507858	0.055018	0.453672	3.611	0
+2026-11-25 21:10 UTC	bd26a00	no	galaxy 8	fourier 0, 64x2, cosine, patience 20	3	0.392209	0.007838	0.383874	0.642	0
+2026-11-25 21:10 UTC	bd26a00	no	galaxy 8	fourier 0, 64x2, cosine, patience 50	3	0.435484	0.014529	0.422830	3.627	0
+2026-11-25 21:10 UTC	bd26a00	no	galaxy 8	fourier 0, 128x3, constant, patience 20	3	0.669094	0.240189	0.401925	12.670	0
+2026-11-25 21:10 UTC	bd26a00	no	galaxy 8	fourier 0, 128x3, constant, patience 50	3	0.750427	0.111118	0.645924	16.614	0
+2026-11-25 21:10 UTC	bd26a00	no	galaxy 8	fourier 0, 128x3, cosine, patience 20	3	0.538938	0.251941	0.391733	7.401	0
+2026-11-25 21:10 UTC	bd26a00	no	galaxy 8	fourier 0, 128x3, cosine, patience 50	3	0.721526	0.130888	0.576089	16.233	0
+2026-11-25 21:10 UTC	bd26a00	no	galaxy 8	fourier 0, 128x4, constant, patience 20	3	0.802536	0.173379	0.602563	17.474	0
+2026-11-25 21:10 UTC	bd26a00	no	galaxy 8	fourier 0, 128x4, constant, patience 50	3	0.906585	0.027449	0.877203	25.831	0
+2026-11-25 21:10 UTC	bd26a00	no	galaxy 8	fourier 0, 128x4, cosine, patience 20	3	0.533652	0.245531	0.391758	11.415	0
+2026-11-25 21:10 UTC	bd26a00	no	galaxy 8	fourier 0, 128x4, cosine, patience 50	3	0.852058	0.074685	0.801203	25.912	0
+2026-11-25 21:10 UTC	bd26a00	no	galaxy 8	fourier 3, 64x2, constant, patience 20	3	0.889979	0.016315	0.876124	3.213	0
+2026-11-25 21:10 UTC	bd26a00	no	galaxy 8	fourier 3, 64x2, constant, patience 50	3	0.912651	0.006243	0.905473	4.526	0
+2026-11-25 21:10 UTC	bd26a00	no	galaxy 8	fourier 3, 64x2, cosine, patience 20	3	0.922796	0.006217	0.917120	4.417	0
+2026-11-25 21:10 UTC	bd26a00	no	galaxy 8	fourier 3, 64x2, cosine, patience 50	3	0.922796	0.006217	0.917120	4.296	0
+2026-11-25 21:10 UTC	bd26a00	no	galaxy 8	fourier 3, 128x3, constant, patience 20	3	0.938890	0.012286	0.930027	11.006	0
+2026-11-25 21:10 UTC	bd26a00	no	galaxy 8	fourier 3, 128x3, constant, patience 50	3	0.957765	0.009618	0.946659	17.378	0
+2026-11-25 21:10 UTC	bd26a00	no	galaxy 8	fourier 3, 128x3, cosine, patience 20	3	0.983221	0.001110	0.982216	19.087	0
+2026-11-25 21:10 UTC	bd26a00	no	galaxy 8	fourier 3, 128x3, cosine, patience 50	3	0.983221	0.001110	0.982216	19.422	0
+2026-11-25 21:10 UTC	bd26a00	no	galaxy 8	fourier 3, 128x4, constant, patience 20	3	0.934850	0.027291	0.905573	11.827	0
+2026-11-25 21:10 UTC	bd26a00	no	galaxy 8	fourier 3, 128x4, constant, patience 50	3	0.966553	0.006708	0.959585	22.901	0
+2026-11-25 21:10 UTC	bd26a00	no	galaxy 8	fourier 3, 128x4, cosine, patience 20	3	0.964155	0.037704	0.920632	20.001	0
+2026-11-25 21:10 UTC	bd26a00	no	galaxy 8	fourier 3, 128x4, cosine, patience 50	3	0.985860	0.000949	0.984972	25.942	0
+2026-11-25 21:10 UTC	bd26a00	no	noisy 3	relu, ensemble 1, decay 0, depth 1	3	0.914662	0.004958	0.909709	0.233	0
+2026-11-25 21:10 UTC	bd26a00	no	noisy 3	relu, ensemble 1, decay 0, depth 2	3	0.872257	0.013090	0.858585	0.580	0
+2026-11-25 21:10 UTC	bd26a00	no	noisy 3	relu, ensemble 1, decay 1, depth 1	3	0.945034	0.005194	0.939418	0.420	0
+2026-11-25 21:10 UTC	bd26a00	no	noisy 3	relu, ensemble 1, decay 1, depth 2	3	0.903466	0.015047	0.893982	0.732	0
+2026-11-25 21:10 UTC	bd26a00	no	noisy 3	relu, ensemble 4, decay 0, depth 1	3	0.937242	0.001885	0.935633	0.930	0
+2026-11-25 21:10 UTC	bd26a00	no	noisy 3	relu, ensemble 4, decay 0, depth 2	3	0.906081	0.001392	0.904566	2.689	0
+2026-11-25 21:10 UTC	bd26a00	no	noisy 3	relu, ensemble 4, decay 1, depth 1	3	0.945319	0.004698	0.939901	1.823	0
+2026-11-25 21:10 UTC	bd26a00	no	noisy 3	relu, ensemble 4, decay 1, depth 2	3	0.923416	0.001237	0.922068	2.703	0
+2026-11-25 21:10 UTC	bd26a00	no	noisy 3	sigmoid, ensemble 1, decay 0, depth 1	3	0.943484	0.004739	0.939002	0.731	0
+2026-11-25 21:10 UTC	bd26a00	no	noisy 3	sigmoid, ensemble 1, decay 0, depth 2	3	0.947816	0.003700	0.944024	1.492	0
+2026-11-25 21:10 UTC	bd26a00	no	noisy 3	sigmoid, ensemble 1, decay 1, depth 1	3	-0.020923	0.001867	-0.022332	0.412	0
+2026-11-25 21:10 UTC	bd26a00	no	noisy 3	sigmoid, ensemble 1, decay 1, depth 2	3	0.467873	0.002390	0.465308	1.555	0
+2026-11-25 21:10 UTC	bd26a00	no	noisy 3	sigmoid, ensemble 4, decay 0, depth 1	3	0.954807	0.001202	0.954049	3.889	0
+2026-11-25 21:10 UTC	bd26a00	no	noisy 3	sigmoid, ensemble 4, decay 0, depth 2	3	0.947805	0.007664	0.940127	7.270	0
+2026-11-25 21:10 UTC	bd26a00	no	noisy 3	sigmoid, ensemble 4, decay 1, depth 1	3	-0.019911	0.004456	-0.022497	1.935	0
+2026-11-25 21:10 UTC	bd26a00	no	noisy 3	sigmoid, ensemble 4, decay 1, depth 2	3	0.419768	0.035826	0.398051	6.879	0
+2026-11-25 21:10 UTC	bd26a00	no	noisy 3	softplus, ensemble 1, decay 0, depth 1	3	0.952487	0.001114	0.951780	1.088	0
+2026-11-25 21:10 UTC	bd26a00	no	noisy 3	softplus, ensemble 1, decay 0, depth 2	3	0.938300	0.006787	0.930541	1.882	0
+2026-11-25 21:10 UTC	bd26a00	no	noisy 3	softplus, ensemble 1, decay 1, depth 1	3	0.730853	0.029938	0.704231	1.790	0
+2026-11-25 21:10 UTC	bd26a00	no	noisy 3	softplus, ensemble 1, decay 1, depth 2	3	0.842515	0.017161	0.826301	1.880	0
+2026-11-25 21:10 UTC	bd26a00	no	noisy 3	softplus, ensemble 4, decay 0, depth 1	3	0.949199	0.007404	0.940651	4.293	0
+2026-11-25 21:10 UTC	bd26a00	no	noisy 3	softplus, ensemble 4, decay 0, depth 2	3	0.946872	0.001731	0.945448	8.150	0
+2026-11-25 21:10 UTC	bd26a00	no	noisy 3	softplus, ensemble 4, decay 1, depth 1	3	0.638010	0.014806	0.627215	10.524	0
+2026-11-25 21:10 UTC	bd26a00	no	noisy 3	softplus, ensemble 4, decay 1, depth 2	3	0.837120	0.023838	0.809755	8.142	0
+2026-11-25 21:10 UTC	bd26a00	no	smooth 20	relu, fourier 0, ensemble 1, patience 20	3	0.999087	0.000201	0.998872	2.055	0
+2026-11-25 21:10 UTC	bd26a00	no	smooth 20	relu, fourier 0, ensemble 1, patience 50	3	0.999365	0.000093	0.999299	3.615	0
+2026-11-25 21:10 UTC	bd26a00	no	smooth 20	relu, fourier 0, ensemble 4, patience 20	3	0.999359	0.000031	0.999325	5.887	0
+2026-11-25 21:10 UTC	bd26a00	no	smooth 20	relu, fourier 0, ensemble 4, patience 50	3	0.999695	0.000030	0.999677	13.431	0
+2026-11-25 21:10 UTC	bd26a00	no	smooth 20	relu, fourier 3, ensemble 1, patience 20	3	0.999413	0.000097	0.999321	2.883	0
+2026-11-25 21:10 UTC	bd26a00	no	smooth 20	relu, fourier 3, ensemble 1, patience 50	3	0.999580	0.000058	0.999513	4.287	0
+2026-11-25 21:10 UTC	bd26a00	no	smooth 20	relu, fourier 3, ensemble 4, patience 20	3	0.999661	0.000107	0.999540	9.819	0
+2026-11-25 21:10 UTC	bd26a00	no	smooth 20	relu, fourier 3, ensemble 4, patience 50	3	0.999776	0.000075	0.999730	19.331	0
+2026-11-25 21:10 UTC	bd26a00	no	smooth 20	softplus, fourier 0, ensemble 1, patience 20	3	0.999675	0.000128	0.999549	7.086	0
+2026-11-25 21:10 UTC	bd26a00	no	smooth 20	softplus, fourier 0, ensemble 1, patience 50	3	0.999811	0.000014	0.999800	10.132	0
+2026-11-25 21:10 UTC	bd26a00	no	smooth 20	softplus, fourier 0, ensemble 4, patience 20	3	0.999702	0.000048	0.999670	28.217	0
+2026-11-25 21:10 UTC	bd26a00	no	smooth 20	softplus, fourier 0, ensemble 4, patience 50	3	0.999702	0.000048	0.999670	34.005	0
+2026-11-25 21:10 UTC	bd26a00	no	smooth 20	softplus, fourier 3, ensemble 1, patience 20	3	0.999602	0.000164	0.999463	5.056	0
+2026-11-25 21:10 UTC	bd26a00	no	smooth 20	softplus, fourier 3, ensemble 1, patience 50	3	0.999851	0.000045	0.999812	11.716	0
+2026-11-25 21:10 UTC	bd26a00	no	smooth 20	softplus, fourier 3, ensemble 4, patience 20	3	0.999871	0.000037	0.999829	28.925	0
+2026-11-25 21:10 UTC	bd26a00	no	smooth 20	softplus, fourier 3, ensemble 4, patience 50	3	0.999927	0.000017	0.999907	47.587	0
+2026-11-25 21:10 UTC	bd26a00	no	life 16	blocks 4,4, batch 8 (equal compute)	3	1.000000	0.000000	1.000000	1.098	3
+2026-11-25 21:10 UTC	bd26a00	no	life 16	blocks 4,4, batch 16 (equal compute)	3	1.000000	0.000000	1.000000	0.823	3
+2026-11-25 21:10 UTC	bd26a00	no	life 16	blocks 4,4, batch 64 (equal compute)	3	0.999587	0.000327	0.999297	0.708	3
+2026-11-25 21:10 UTC	bd26a00	no	life 16	blocks 8,8, batch 8 (equal compute)	3	1.000000	0.000000	1.000000	1.287	3
+2026-11-25 21:10 UTC	bd26a00	no	life 16	blocks 8,8, batch 16 (equal compute)	3	1.000000	0.000000	1.000000	1.036	3
+2026-11-25 21:10 UTC	bd26a00	no	life 16	blocks 8,8, batch 64 (equal compute)	3	0.999987	0.000023	0.999961	0.881	3
+2026-11-25 21:10 UTC	bd26a00	no	life 16	blocks 16,16, batch 8 (equal compute)	3	1.000000	0.000000	1.000000	1.983	3
+2026-11-25 21:10 UTC	bd26a00	no	life 16	blocks 16,16, batch 16 (equal compute)	3	1.000000	0.000000	1.000000	1.596	3
+2026-11-25 21:10 UTC	bd26a00	no	life 16	blocks 16,16, batch 64 (equal compute)	3	1.000000	0.000000	1.000000	1.521	3
+2026-11-25 21:10 UTC	bd26a00	no	rule star r2	blocks 4,4, batch 8 (equal compute)	3	0.946470	0.083062	0.850660	0.787	3
+2026-11-25 21:10 UTC	bd26a00	no	rule star r2	blocks 4,4, batch 16 (equal compute)	3	0.942793	0.084719	0.845110	0.567	3
+2026-11-25 21:10 UTC	bd26a00	no	rule star r2	blocks 4,4, batch 64 (equal compute)	3	0.898763	0.079612	0.816780	0.446	3
+2026-11-25 21:10 UTC	bd26a00	no	rule star r2	blocks 8,8, batch 8 (equal compute)	3	1.000000	0.000000	1.000000	0.996	3
+2026-11-25 21:10 UTC	bd26a00	no	rule star r2	blocks 8,8, batch 16 (equal compute)	3	1.000000	0.000000	1.000000	0.689	3
+2026-11-25 21:10 UTC	bd26a00	no	rule star r2	blocks 8,8, batch 64 (equal compute)	3	0.996377	0.004652	0.991020	0.533	3
+2026-11-25 21:10 UTC	bd26a00	no	rule star r2	blocks 16,16, batch 8 (equal compute)	3	1.000000	0.000000	1.000000	1.451	3
+2026-11-25 21:10 UTC	bd26a00	no	rule star r2	blocks 16,16, batch 16 (equal compute)	3	1.000000	0.000000	1.000000	1.249	3
+2026-11-25 21:10 UTC	bd26a00	no	rule star r2	blocks 16,16, batch 64 (equal compute)	3	0.999930	0.000053	0.999890	0.910	3
+2026-11-25 21:10 UTC	bd26a00	no	tictactoe winner	64x2, patience 20, ensemble 1	3	0.918145	0.003558	0.914657	0.461	0
+2026-11-25 21:10 UTC	bd26a00	no	tictactoe winner	64x2, patience 20, ensemble 4	3	0.932134	0.005686	0.925592	1.971	0
+2026-11-25 21:10 UTC	bd26a00	no	tictactoe winner	64x2, patience 50, ensemble 1	3	0.918145	0.003558	0.914657	0.854	0
+2026-11-25 21:10 UTC	bd26a00	no	tictactoe winner	64x2, patience 50, ensemble 4	3	0.932134	0.005686	0.925592	3.684	0
+2026-11-25 21:10 UTC	bd26a00	no	tictactoe winner	128x3, patience 20, ensemble 1	3	0.903154	0.028307	0.870903	1.497	0
+2026-11-25 21:10 UTC	bd26a00	no	tictactoe winner	128x3, patience 20, ensemble 4	3	0.935766	0.001119	0.934692	7.277	0
+2026-11-25 21:10 UTC	bd26a00	no	tictactoe winner	128x3, patience 50, ensemble 1	3	0.903154	0.028307	0.870903	3.169	0
+2026-11-25 21:10 UTC	bd26a00	no	tictactoe winner	128x3, patience 50, ensemble 4	3	0.935766	0.001119	0.934692	14.827	0
+2026-11-25 21:10 UTC	bd26a00	no	tictactoe winner	256x3, patience 20, ensemble 1	3	0.930223	0.004820	0.925506	4.077	0
+2026-11-25 21:10 UTC	bd26a00	no	tictactoe winner	256x3, patience 20, ensemble 4	3	0.942132	0.000594	0.941548	34.355	0
+2026-11-25 21:10 UTC	bd26a00	no	tictactoe winner	256x3, patience 50, ensemble 1	3	0.930223	0.004820	0.925506	9.108	0
+2026-11-25 21:10 UTC	bd26a00	no	tictactoe winner	256x3, patience 50, ensemble 4	3	0.942132	0.000594	0.941548	63.478	0
+2026-11-25 21:10 UTC	bd26a00	no	tictactoe move	64x2, patience 20, ensemble 1	3	0.966372	0.001811	0.964823	0.441	0
+2026-11-25 21:10 UTC	bd26a00	no	tictactoe move	64x2, patience 20, ensemble 4	3	0.982006	0.000255	0.981858	2.084	0
+2026-11-25 21:10 UTC	bd26a00	no	tictactoe move	64x2, patience 50, ensemble 1	3	0.966372	0.001811	0.964823	0.855	0
+2026-11-25 21:10 UTC	bd26a00	no	tictactoe move	64x2, patience 50, ensemble 4	3	0.982006	0.000255	0.981858	3.980	0
+2026-11-25 21:10 UTC	bd26a00	no	tictactoe move	128x3, patience 20, ensemble 1	3	0.955826	0.001439	0.954425	1.964	0
+2026-11-25 21:10 UTC	bd26a00	no	tictactoe move	128x3, patience 20, ensemble 4	3	0.972198	0.000338	0.971903	9.333	0
+2026-11-25 21:10 UTC	bd26a00	no	tictactoe move	128x3, patience 50, ensemble 1	3	0.954646	0.001014	0.953761	4.501	0
+2026-11-25 21:10 UTC	bd26a00	no	tictactoe move	128x3, patience 50, ensemble 4	3	0.972198	0.000338	0.971903	16.766	0
+2026-11-25 21:10 UTC	bd26a00	no	tictactoe move	256x3, patience 20, ensemble 1	3	0.965560	0.003815	0.962168	8.049	0
+2026-11-25 21:10 UTC	bd26a00	no	tictactoe move	256x3, patience 20, ensemble 4	3	0.978835	0.001046	0.977655	40.576	0
+2026-11-25 21:10 UTC	bd26a00	no	tictactoe move	256x3, patience 50, ensemble 1	3	0.965560	0.003815	0.962168	14.410	0
+2026-11-25 21:10 UTC	bd26a00	no	tictactoe move	256x3, patience 50, ensemble 4	3	0.978835	0.001046	0.977655	61.765	0
+2026-11-25 21:10 UTC	bd26a00	no	brackets 16	64x2, relu, patience 20	3	0.991452	0.000905	0.990407	0.375	0
+2026-11-25 21:10 UTC	bd26a00	no	brackets 16	64x2, relu, patience 50	3	0.991452	0.000905	0.990407	0.736	0
+2026-11-25 21:10 UTC	bd26a00	no	brackets 16	64x2, tanh, patience 20	3	0.995156	0.001115	0.993901	0.836	0
+2026-11-25 21:10 UTC	bd26a00	no	brackets 16	64x2, tanh, patience 50	3	0.995156	0.001115	0.993901	1.614	0
+2026-11-25 21:10 UTC	bd26a00	no	brackets 16	128x3, relu, patience 20	3	0.990898	0.000979	0.989939	1.356	0
+2026-11-25 21:10 UTC	bd26a00	no	brackets 16	128x3, relu, patience 50	3	0.990898	0.000979	0.989939	3.057	0
+2026-11-25 21:10 UTC	bd26a00	no	brackets 16	128x3, tanh, patience 20	3	0.996911	0.001012	0.995827	2.822	0
+2026-11-25 21:10 UTC	bd26a00	no	brackets 16	128x3, tanh, patience 50	3	0.996911	0.001012	0.995827	5.544	0
+2026-11-25 21:10 UTC	bd26a00	no	parity 12	64x2, relu, lr 0.003	3	0.911784	0.008295	0.902588	0.965	0
+2026-11-25 21:10 UTC	bd26a00	no	parity 12	64x2, relu, lr 0.01	3	0.936035	0.031373	0.904541	1.074	0
+2026-11-25 21:10 UTC	bd26a00	no	parity 12	64x2, tanh, lr 0.003	3	0.997396	0.000373	0.997070	6.395	0
+2026-11-25 21:10 UTC	bd26a00	no	parity 12	64x2, tanh, lr 0.01	3	0.999674	0.000282	0.999512	5.494	0
+2026-11-25 21:10 UTC	bd26a00	no	parity 12	128x3, relu, lr 0.003	3	0.558675	0.063117	0.508057	2.999	0
+2026-11-25 21:10 UTC	bd26a00	no	parity 12	128x3, relu, lr 0.01	3	0.880778	0.111245	0.752441	4.163	0
+2026-11-25 21:10 UTC	bd26a00	no	parity 12	128x3, tanh, lr 0.003	3	0.999268	0.001064	0.998047	28.808	0
+2026-11-25 21:10 UTC	bd26a00	no	parity 12	128x3, tanh, lr 0.01	3	0.944987	0.020644	0.927002	7.593	0
+2026-11-25 21:10 UTC	bd26a00	no	parity 12	256x2, relu, lr 0.003	3	0.931641	0.028308	0.900391	10.764	0
+2026-11-25 21:10 UTC	bd26a00	no	parity 12	256x2, relu, lr 0.01	3	0.917318	0.013135	0.903076	6.479	0
+2026-11-25 21:10 UTC	bd26a00	no	parity 12	256x2, tanh, lr 0.003	3	0.999430	0.000141	0.999268	34.412	0
+2026-11-25 21:10 UTC	bd26a00	no	parity 12	256x2, tanh, lr 0.01	3	0.989827	0.008262	0.980713	11.919	0
+2026-11-25 21:10 UTC	bd26a00	no	parity 16	64x2, relu, lr 0.003	3	0.501460	0.000524	0.500900	0.575	0
+2026-11-25 21:10 UTC	bd26a00	no	parity 16	64x2, relu, lr 0.01	3	0.500549	0.000819	0.499847	0.572	0
+2026-11-25 21:10 UTC	bd26a00	no	parity 16	64x2, tanh, lr 0.003	3	0.587758	0.151593	0.499954	1.760	0
+2026-11-25 21:10 UTC	bd26a00	no	parity 16	64x2, tanh, lr 0.01	3	0.657608	0.272945	0.499924	1.888	0
+2026-11-25 21:10 UTC	bd26a00	no	parity 16	128x3, relu, lr 0.003	3	0.500275	0.000764	0.499435	2.724	0
+2026-11-25 21:10 UTC	bd26a00	no	parity 16	128x3, relu, lr 0.01	3	0.500148	0.000630	0.499710	2.641	0
+2026-11-25 21:10 UTC	bd26a00	no	parity 16	128x3, tanh, lr 0.003	3	0.602488	0.177739	0.499725	5.273	0
+2026-11-25 21:10 UTC	bd26a00	no	parity 16	128x3, tanh, lr 0.01	3	0.821935	0.277800	0.501160	12.128	0
+2026-11-25 21:10 UTC	bd26a00	no	parity 16	256x2, relu, lr 0.003	3	0.501516	0.000941	0.500534	4.404	0
+2026-11-25 21:10 UTC	bd26a00	no	parity 16	256x2, relu, lr 0.01	3	0.501002	0.001577	0.500061	4.476	0
+2026-11-25 21:10 UTC	bd26a00	no	parity 16	256x2, tanh, lr 0.003	3	0.914444	0.078443	0.839859	15.456	0
+2026-11-25 21:10 UTC	bd26a00	no	parity 16	256x2, tanh, lr 0.01	3	0.660685	0.278500	0.499664	12.534	0
+2026-11-25 21:10 UTC	bd26a00	no	sorting 6	64x2, patience 20, batch 64	3	0.985417	0.002900	0.982407	5.621	0
+2026-11-25 21:10 UTC	bd26a00	no	sorting 6	64x2, patience 20, batch 256	3	0.992593	0.002057	0.990972	23.816	0
+2026-11-25 21:10 UTC	bd26a00	no	sorting 6	64x2, patience 50, batch 64	3	0.987963	0.001518	0.986343	7.812	0
+2026-11-25 21:10 UTC	bd26a00	no	sorting 6	64x2, patience 50, batch 256	3	0.992593	0.002018	0.991204	26.208	0
+2026-11-25 21:10 UTC	bd26a00	no	sorting 6	128x3, patience 20, batch 64	3	0.984028	0.003935	0.980093	8.361	0
+2026-11-25 21:10 UTC	bd26a00	no	sorting 6	128x3, patience 20, batch 256	3	0.990355	0.002248	0.988426	26.587	0
+2026-11-25 21:10 UTC	bd26a00	no	sorting 6	128x3, patience 50, batch 64	3	0.991358	0.002284	0.989815	17.269	0
+2026-11-25 21:10 UTC	bd26a00	no	sorting 6	128x3, patience 50, batch 256	3	0.996142	0.003373	0.992361	63.985	0
+2026-11-25 21:10 UTC	bd26a00	no	sorting 6	256x3, patience 20, batch 64	3	0.982485	0.002497	0.979630	15.867	0
+2026-11-25 21:10 UTC	bd26a00	no	sorting 6	256x3, patience 20, batch 256	3	0.990586	0.002976	0.988426	71.225	0
+2026-11-25 21:10 UTC	bd26a00	no	sorting 6	256x3, patience 50, batch 64	3	0.991435	0.002208	0.990046	47.625	0
+2026-11-25 21:10 UTC	bd26a00	no	sorting 6	256x3, patience 50, batch 256	3	0.997377	0.001626	0.995833	134.048	0
+2026-11-25 21:10 UTC	bd26a00	no	connect 8	blocks 16x2, no dense layer, batch 16 (equal compute)	3	0.877600	0.002163	0.875800	2.344	3
+2026-11-25 21:10 UTC	bd26a00	no	connect 8	blocks 16x2, no dense layer, batch 64 (equal compute)	3	0.861667	0.003630	0.857800	1.555	3
+2026-11-25 21:10 UTC	bd26a00	no	connect 8	blocks 16x2, dense 64, batch 16 (equal compute)	3	0.861267	0.003911	0.857200	2.819	3
+2026-11-25 21:10 UTC	bd26a00	no	connect 8	blocks 16x2, dense 64, batch 64 (equal compute)	3	0.851533	0.001629	0.850400	2.121	3
+2026-11-25 21:10 UTC	bd26a00	no	connect 8	blocks 16x4, no dense layer, batch 16 (equal compute)	3	0.916600	0.010938	0.904800	3.379	3
+2026-11-25 21:10 UTC	bd26a00	no	connect 8	blocks 16x4, no dense layer, batch 64 (equal compute)	3	0.893133	0.008286	0.887200	2.768	3
+2026-11-25 21:10 UTC	bd26a00	no	connect 8	blocks 16x4, dense 64, batch 16 (equal compute)	3	0.922133	0.006992	0.914200	3.274	3
+2026-11-25 21:10 UTC	bd26a00	no	connect 8	blocks 16x4, dense 64, batch 64 (equal compute)	3	0.890200	0.000693	0.889800	2.690	3
+2026-11-25 21:10 UTC	bd26a00	no	connect 8	blocks 16x6, no dense layer, batch 16 (equal compute)	3	0.925600	0.012758	0.911000	3.897	3
+2026-11-25 21:10 UTC	bd26a00	no	connect 8	blocks 16x6, no dense layer, batch 64 (equal compute)	3	0.906067	0.011669	0.895200	3.043	3
+2026-11-25 21:10 UTC	bd26a00	no	connect 8	blocks 16x6, dense 64, batch 16 (equal compute)	3	0.940467	0.004726	0.936800	3.884	3
+2026-11-25 21:10 UTC	bd26a00	no	connect 8	blocks 16x6, dense 64, batch 64 (equal compute)	3	0.913267	0.018363	0.893000	2.423	3
+2026-11-25 21:10 UTC	bd26a00	no	connect 8	blocks 32x4, no dense layer, batch 16 (equal compute)	3	0.916133	0.005353	0.910400	5.113	3
+2026-11-25 21:10 UTC	bd26a00	no	connect 8	blocks 32x4, no dense layer, batch 64 (equal compute)	3	0.916000	0.002800	0.912800	2.475	3
+2026-11-25 21:10 UTC	bd26a00	no	connect 8	blocks 32x4, dense 64, batch 16 (equal compute)	3	0.934733	0.005100	0.929600	5.024	3
+2026-11-25 21:10 UTC	bd26a00	no	connect 8	blocks 32x4, dense 64, batch 64 (equal compute)	3	0.910267	0.012246	0.896400	3.057	3
+2026-11-25 21:10 UTC	bd26a00	no	regions 8	blocks 16x2, no dense layer, batch 16 (equal compute)	3	0.692997	0.020349	0.678885	2.432	3
+2026-11-25 21:10 UTC	bd26a00	no	regions 8	blocks 16x2, no dense layer, batch 64 (equal compute)	3	0.592257	0.030007	0.562572	1.396	3
+2026-11-25 21:10 UTC	bd26a00	no	regions 8	blocks 16x2, dense 64, batch 16 (equal compute)	3	0.810544	0.033328	0.774799	2.446	3
+2026-11-25 21:10 UTC	bd26a00	no	regions 8	blocks 16x2, dense 64, batch 64 (equal compute)	3	0.802879	0.017587	0.792594	1.853	3
+2026-11-25 21:10 UTC	bd26a00	no	regions 8	blocks 16x4, no dense layer, batch 16 (equal compute)	3	0.796261	0.022974	0.772702	2.685	3
+2026-11-25 21:10 UTC	bd26a00	no	regions 8	blocks 16x4, no dense layer, batch 64 (equal compute)	3	0.763207	0.016226	0.745425	2.013	3
+2026-11-25 21:10 UTC	bd26a00	no	regions 8	blocks 16x4, dense 64, batch 16 (equal compute)	3	0.917041	0.006495	0.909565	3.124	3
+2026-11-25 21:10 UTC	bd26a00	no	regions 8	blocks 16x4, dense 64, batch 64 (equal compute)	3	0.820914	0.035205	0.796051	2.498	3
+2026-11-25 21:10 UTC	bd26a00	no	regions 8	blocks 16x6, no dense layer, batch 16 (equal compute)	3	0.870389	0.020703	0.847823	3.309	3
+2026-11-25 21:10 UTC	bd26a00	no	regions 8	blocks 16x6, no dense layer, batch 64 (equal compute)	3	0.816238	0.025054	0.793449	2.150	3
+2026-11-25 21:10 UTC	bd26a00	no	regions 8	blocks 16x6, dense 64, batch 16 (equal compute)	3	0.904734	0.027921	0.872761	3.906	3
+2026-11-25 21:10 UTC	bd26a00	no	regions 8	blocks 16x6, dense 64, batch 64 (equal compute)	3	0.855227	0.015638	0.842588	2.673	3
+2026-11-25 21:10 UTC	bd26a00	no	regions 8	blocks 32x4, no dense layer, batch 16 (equal compute)	3	0.864042	0.039144	0.820648	5.190	3
+2026-11-25 21:10 UTC	bd26a00	no	regions 8	blocks 32x4, no dense layer, batch 64 (equal compute)	3	0.840284	0.017398	0.820455	2.719	3
+2026-11-25 21:10 UTC	bd26a00	no	regions 8	blocks 32x4, dense 64, batch 16 (equal compute)	3	0.942031	0.017132	0.930937	5.047	3
+2026-11-25 21:10 UTC	bd26a00	no	regions 8	blocks 32x4, dense 64, batch 64 (equal compute)	3	0.929763	0.027960	0.897600	2.852	3
