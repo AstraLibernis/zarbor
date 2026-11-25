@@ -834,6 +834,49 @@ the runner, same machine:
   after the card runs out (246 s; 226 s in an earlier run), and no backup
   fired there. Not yet explained; measure before changing the plan again.
 
+### Every challenge through the runner (2026-11-25, owner: "Now run all our NN challenges through the setup to see how it works")
+
+`zig build allchallenges -Doptimize=ReleaseFast && zig-out/bin/allchallenges [cpu]`
+(experiments/allchallenges.zig): every challenge at a few levels, each with
+the setting the guide recommends for its kind of data, 3 seeds, through
+`challenges.runMany`. Mean (worst seed):
+
+| challenge | setting | score | worst seed | s per run | on the card |
+| --- | --- | ---: | ---: | ---: | ---: |
+| spirals 3 arms | defaults (ReLU 64,64) | 0.9992 | 0.9992 | 3.4 | 3/3 |
+| spirals 8 arms | defaults | 0.9967 | 0.9960 | 3.6 | 1/3 |
+| maze 8 | fourier 3, 128x3, cosine | 1.0000 | 1.0000 | 10.4 | 0/3 |
+| maze 16 | fourier 3, 128x3, cosine | 0.9991 | 0.9972 | 11.2 | 0/3 |
+| galaxy 2 (error share) | fourier 3, 128x3, cosine | 0.0008 | 0.0009 | 17.1 | 0/3 |
+| galaxy 8 (error share) | fourier 3, 128x3, cosine | 0.0168 | 0.0178 | 16.6 | 0/3 |
+| noisy 3, 300 rows (error share) | sigmoid, ensemble 4 | 0.0522 | 0.0599 | 6.8 | 0/3 |
+| smooth 20 (error share) | softplus, fourier 3, ensemble 4 | 0.0001 | 0.0001 | 3.1 | 3/3 |
+| life 8x8, 16x16, 32x32 | blocks 8,8, batch 16 | every board right | | 3.8 / 15.2 / 3.4 | 0 / 0 / 3 |
+| rules: square, plus, x, star r2, wind | blocks 8,8, batch 16 | every board right | | 0.9-1.0 | 3/3 each |
+
+48 runs in 39.0 s wall (+0.4 s trials); CPU only 52.7 s. Every challenge is
+solved or at its measured best by the guide's setting, with one fix:
+
+- **Sigmoid with weight decay 1 collapses** (noisy 3: 0.65 of the variance;
+  sigmoid alone 0.064, with ensemble 4 0.056; ReLU 0.124, ReLU with decay 1
+  0.100). Each was measured alone; the guide had combined them. Decay pulls
+  the weights to zero, and a sigmoid net with tiny weights answers ~0.5
+  everywhere. The README guide now says sigmoid *with ensemble*, or decay
+  *with ReLU*, never both. Lesson: options measured one at a time must be
+  measured together before a guide recommends them together.
+- **The idle card must keep looking for runs to race.** The first runs
+  took 23.9 s, then 55.2 s: in the slow one three 32x32 Life seeds landed on
+  CPU threads (47 s each) and the card, out of work at 19 s, looked once
+  for a run worth racing, found none yet (their estimates said nearly
+  done), and stopped. It now looks again every 50 ms while CPU runs go on:
+  39.0 s, the card took those seeds (3.4 s each). The size sweep: 246 s →
+  235.5 s, 7 backups, 6 won. Its remaining ~40 s tail is the widest block
+  nets, the card's weak spot per network-row: next, faster wide-channel
+  conv kernels.
+- Run to run, placement differs (trials are 5 ms; plans follow them), so
+  wall times move by tens of percent; results do not (a seed's result is
+  the same wherever it runs, beyond card rounding).
+
 The tables themselves did not change: every conclusion above holds
 (seeds now share a task's shuffle, so single seeds move: one block of 16
 on Life went from 0.684 to 0.926 of boards over 3 seeds).

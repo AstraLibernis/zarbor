@@ -111,6 +111,9 @@ const TaskState = struct {
 
 const Claim = struct { task: usize, first: usize, count: usize };
 
+/// How often the idle card looks again for a CPU run worth racing.
+const backup_poll_ms = 50;
+
 /// Whether a task's seeds train as one population on the card. An
 /// ensemble already is a population whose answers are averaged, so its
 /// seeds go one at a time.
@@ -306,6 +309,14 @@ const Shared = struct {
         return true;
     }
 
+    /// Whether any CPU worker is still on a run.
+    fn cpuBusy(sh: *Shared) bool {
+        sh.mutex.lockUncancelable(sh.io);
+        defer sh.mutex.unlock(sh.io);
+        for (sh.slots) |s| if (s.active and !s.finished) return true;
+        return false;
+    }
+
     fn release(sh: *Shared, w: usize) void {
         sh.mutex.lockUncancelable(sh.io);
         defer sh.mutex.unlock(sh.io);
@@ -398,10 +409,19 @@ const Shared = struct {
             _ = sh.card_groups.fetchAdd(1, .monotonic);
         }
         sh.card_idle.store(sh.sinceStart(), .monotonic);
-        // Out of work: race the CPU runs with the most time left.
+        // Out of work: race the CPU runs with the most time left. While
+        // CPU runs go on, keep looking: a run not worth racing now (its
+        // estimate said it was nearly done) can be later, when it is
+        // overdue. (Looking once and leaving let three 47 s CPU runs finish
+        // alone while the card sat idle from 19 s; the card does one in 5.)
         var backup = where;
         backup.cancel = &sh.card_cancel;
-        while (sh.pickBackup()) |race| {
+        while (true) {
+            const race = sh.pickBackup() orelse {
+                if (!sh.cpuBusy()) break;
+                std.Io.sleep(sh.io, .fromMilliseconds(backup_poll_ms), .awake) catch break;
+                continue;
+            };
             const won = sh.runClaim(race.claim, backup, race) catch |err| {
                 // Canceled: the CPU copy finished first. A real failure
                 // leaves the CPU copy to finish the run.
@@ -680,6 +700,8 @@ test "backups: the card races the run with most time left; the first copy wins o
     sh.start = std.Io.Clock.awake.now(io);
     // Worker 1's run has more time left than worker 0's.
     for (&slots, 0..) |*s, w| s.* = .{ .active = true, .gen = 1, .claim = .{ .task = w, .first = 0, .count = 1 }, .est_ns = if (w == 1) 1e9 else 5e8 };
+    // The idle card keeps looking while CPU runs go on.
+    try std.testing.expect(sh.cpuBusy());
     const r1 = sh.pickBackup().?;
     try std.testing.expectEqual(1, r1.slot);
     try std.testing.expect(slots[1].backed_up);
@@ -694,8 +716,9 @@ test "backups: the card races the run with most time left; the first copy wins o
     try std.testing.expect(sh.win(r0));
     try std.testing.expect(slots[0].cancel.load(.monotonic));
     try std.testing.expect(!sh.win(.{ .claim = slots[0].claim, .slot = 0, .gen = 1, .side = .cpu }));
-    // Nothing left to race.
+    // Nothing left to race, and no CPU run left: the card stops looking.
     try std.testing.expectEqual(null, sh.pickBackup());
+    try std.testing.expect(!sh.cpuBusy());
     // A backup of a slot's earlier run cannot claim the worker's next run.
     slots[0] = .{ .active = true, .gen = 2, .claim = .{ .task = 0, .first = 0, .count = 1 }, .est_ns = 1e9 };
     try std.testing.expect(!sh.win(.{ .claim = slots[0].claim, .slot = 0, .gen = 1, .side = .card }));

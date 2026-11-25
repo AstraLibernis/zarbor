@@ -32,7 +32,7 @@ option (`zig build matrix`, docs/PLAN.md), the kind of data decides:
 | Your data | Try first | Avoid |
 | --- | --- | --- |
 | Fine detail from a few coordinates (pictures, mazes, positions) | `--fourier 3` (to 6), deeper `--layers 128,128,128`, `--schedule cosine`, `--ensemble 4` | `--act tanh/sigmoid/softplus/elu` |
-| Few rows with noise | `--act sigmoid` (or softplus/tanh), `--ensemble 4`, `--weight-decay 1` | `--fourier`, `--holdout 0` |
+| Few rows with noise | `--act sigmoid` (or softplus/tanh) with `--ensemble 4`; or ReLU with `--weight-decay 1` | `--fourier`, `--holdout 0`; **never sigmoid with weight decay 1** (together they collapse: 0.65 of the variance against 0.06 for sigmoid alone) |
 | A smooth formula, many clean rows | `--act softplus`, `--fourier 3`, `--ensemble 4` | `--dropout`, `--weight-decay` |
 | Sharp classes (which spiral arm) | the defaults (ReLU, Adam) | smooth bends, `--weight-decay` |
 | A grid where each place follows the same local rule (boards, images, cellular automata) | `--grid HxWxC --blocks 8,8 --layers none` (conv layers: 194 knobs learn Life exactly from 30 boards, and run on any board size); one block per 3x3 of the rule's reach (2 for a reach-2 rule); small batches (`--batch 8` to 16) learn the most per board; `--backend vk` once the step is big (see `--backend`) | walls (dense layers): they fail from 16x16 boards; 2 channels; one 3x3 block for a rule that reaches 2 cells |

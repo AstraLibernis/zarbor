@@ -85,6 +85,13 @@ pub fn build(b: *std.Build) void {
         .imports = &.{.{ .name = "zneuro", .module = mod }},
     }) });
     b.step("blocksweep", "Build the block size and batch sweeps (run zig-out/bin/blocksweep [size|batch])").dependOn(&b.addInstallArtifact(blocksweep, .{}).step);
+    const allchallenges = b.addExecutable(.{ .name = "allchallenges", .root_module = b.createModule(.{
+        .root_source_file = b.path("experiments/allchallenges.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "zneuro", .module = mod }},
+    }) });
+    b.step("allchallenges", "Build: every challenge through the runner (run zig-out/bin/allchallenges [cpu])").dependOn(&b.addInstallArtifact(allchallenges, .{}).step);
     const gradients = b.addExecutable(.{ .name = "gradients", .root_module = b.createModule(.{
         .root_source_file = b.path("experiments/gradients.zig"),
         .target = target,
