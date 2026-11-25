@@ -19,6 +19,8 @@ pub const train_usage =
     \\  --optimizer adam|momentum  --momentum 0.9
     \\  --weight-decay W       pull every weight toward zero each step (default 0)
     \\  --dropout D            zero each hidden output with chance D while training (default 0)
+    \\  --fourier F            each input scaled to [-1,1] plus sin/cos at F doubling
+    \\                         frequencies (default 0); for fine detail, e.g. pictures, mazes
     \\  --schedule constant|step:EVERY:FACTOR|cosine[:MIN]
     \\                         how the learning rate falls over the run
     \\  --loss mse|softmax|softmax:A,B,...
@@ -79,26 +81,16 @@ fn readCsv(arena: Allocator, io: std.Io, path: []const u8) !Table {
     return .{ .values = values.items, .rows = rows, .cols = cols };
 }
 
-const TrainOpts = struct {
-    data: []const u8,
+pub const TrainOpts = struct {
+    /// The CSV file (empty for `zneuro challenge`).
+    data: []const u8 = "",
     inputs: u32 = 0,
-    layers: []const u32 = &.{ 64, 64 },
-    act: zneuro.spec.Activation = .relu,
     loss: []const u8 = "mse",
-    lr: f32 = 0.003,
-    batch: usize = 32,
-    steps: usize = 20000,
-    seed: u64 = 1,
-    holdout: f32 = 0.1,
-    check_every: usize = 100,
-    patience: u8 = 20,
-    keep_best: bool = true,
-    shuffle: bool = true,
-    ensemble: usize = 1,
     backend: zneuro.trainer.Backend = .cpu,
     out: []const u8 = "model.zn",
-    optimizer: zneuro.spec.Adam = .{},
-    schedule: zneuro.fit.Schedule = .constant,
+    recipe: zneuro.recipe.Recipe = .{},
+    /// `zneuro challenge`: training rows (0: the challenge's default).
+    rows: usize = 0,
 };
 
 /// "constant", "step:EVERY:FACTOR" or "cosine[:MIN]".
@@ -121,15 +113,23 @@ fn parseSchedule(v: []const u8) !zneuro.fit.Schedule {
 fn parseTrain(arena: Allocator, args: []const [:0]const u8) !TrainOpts {
     if (args.len == 0) return error.NoData;
     var o: TrainOpts = .{ .data = args[0] };
-    var i: usize = 1;
+    try parseOptions(arena, args[1..], &o);
+    if (o.inputs == 0) return error.NoInputs;
+    return o;
+}
+
+/// The training options shared by `zneuro train` and `zneuro challenge`.
+pub fn parseOptions(arena: Allocator, args: []const [:0]const u8, o: *TrainOpts) !void {
+    const r = &o.recipe;
+    var i: usize = 0;
     while (i < args.len) : (i += 1) {
         const a = args[i];
         if (std.mem.eql(u8, a, "--keep-last")) {
-            o.keep_best = false;
+            r.keep_best = false;
             continue;
         }
         if (std.mem.eql(u8, a, "--no-shuffle")) {
-            o.shuffle = false;
+            r.shuffle = false;
             continue;
         }
         if (i + 1 >= args.len) return error.MissingValue;
@@ -141,47 +141,83 @@ fn parseTrain(arena: Allocator, args: []const [:0]const u8) !TrainOpts {
             var ws: std.ArrayList(u32) = .empty;
             var it = std.mem.splitScalar(u8, v, ',');
             while (it.next()) |p| try ws.append(arena, try std.fmt.parseInt(u32, p, 10));
-            o.layers = ws.items;
+            r.layers = ws.items;
         } else if (std.mem.eql(u8, a, "--act")) {
-            o.act = std.meta.stringToEnum(zneuro.spec.Activation, v) orelse return error.BadActivation;
+            r.act = std.meta.stringToEnum(zneuro.spec.Activation, v) orelse return error.BadActivation;
         } else if (std.mem.eql(u8, a, "--loss")) {
             o.loss = v;
         } else if (std.mem.eql(u8, a, "--lr")) {
-            o.lr = try std.fmt.parseFloat(f32, v);
+            r.lr = try std.fmt.parseFloat(f32, v);
         } else if (std.mem.eql(u8, a, "--batch")) {
-            o.batch = try std.fmt.parseInt(usize, v, 10);
+            r.batch = try std.fmt.parseInt(usize, v, 10);
         } else if (std.mem.eql(u8, a, "--steps")) {
-            o.steps = try std.fmt.parseInt(usize, v, 10);
+            r.steps = try std.fmt.parseInt(usize, v, 10);
         } else if (std.mem.eql(u8, a, "--seed")) {
-            o.seed = try std.fmt.parseInt(u64, v, 10);
+            r.seed = try std.fmt.parseInt(u64, v, 10);
         } else if (std.mem.eql(u8, a, "--holdout")) {
-            o.holdout = try std.fmt.parseFloat(f32, v);
+            r.holdout = try std.fmt.parseFloat(f32, v);
         } else if (std.mem.eql(u8, a, "--check-every")) {
-            o.check_every = try std.fmt.parseInt(usize, v, 10);
+            r.check_every = try std.fmt.parseInt(usize, v, 10);
         } else if (std.mem.eql(u8, a, "--patience")) {
-            o.patience = try std.fmt.parseInt(u8, v, 10);
+            r.patience = try std.fmt.parseInt(u8, v, 10);
+        } else if (std.mem.eql(u8, a, "--fourier")) {
+            r.fourier = try std.fmt.parseInt(u32, v, 10);
+            if (r.fourier > zneuro.data.Encoding.max_fourier) return error.TooManyBands;
         } else if (std.mem.eql(u8, a, "--ensemble")) {
-            o.ensemble = try std.fmt.parseInt(usize, v, 10);
+            r.ensemble = try std.fmt.parseInt(usize, v, 10);
         } else if (std.mem.eql(u8, a, "--backend")) {
             o.backend = std.meta.stringToEnum(zneuro.trainer.Backend, v) orelse return error.BadBackend;
         } else if (std.mem.eql(u8, a, "--out")) {
             o.out = v;
+        } else if (std.mem.eql(u8, a, "--rows")) {
+            o.rows = try std.fmt.parseInt(usize, v, 10);
         } else if (std.mem.eql(u8, a, "--optimizer")) {
-            o.optimizer.method = std.meta.stringToEnum(zneuro.spec.Method, v) orelse return error.BadOptimizer;
+            r.optimizer.method = std.meta.stringToEnum(zneuro.spec.Method, v) orelse return error.BadOptimizer;
         } else if (std.mem.eql(u8, a, "--momentum")) {
-            o.optimizer.momentum = try std.fmt.parseFloat(f32, v);
+            r.optimizer.momentum = try std.fmt.parseFloat(f32, v);
         } else if (std.mem.eql(u8, a, "--weight-decay")) {
-            o.optimizer.weight_decay = try std.fmt.parseFloat(f32, v);
+            r.optimizer.weight_decay = try std.fmt.parseFloat(f32, v);
         } else if (std.mem.eql(u8, a, "--dropout")) {
-            o.optimizer.dropout = try std.fmt.parseFloat(f32, v);
-            try o.optimizer.check();
+            r.optimizer.dropout = try std.fmt.parseFloat(f32, v);
+            try r.optimizer.check();
         } else if (std.mem.eql(u8, a, "--schedule")) {
-            o.schedule = try parseSchedule(v);
+            r.schedule = try parseSchedule(v);
         } else return error.UnknownOption;
     }
-    if (o.inputs == 0) return error.NoInputs;
-    if (o.ensemble == 0 or o.holdout < 0 or o.holdout >= 1) return error.BadValue;
-    return o;
+    if (r.ensemble == 0 or r.holdout < 0 or r.holdout >= 1) return error.BadValue;
+}
+
+/// The CPU pool or the card for a run, by `--backend`.
+pub const Place = struct {
+    pool: ?*zneuro.cpu.Pool = null,
+    device: ?*zneuro.vulkan.Device = null,
+    backend: zneuro.trainer.Backend,
+
+    pub fn open(gpa: Allocator, backend: zneuro.trainer.Backend) !Place {
+        const cores = std.Thread.getCpuCount() catch 1;
+        return switch (backend) {
+            .cpu => .{ .backend = .cpu, .pool = try zneuro.cpu.Pool.init(gpa, @intCast(@max(1, cores * 9 / 10))) },
+            .vk => .{ .backend = .vk, .device = try zneuro.vulkan.Device.init(gpa) },
+        };
+    }
+
+    pub fn close(p: *Place, gpa: Allocator) void {
+        if (p.pool) |pl| pl.deinit();
+        if (p.device) |d| d.deinit(gpa);
+        p.* = undefined;
+    }
+
+    pub fn where(p: Place) zneuro.recipe.Where {
+        return .{ .backend = p.backend, .pool = p.pool, .device = p.device };
+    }
+};
+
+/// One line on how training went.
+pub fn printRun(out: *std.Io.Writer, tr: *const zneuro.recipe.Trained, keep_best: bool) !void {
+    const rep = tr.report;
+    try out.print("{d} network{s} of {d} knobs; trained {d} steps in {d:.2} s{s}", .{ tr.networks, if (tr.networks == 1) "" else "s", tr.spec.paramCount(), rep.steps, tr.secs, if (rep.stopped_early) " (stopped early)" else "" });
+    if (!std.math.isNan(rep.held_loss)) try out.print("; best held-back loss {d:.5} at step {d}{s}", .{ rep.held_loss, rep.best_step, if (keep_best) " (kept)" else "" });
+    try out.print("; training loss {d:.5}\n", .{rep.train_loss});
 }
 
 /// The loss from `--loss` for `n_out` targets: groups are owned by `arena`.
@@ -219,57 +255,71 @@ pub fn train(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]cons
     if (tab.cols <= o.inputs) return error.NoTargetColumns;
     const n_out: u32 = @intCast(tab.cols - o.inputs);
     // Split each row into inputs and targets.
-    const x = try arena.alloc(f32, tab.rows * o.inputs);
+    const raw = try arena.alloc(f32, tab.rows * o.inputs);
     const y = try arena.alloc(f32, tab.rows * n_out);
     for (0..tab.rows) |r| {
-        @memcpy(x[r * o.inputs ..][0..o.inputs], tab.values[r * tab.cols ..][0..o.inputs]);
+        @memcpy(raw[r * o.inputs ..][0..o.inputs], tab.values[r * tab.cols ..][0..o.inputs]);
         @memcpy(y[r * n_out ..][0..n_out], tab.values[r * tab.cols + o.inputs ..][0..n_out]);
     }
-    const layers = try arena.alloc(zneuro.spec.Layer, o.layers.len + 1);
-    for (o.layers, 0..) |w, i| layers[i] = .{ .width = w, .act = o.act };
-    layers[o.layers.len] = .{ .width = n_out, .act = .identity };
-    const s: zneuro.Spec = .{ .inputs = o.inputs, .layers = layers, .loss = try parseLoss(arena, o.loss, n_out) };
-    try s.validate();
+    const loss = try parseLoss(arena, o.loss, n_out);
+    var place: Place = try .open(gpa, o.backend);
+    defer place.close(gpa);
+    var tr = try zneuro.recipe.train(gpa, io, o.recipe, loss, raw, y, o.inputs, n_out, tab.rows, place.where());
+    defer tr.deinit(gpa);
 
-    const lrs = try arena.alloc(f32, o.ensemble);
-    @memset(lrs, o.lr);
-    const cores = std.Thread.getCpuCount() catch 1;
-    const pool = if (o.backend == .cpu) try zneuro.cpu.Pool.init(gpa, @intCast(@max(1, cores * 9 / 10))) else null;
-    defer if (pool) |p| p.deinit();
-    const dev = if (o.backend == .vk) try zneuro.vulkan.Device.init(gpa) else null;
-    defer if (dev) |d| d.deinit(gpa);
-    var t: zneuro.Trainer = try .init(gpa, io, s, lrs, o.seed, .{ .backend = o.backend, .pool = pool, .device = dev, .adam = o.optimizer });
-    defer t.deinit();
-
-    const t0 = std.Io.Clock.awake.now(io);
-    const rep = try zneuro.fit.fit(gpa, &t, x, y, tab.rows, .{
-        .steps = o.steps,
-        .batch = o.batch,
-        .shuffle = o.shuffle,
-        .seed = o.seed,
-        .holdout = o.holdout,
-        .check_every = o.check_every,
-        .patience = o.patience,
-        .keep_best = o.keep_best,
-        .schedule = o.schedule,
-        .lr = lrs,
-    });
-    const secs = @as(f64, @floatFromInt(t0.durationTo(std.Io.Clock.awake.now(io)).nanoseconds)) / 1e9;
-
-    const params = try arena.alloc(f32, o.ensemble * s.paramCount());
-    try t.readParams(params);
-    const bytes = try zneuro.model.encode(gpa, s, params);
+    const bytes = try zneuro.model.encode(gpa, tr.encoding, tr.spec, tr.params);
     defer gpa.free(bytes);
     try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = o.out, .data = bytes });
 
-    try out.print("{d} rows: {d} inputs, {d} targets; {d} network{s} of {d} knobs on the {s}\n", .{ tab.rows, o.inputs, n_out, o.ensemble, if (o.ensemble == 1) "" else "s", s.paramCount(), @tagName(o.backend) });
-    try out.print("trained {d} steps in {d:.2} s{s}", .{ rep.steps, secs, if (rep.stopped_early) " (stopped early)" else "" });
-    if (!std.math.isNan(rep.held_loss)) try out.print("; best held-back loss {d:.5} at step {d}{s}", .{ rep.held_loss, rep.best_step, if (o.keep_best) " (kept)" else "" });
-    try out.print("; training loss {d:.5}\n", .{rep.train_loss});
-    // The held-back rows are the last ones after the shuffle fit did.
-    const sp = zneuro.data.split(x, y, o.inputs, n_out, tab.rows, o.holdout);
-    if (sp.held_rows > 0) try report(gpa, out, s, params, sp.held_x, sp.held_y, sp.held_rows, "held back");
+    try out.print("{d} rows: {d} inputs ({d} after encoding), {d} targets, on the {s}\n", .{ tab.rows, o.inputs, tr.spec.inputs, n_out, @tagName(o.backend) });
+    try printRun(out, &tr, o.recipe.keep_best);
+    const sp = tr.held();
+    if (sp.held_rows > 0) try report(gpa, out, tr.spec, tr.params, sp.held_x, sp.held_y, sp.held_rows, "held back");
     try out.print("saved {s}\n", .{o.out});
+}
+
+pub const challenge_usage =
+    \\usage: zneuro challenge spirals|maze|galaxy LEVEL [--rows N] [train options]
+    \\  a problem with a known answer, trained with the same options as
+    \\  `zneuro train` (no DATA, --inputs or --loss) and scored exactly:
+    \\  spirals LEVEL arms: share of test points right
+    \\  maze LEVEL cells per side: share right, pixel centres right, redrawn exactly?
+    \\  galaxy LEVEL = windings x 2: error as a share of the variance (0 is perfect)
+    \\  --rows N               training rows (default 20000; 5000 test rows)
+    \\  e.g. zneuro challenge maze 16 --fourier 6 --layers 128,128,128 --schedule cosine
+    \\
+;
+
+pub fn challenge(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]const u8) !void {
+    const arena = init.arena.allocator();
+    const gpa = init.gpa;
+    const io = init.io;
+    const usage_err = struct {
+        fn f(o: *std.Io.Writer, e: anyerror) !void {
+            try o.print("{s}\n{s}", .{ @errorName(e), challenge_usage });
+        }
+    }.f;
+    if (args.len < 2) return usage_err(out, error.MissingChallenge);
+    const kind = std.meta.stringToEnum(zneuro.challenges.Kind, args[0]) orelse return usage_err(out, error.UnknownChallenge);
+    const level = std.fmt.parseInt(u32, args[1], 10) catch |e| return usage_err(out, e);
+    var o: TrainOpts = .{};
+    parseOptions(arena, args[2..], &o) catch |e| return usage_err(out, e);
+    var c: zneuro.challenges.Challenge = .{ .kind = kind, .level = level };
+    if (o.rows > 0) c.rows = o.rows;
+    var set = zneuro.challenges.make(gpa, c) catch |e| return usage_err(out, e);
+    defer set.deinit(gpa);
+    var place: Place = try .open(gpa, o.backend);
+    defer place.close(gpa);
+    var tr = try zneuro.recipe.train(gpa, io, o.recipe, set.loss(), set.x, set.y, 2, set.outputs, c.rows, place.where());
+    defer tr.deinit(gpa);
+    const sc = try zneuro.challenges.score(gpa, &set, &tr);
+    try out.print("{t} {d}: {d} training rows, inputs 2 ({d} after encoding), on the {t}\n", .{ kind, level, c.rows, tr.spec.inputs, o.backend });
+    try printRun(out, &tr, o.recipe.keep_best);
+    switch (kind) {
+        .spirals => try out.print("test: {d:.4} right (chance {d:.4})\n", .{ sc.value, 1 / @as(f64, @floatFromInt(level)) }),
+        .maze => try out.print("test: {d:.4} right; pixel centres {d:.4} right; redrawn exactly: {s}\n", .{ sc.value, sc.pixels, if (sc.redrawn) "yes" else "no" }),
+        .galaxy => try out.print("test: error {d:.4} of the variance\n", .{sc.value}),
+    }
 }
 
 /// Error (and share right for softmax) of the ensemble's averaged answer.
@@ -307,14 +357,16 @@ pub fn predict(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]co
     const s = m.spec;
     const tab = try readCsv(arena, io, args[1]);
     const n_out = s.outputs();
-    const with_targets = tab.cols == s.inputs + n_out;
-    if (tab.cols != s.inputs and !with_targets) return error.ColumnsDoNotMatchModel;
-    const x = try arena.alloc(f32, tab.rows * s.inputs);
+    const n_in = m.encoding.raw;
+    const with_targets = tab.cols == n_in + n_out;
+    if (tab.cols != n_in and !with_targets) return error.ColumnsDoNotMatchModel;
+    const raw = try arena.alloc(f32, tab.rows * n_in);
     const y = try arena.alloc(f32, tab.rows * n_out);
     for (0..tab.rows) |r| {
-        @memcpy(x[r * s.inputs ..][0..s.inputs], tab.values[r * tab.cols ..][0..s.inputs]);
-        if (with_targets) @memcpy(y[r * n_out ..][0..n_out], tab.values[r * tab.cols + s.inputs ..][0..n_out]);
+        @memcpy(raw[r * n_in ..][0..n_in], tab.values[r * tab.cols ..][0..n_in]);
+        if (with_targets) @memcpy(y[r * n_out ..][0..n_out], tab.values[r * tab.cols + n_in ..][0..n_out]);
     }
+    const x = try m.encoding.applyAll(arena, raw, tab.rows);
     if (with_targets) return report(gpa, out, s, m.params, x, y, tab.rows, "these rows");
     const pred = try arena.alloc(f32, tab.rows * n_out);
     try zneuro.eval.predictMean(gpa, s, m.params, x, tab.rows, pred);

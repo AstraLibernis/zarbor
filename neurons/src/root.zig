@@ -20,8 +20,14 @@ pub const data = @import("data.zig");
 pub const fit = @import("fit.zig");
 pub const targets = @import("targets.zig");
 pub const model = @import("model.zig");
+pub const recipe = @import("recipe.zig");
+pub const challenges = @import("challenges.zig");
+pub const assemble = @import("assemble.zig");
 
 test {
+    _ = assemble;
+    _ = recipe;
+    _ = challenges;
     _ = data;
     _ = fit;
     _ = targets;

@@ -209,6 +209,39 @@ the rest, and a greedy builder cannot undo it. The won packings pass
 inside a search (beam or backtracking over its ranking) with the exact
 overlap check as the verifier.
 
+### What the experiments left in the library (2026-11-24, owner: "these need to be tests on how the nn is made and tools available ... a learning point or usable on other similar items")
+
+| Tool | Where | What it is for | Learned from |
+| --- | --- | --- | --- |
+| `recipe.train` (`Recipe`, `Trained`) | src/recipe.zig | The one training path as a call: encode, build, fit, keep what predicting needs; copies the rows | every experiment re-wrote it |
+| `data.Encoding`, `--fourier F` | src/data.zig, model file v2 | Fine detail from few inputs; kept in the model so `predict` applies it | maze 69% → 99.4% of pixels |
+| `challenges`, `zneuro challenge` | src/challenges.zig | Spirals, mazes, galaxy with exact scores; try a setting before using it on real data | the harder-pictures ladder |
+| capability gate, `zig build capability` | src/capability.zig | Measured abilities and known limits as checks (7, ~20 s, ReleaseFast) | L4 and the ladders |
+| `assemble.greedy`, `assemble.repair` | src/assemble.zig | Build a whole from scored parts with the caller's exact fit check | the Göbel strip |
+
+The gate was mutation-checked: Fourier bands all at one frequency fail
+it (the 16×16 maze drops). The same mutant showed that the galaxy does better with the low
+frequency alone (0.044 against 0.087 of the variance): the galaxy needs
+smooth angular features, the maze needs fine ones, so `--fourier` is a
+per-problem setting, measured per problem.
+
+The Göbel builders, on the same network scores (2 settings × 3 seeds, 8
+unseen sizes each, so 48 tries):
+
+| builder | unseen sizes built exactly | notes |
+| --- | ---: | --- |
+| greedy | 4 / 48 | k = 4 only |
+| repair (one ban per round, least confident first) | **8 / 48** | k = 4, and k = 9 (84 squares, the formula's own packing) 3 times; big boxes gain 1-5 squares |
+| beam by the network's likelihood, blocked parts free | 0 / 48 | fills with builds that took a wrong part early |
+| same, blocked parts charged as soon as they are ruled out | 0 / 48 | about 100 of 974 squares: the likelihood is the wrong goal |
+
+Lessons for any "build from parts" problem: (1) the objective must be the
+one the caller needs (here the count), not the network's probability of
+the set; (2) a wrong part costs what it blocks, and that cost has to be
+counted when the part is taken; (3) on big boxes no single ban helps, so
+the next step is bans of pairs, or a network that sees the parts already
+placed (it now scores every part alone).
+
 ## What users taught it
 
 zneuro and the projects that use it improve each other: whatever a user

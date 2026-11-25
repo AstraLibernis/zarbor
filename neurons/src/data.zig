@@ -151,6 +151,120 @@ pub const Replay = struct {
     }
 };
 
+/// How raw input columns become the network's inputs, kept with a model so
+/// predictions see the same thing. With `fourier` = F > 0 each column is
+/// scaled to [-1, 1] by the training rows' range (u), then followed by
+/// sin(π·2^f·u) and cos(π·2^f·u) for f = 0..F-1.
+///
+/// Measured (docs/PLAN.md, harder pictures): from raw (x, y) a network
+/// learns smooth shapes but stops at fine detail (a 16-cell maze 69% of
+/// pixels right, whatever its size); with 6 bands, 99.4%.
+pub const Encoding = struct {
+    /// Raw columns in.
+    raw: u32,
+    /// Frequency bands per column; 0 passes the columns through unchanged.
+    fourier: u32 = 0,
+    /// Per raw column, the training rows' least and greatest value (owned;
+    /// empty when fourier is 0).
+    lo: []f32 = &.{},
+    hi: []f32 = &.{},
+
+    pub const max_fourier = 16;
+
+    pub fn identity(raw: u32) Encoding {
+        return .{ .raw = raw };
+    }
+
+    /// Network inputs per row.
+    pub fn width(e: Encoding) u32 {
+        return e.raw * (1 + 2 * e.fourier);
+    }
+
+    /// Measures the ranges on `rows` rows of x (`raw` wide). Caller deinits.
+    pub fn fit(gpa: Allocator, raw: u32, fourier: u32, x: []const f32, rows: usize) (Allocator.Error || error{TooManyBands})!Encoding {
+        if (fourier > max_fourier) return error.TooManyBands;
+        if (fourier == 0) return identity(raw);
+        const lo = try gpa.alloc(f32, raw);
+        errdefer gpa.free(lo);
+        const hi = try gpa.alloc(f32, raw);
+        @memset(lo, std.math.inf(f32));
+        @memset(hi, -std.math.inf(f32));
+        for (0..rows) |r| for (x[r * raw ..][0..raw], lo, hi) |v, *l, *h| {
+            l.* = @min(l.*, v);
+            h.* = @max(h.*, v);
+        };
+        if (rows == 0) {
+            @memset(lo, 0);
+            @memset(hi, 0);
+        }
+        return .{ .raw = raw, .fourier = fourier, .lo = lo, .hi = hi };
+    }
+
+    pub fn deinit(e: *Encoding, gpa: Allocator) void {
+        gpa.free(e.lo);
+        gpa.free(e.hi);
+        e.* = undefined;
+    }
+
+    /// One row: `in` is `raw` wide, `out` is `width()` wide.
+    pub fn apply(e: Encoding, in: []const f32, out: []f32) void {
+        std.debug.assert(in.len == e.raw and out.len == e.width());
+        if (e.fourier == 0) {
+            @memcpy(out, in);
+            return;
+        }
+        const per = 1 + 2 * e.fourier;
+        for (in, 0..) |v, c| {
+            const span = e.hi[c] - e.lo[c];
+            // A constant column carries nothing: it becomes 0.
+            const u = if (span > 0) 2 * (v - e.lo[c]) / span - 1 else 0;
+            const o = out[c * per ..][0..per];
+            o[0] = u;
+            var freq: f32 = std.math.pi;
+            for (0..e.fourier) |f| {
+                o[1 + 2 * f] = @sin(freq * u);
+                o[2 + 2 * f] = @cos(freq * u);
+                freq *= 2;
+            }
+        }
+    }
+
+    /// Every row of x, encoded. Caller frees.
+    pub fn applyAll(e: Encoding, gpa: Allocator, x: []const f32, rows: usize) Allocator.Error![]f32 {
+        const w = e.width();
+        const out = try gpa.alloc(f32, rows * w);
+        for (0..rows) |r| e.apply(x[r * e.raw ..][0..e.raw], out[r * w ..][0..w]);
+        return out;
+    }
+};
+
+test "encoding: identity passes through; fourier scales to [-1, 1] then adds the bands" {
+    const a = std.testing.allocator;
+    const x = [_]f32{ 0, 5, 10, 5, 5, 5 }; // 3 rows of 2 columns; column 1 constant
+    var id = try Encoding.fit(a, 2, 0, &x, 3);
+    defer id.deinit(a);
+    var o2: [2]f32 = undefined;
+    id.apply(x[0..2], &o2);
+    try std.testing.expectEqualSlices(f32, x[0..2], &o2);
+    var e = try Encoding.fit(a, 2, 2, &x, 3);
+    defer e.deinit(a);
+    try std.testing.expectEqual(10, e.width());
+    var o: [10]f32 = undefined;
+    e.apply(&.{ 10, 5 }, &o);
+    // Column 0 at its top: u = 1, sin(π) ≈ 0, cos(π) = -1, sin(2π) ≈ 0, cos(2π) = 1.
+    try std.testing.expectApproxEqAbs(1, o[0], 1e-6);
+    try std.testing.expectApproxEqAbs(0, o[1], 1e-5);
+    try std.testing.expectApproxEqAbs(-1, o[2], 1e-6);
+    try std.testing.expectApproxEqAbs(0, o[3], 1e-5);
+    try std.testing.expectApproxEqAbs(1, o[4], 1e-6);
+    // The constant column becomes 0 (cos 0 = 1).
+    try std.testing.expectEqual(0, o[5]);
+    try std.testing.expectEqual(1, o[7]);
+    e.apply(&.{ 5, 5 }, &o);
+    try std.testing.expectApproxEqAbs(0, o[0], 1e-6);
+    try std.testing.expectError(error.TooManyBands, Encoding.fit(a, 2, 17, &x, 3));
+}
+
 test "shuffle keeps each row's inputs and targets together and mixes the order" {
     var x: [100 * 2]f32 = undefined;
     var y: [100]f32 = undefined;

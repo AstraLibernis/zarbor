@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 AstraLibernis
+
+//! The capability gate: `zig build capability` (always ReleaseFast).
+//! Unit tests check that the code computes what it says; these check what
+//! zneuro can DO, by training real problems with known answers
+//! (src/challenges.zig) through the one training path (src/recipe.zig).
+//! Each check is a lesson measured in docs/PLAN.md, with its threshold a
+//! margin below the measured value. A change that makes zneuro worse at
+//! something it learned to do fails here.
+//!
+//! "Known limit" checks assert what zneuro can NOT yet do. When one fails
+//! because the library got better, that is news: measure it, write it in
+//! docs/PLAN.md, and move the limit.
+//!
+//! Every run is deterministic (fixed seeds; the CPU backend gives the same
+//! bits at any thread count), so a threshold never flickers.
+
+const std = @import("std");
+const zn = @import("zneuro");
+const ch = zn.challenges;
+
+const deep: []const u32 = &.{ 128, 128, 128 };
+
+fn run(c: ch.Challenge, r: zn.recipe.Recipe) !ch.Score {
+    const a = std.heap.smp_allocator;
+    var set = try ch.make(a, c);
+    defer set.deinit(a);
+    const pool = try zn.cpu.Pool.init(a, 0);
+    defer pool.deinit();
+    var tr = try zn.recipe.train(a, std.testing.io, r, set.loss(), set.x, set.y, 2, set.outputs, c.rows, .{ .pool = pool });
+    defer tr.deinit(a);
+    const sc = try ch.score(a, &set, &tr);
+    std.debug.print("  {t} {d}: {d:.4}", .{ c.kind, c.level, sc.value });
+    if (c.kind == .maze) std.debug.print(" (pixels {d:.4}, redrawn {})", .{ sc.pixels, sc.redrawn });
+    std.debug.print(", {d} steps, {d:.1} s\n", .{ tr.report.steps, tr.secs });
+    return sc;
+}
+
+test "spirals with 8 arms: at least 99% right with a small network (measured 99.65%)" {
+    const sc = try run(.{ .kind = .spirals, .level = 8 }, .{ .steps = 30_000, .batch = 64 });
+    try std.testing.expect(sc.value >= 0.99);
+}
+
+test "patience: the default does not stop two spirals on a plateau (99.8% at 20, 91% at 3)" {
+    const sc = try run(.{ .kind = .spirals, .level = 2, .rows = 2000 }, .{});
+    try std.testing.expect(sc.value >= 0.99);
+}
+
+test "a 4x4 maze is redrawn exactly, every pixel" {
+    const sc = try run(.{ .kind = .maze, .level = 4 }, .{ .steps = 30_000, .batch = 64 });
+    try std.testing.expect(sc.redrawn);
+}
+
+test "Fourier features: a 16x16 maze at least 98.5% of pixels (measured 99.4-99.5%)" {
+    const sc = try run(.{ .kind = .maze, .level = 16 }, .{ .layers = deep, .steps = 30_000, .batch = 64, .schedule = .{ .cosine = .{} }, .fourier = 6 });
+    try std.testing.expect(sc.pixels >= 0.985);
+}
+
+test "known limit: from raw coordinates a 16x16 maze stays below 80% of pixels (measured 69%)" {
+    const sc = try run(.{ .kind = .maze, .level = 16 }, .{ .layers = deep, .steps = 30_000, .batch = 64, .schedule = .{ .cosine = .{} } });
+    try std.testing.expect(sc.pixels < 0.80);
+}
+
+test "Fourier features: a galaxy winding 4 times within 0.12 of the variance (measured 0.064-0.087)" {
+    const sc = try run(.{ .kind = .galaxy, .level = 8 }, .{ .layers = deep, .steps = 30_000, .batch = 64, .schedule = .{ .cosine = .{} }, .fourier = 6 });
+    try std.testing.expect(sc.value <= 0.12);
+}
+
+test "known limit: from raw coordinates the 4-winding galaxy stays above 0.25 of the variance (measured 0.42-0.61)" {
+    const sc = try run(.{ .kind = .galaxy, .level = 8 }, .{ .layers = deep, .steps = 30_000, .batch = 64, .schedule = .{ .cosine = .{} } });
+    try std.testing.expect(sc.value > 0.25);
+}

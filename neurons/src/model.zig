@@ -1,23 +1,32 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! A trained model on disk: the spec (layers, activations, loss) and every
-//! network's parameters (an ensemble keeps all of them). Little-endian:
+//! A trained model on disk: the input encoding, the spec (layers,
+//! activations, loss) and every network's parameters (an ensemble keeps all
+//! of them). Little-endian:
 //!
-//!   "ZNRO", version u32 = 1, inputs u32, layers u32, then per layer width
-//!   u32 and activation u32; loss u32 (0 mse, 1 softmax groups), groups u32,
-//!   then per group start u32 and len u32; networks u32, parameters per
-//!   network u32; then the parameters as f32.
+//!   "ZNRO", version u32 = 2, raw inputs u32, fourier bands u32, and when
+//!   the bands are not 0, the raw columns' lo and hi as f32 (raw each);
+//!   then inputs u32, layers u32, then per layer width u32 and activation
+//!   u32; loss u32 (0 mse, 1 softmax groups), groups u32, then per group
+//!   start u32 and len u32; networks u32, parameters per network u32; then
+//!   the parameters as f32.
+//!
+//! Version 1 files (no encoding part) still load, with the identity
+//! encoding.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const spec_mod = @import("spec.zig");
 const Spec = spec_mod.Spec;
+const Encoding = @import("data.zig").Encoding;
 
 const magic = "ZNRO";
-const version: u32 = 1;
+const version: u32 = 2;
 
 pub const Model = struct {
+    /// Raw columns → the spec's inputs (owned).
+    encoding: Encoding,
     spec: Spec,
     /// `networks` blocks of `spec.paramCount()`.
     params: []f32,
@@ -27,6 +36,7 @@ pub const Model = struct {
     groups: []spec_mod.Group,
 
     pub fn deinit(m: *Model, gpa: Allocator) void {
+        m.encoding.deinit(gpa);
         gpa.free(m.params);
         gpa.free(m.layers);
         gpa.free(m.groups);
@@ -34,8 +44,10 @@ pub const Model = struct {
     }
 };
 
-/// The bytes of a model file. Caller frees.
-pub fn encode(gpa: Allocator, s: Spec, params: []const f32) Allocator.Error![]u8 {
+/// The bytes of a model file. `enc.width()` must equal `s.inputs`. Caller
+/// frees.
+pub fn encode(gpa: Allocator, enc: Encoding, s: Spec, params: []const f32) Allocator.Error![]u8 {
+    std.debug.assert(enc.width() == s.inputs);
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(gpa);
     try out.appendSlice(gpa, magic);
@@ -47,6 +59,12 @@ pub fn encode(gpa: Allocator, s: Spec, params: []const f32) Allocator.Error![]u8
         }
     }.u;
     try put(&out, gpa, version);
+    try put(&out, gpa, enc.raw);
+    try put(&out, gpa, enc.fourier);
+    if (enc.fourier > 0) {
+        for (enc.lo) |v| try put(&out, gpa, @bitCast(v));
+        for (enc.hi) |v| try put(&out, gpa, @bitCast(v));
+    }
     try put(&out, gpa, s.inputs);
     try put(&out, gpa, @intCast(s.layers.len));
     for (s.layers) |l| {
@@ -88,8 +106,29 @@ pub fn decode(gpa: Allocator, bytes: []const u8) DecodeError!Model {
             return v;
         }
     }.u;
-    if (try get(bytes, &at) != version) return error.BadVersion;
+    const ver = try get(bytes, &at);
+    if (ver != 1 and ver != 2) return error.BadVersion;
+    var enc: Encoding = .identity(0);
+    var enc_owned = false;
+    errdefer if (enc_owned) enc.deinit(gpa);
+    if (ver == 2) {
+        enc.raw = try get(bytes, &at);
+        enc.fourier = try get(bytes, &at);
+        if (enc.fourier > Encoding.max_fourier or enc.raw > 1 << 20) return error.BadSpec;
+        if (enc.fourier > 0) {
+            enc.lo = try gpa.alloc(f32, enc.raw);
+            enc.hi = gpa.alloc(f32, enc.raw) catch |e| {
+                gpa.free(enc.lo);
+                return e;
+            };
+            enc_owned = true;
+            for (enc.lo) |*v| v.* = @bitCast(try get(bytes, &at));
+            for (enc.hi) |*v| v.* = @bitCast(try get(bytes, &at));
+        }
+    }
     const inputs = try get(bytes, &at);
+    if (ver == 1) enc.raw = inputs;
+    if (enc.width() != inputs) return error.BadSpec;
     const nl = try get(bytes, &at);
     if (nl == 0 or nl > 64) return error.BadSpec;
     const layers = try gpa.alloc(spec_mod.Layer, nl);
@@ -122,7 +161,7 @@ pub fn decode(gpa: Allocator, bytes: []const u8) DecodeError!Model {
     if (at + n * 4 != bytes.len) return error.Truncated;
     const params = try gpa.alloc(f32, n);
     for (params) |*p| p.* = @bitCast(try get(bytes, &at));
-    return .{ .spec = s, .params = params, .networks = networks, .layers = layers, .groups = groups };
+    return .{ .encoding = enc, .spec = s, .params = params, .networks = networks, .layers = layers, .groups = groups };
 }
 
 test "a model survives encode and decode exactly, softmax groups and all" {
@@ -133,10 +172,12 @@ test "a model survives encode and decode exactly, softmax groups and all" {
     defer a.free(params);
     spec_mod.initParams(s, 1, params[0..pc]);
     spec_mod.initParams(s, 2, params[pc..]);
-    const bytes = try encode(a, s, params);
+    const bytes = try encode(a, .identity(3), s, params);
     defer a.free(bytes);
     var m = try decode(a, bytes);
     defer m.deinit(a);
+    try std.testing.expectEqual(0, m.encoding.fourier);
+    try std.testing.expectEqual(3, m.encoding.raw);
     try std.testing.expectEqual(2, m.networks);
     try std.testing.expectEqual(s.inputs, m.spec.inputs);
     try std.testing.expectEqual(s.layers[0].act, m.spec.layers[0].act);
@@ -145,4 +186,42 @@ test "a model survives encode and decode exactly, softmax groups and all" {
     // A cut-short file is refused, not misread.
     try std.testing.expectError(error.Truncated, decode(a, bytes[0 .. bytes.len - 4]));
     try std.testing.expectError(error.NotAModel, decode(a, "nope"));
+
+    // A version 1 file (no encoding part) loads with the identity encoding.
+    var v1: std.ArrayList(u8) = .empty;
+    defer v1.deinit(a);
+    try v1.appendSlice(a, "ZNRO");
+    var one: [4]u8 = undefined;
+    std.mem.writeInt(u32, &one, 1, .little);
+    try v1.appendSlice(a, &one);
+    try v1.appendSlice(a, bytes[16..]);
+    var old = try decode(a, v1.items);
+    defer old.deinit(a);
+    try std.testing.expectEqual(3, old.encoding.raw);
+    try std.testing.expectEqualSlices(f32, params, old.params);
+}
+
+test "a model keeps its Fourier encoding" {
+    const a = std.testing.allocator;
+    const data = @import("data.zig");
+    const x = [_]f32{ -2, 0, 4, 1, 1, 3 };
+    var enc = try data.Encoding.fit(a, 2, 3, &x, 3);
+    defer enc.deinit(a);
+    const s: Spec = .{ .inputs = enc.width(), .layers = &.{.{ .width = 1, .act = .identity }}, .loss = .mse };
+    const params = try a.alloc(f32, s.paramCount());
+    defer a.free(params);
+    spec_mod.initParams(s, 4, params);
+    const bytes = try encode(a, enc, s, params);
+    defer a.free(bytes);
+    var m = try decode(a, bytes);
+    defer m.deinit(a);
+    try std.testing.expectEqual(3, m.encoding.fourier);
+    try std.testing.expectEqualSlices(f32, enc.lo, m.encoding.lo);
+    try std.testing.expectEqualSlices(f32, enc.hi, m.encoding.hi);
+    var e1: [14]f32 = undefined;
+    var e2: [14]f32 = undefined;
+    enc.apply(&.{ 1, 2 }, &e1);
+    m.encoding.apply(&.{ 1, 2 }, &e2);
+    try std.testing.expectEqualSlices(f32, &e1, &e2);
+    try std.testing.expectError(error.Truncated, decode(a, bytes[0 .. bytes.len - 4]));
 }

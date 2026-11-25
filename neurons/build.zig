@@ -15,35 +15,8 @@ pub fn build(b: *std.Build) void {
     const vulkan = b.dependency("vulkan", .{
         .registry = b.dependency("vulkan_headers", .{}).path("registry/vk.xml"),
     }).module("vulkan-zig");
-    const gpu = b.createModule(.{
-        .root_source_file = zstrata_dep.path("src/gpu.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{.{ .name = "vulkan", .module = vulkan }},
-    });
-
-    // The pool straight from its file: zstrata's library module would put
-    // lib/simd.zig in a second module next to gpu.zig's own import of it.
-    const pool = b.createModule(.{
-        .root_source_file = zstrata_dep.path("src/cpu/pool.zig"),
-        .target = target,
-        .optimize = optimize,
-    });
-
     // The library other projects import as "zneuro".
-    const mod = b.addModule("zneuro", .{
-        .root_source_file = b.path("src/root.zig"),
-        .target = target,
-        .optimize = optimize,
-        .link_libc = true,
-        .imports = &.{
-            .{ .name = "pool", .module = pool },
-            .{ .name = "gpu", .module = gpu },
-        },
-    });
-    for (shaders) |name| {
-        mod.addAnonymousImport(b.fmt("{s}.spv", .{name}), .{ .root_source_file = compileShader(b, name) });
-    }
+    const mod = libModule(b, zstrata_dep, vulkan, target, optimize, true);
 
     const exe = b.addExecutable(.{ .name = "zneuro", .root_module = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
@@ -93,6 +66,52 @@ pub fn build(b: *std.Build) void {
 
     const check = b.addTest(.{ .root_module = mod });
     b.step("check", "Type-check without running").dependOn(&check.step);
+
+    // The capability gate: what zneuro is measured to do (src/capability.zig).
+    // Always ReleaseFast, whatever -Doptimize says: it trains real networks.
+    const fast = libModule(b, zstrata_dep, vulkan, target, .ReleaseFast, false);
+    const cap = b.addTest(.{ .root_module = b.createModule(.{
+        .root_source_file = b.path("src/capability.zig"),
+        .target = target,
+        .optimize = .ReleaseFast,
+        .imports = &.{.{ .name = "zneuro", .module = fast }},
+    }) });
+    const run_cap = b.addRunArtifact(cap);
+    run_cap.has_side_effects = true;
+    b.step("capability", "The capability gate: train real problems, check measured abilities (ReleaseFast)").dependOn(&run_cap.step);
+}
+
+/// The zneuro module (pool, Vulkan layer, compiled shaders) at one optimize
+/// mode; `public` registers it as the package's "zneuro" module.
+fn libModule(b: *std.Build, zstrata_dep: *std.Build.Dependency, vulkan: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, public: bool) *std.Build.Module {
+    const gpu = b.createModule(.{
+        .root_source_file = zstrata_dep.path("src/gpu.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "vulkan", .module = vulkan }},
+    });
+    // The pool straight from its file: zstrata's library module would put
+    // lib/simd.zig in a second module next to gpu.zig's own import of it.
+    const pool = b.createModule(.{
+        .root_source_file = zstrata_dep.path("src/cpu/pool.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const opts: std.Build.Module.CreateOptions = .{
+        .root_source_file = b.path("src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+        .imports = &.{
+            .{ .name = "pool", .module = pool },
+            .{ .name = "gpu", .module = gpu },
+        },
+    };
+    const mod = if (public) b.addModule("zneuro", opts) else b.createModule(opts);
+    for (shaders) |name| {
+        mod.addAnonymousImport(b.fmt("{s}.spv", .{name}), .{ .root_source_file = compileShader(b, name) });
+    }
+    return mod;
 }
 
 /// shaders/<name>.comp -> SPIR-V with glslc from `$VKPREFIX/bin` (default: the per-user shaderc

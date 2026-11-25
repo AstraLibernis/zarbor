@@ -12,8 +12,24 @@ Status and milestones: `docs/PLAN.md`. Numbers: `docs/measurements.md`.
 
 ```
 zig build test                 # reference, gradient checks, GPU smoke test
+zig build capability           # what zneuro can do: real problems trained and scored (ReleaseFast, ~20 s)
 zig build run -- info          # which GPU it would use
 ```
+
+## Try it on a problem with a known answer
+
+```
+zneuro challenge spirals 8                     # which of 8 spiral arms a point is on
+zneuro challenge maze 16                       # wall or open in a 16x16 maze: 69% of pixels from raw x, y
+zneuro challenge maze 16 --fourier 6 --layers 128,128,128 --schedule cosine   # 99.5%
+zneuro challenge galaxy 8 --fourier 6 --layers 128,128,128 --schedule cosine  # 4 windings
+```
+
+Every `zneuro train` option works here too: try a setting on a challenge
+first, then use it on your own data. The capability gate
+(`src/capability.zig`) holds the measured abilities and the known limits.
+A change that loses an ability fails it; one that moves a limit is news for
+docs/PLAN.md.
 
 ## Train on any data
 
@@ -33,6 +49,7 @@ zneuro predict model.zn new.csv          # outputs, or error and share right if 
 | `--weight-decay W` | 0 | decoupled (AdamW): every step pulls each parameter toward zero by lr·W·w |
 | `--dropout D` | 0 | while training, each hidden output is zeroed with chance D (kept ones scaled by 1/(1-D)); predictions use the whole network |
 | `--schedule constant\|step:EVERY:FACTOR\|cosine[:MIN]` | constant | learning rate times FACTOR every EVERY steps, or half a cosine down to MIN of it |
+| `--fourier F` | 0 | each input scaled to [-1, 1] by the data's range, plus sin and cos at F doubling frequencies; saved with the model, so `predict` applies it |
 | `--loss mse\|softmax\|softmax:A,B` | mse | numbers, one choice among the targets, or several choices |
 | `--lr --batch --steps --seed` | 0.003, 32, 20000, 1 | nudge size, examples per nudge, most nudges |
 | `--holdout 0.1` | 0.1 | share held back to watch; 0 turns early stopping off |
@@ -50,6 +67,10 @@ const zneuro = b.dependency("zneuro", .{ .target = target, .optimize = optimize 
 
 | Method | Module | For |
 | --- | --- | --- |
+| The whole training path in one call: encode, build, fit, keep what predicting needs | `recipe.train` (`Recipe`, `Trained`) | every problem: what `zneuro train` and `challenge` use |
+| Input encoding: scaled inputs plus Fourier bands, kept in the model | `data.Encoding` | fine detail from few inputs (pictures, mazes, positions) |
+| Problems with known answers and exact scores, as ladders | `challenges` | trying a setting; the capability gate |
+| Build a whole from parts the network scored, with your exact fit check: greedy or beam | `assemble.greedy`, `assemble.beam` | packings, placements, anything built piece by piece |
 | Train with shuffling, a held-back part, early stopping, best point kept | `fit.fit` | every problem |
 | Shuffle, split, augment by index maps (symmetries), replay window of rounds | `data` | preparing data; loops that make their own data |
 | Snapshot and restore the whole trainer (both backends) | `Trainer.snapshot`, `save`, `restore` | keeping the best point; refusing a worse network (ratchet) |

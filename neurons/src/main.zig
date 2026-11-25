@@ -12,6 +12,7 @@ const Pool = zneuro.cpu.Pool;
 const usage =
     \\usage: zneuro train DATA.csv --inputs N [options]   train on any data (see zneuro train)
     \\       zneuro predict MODEL DATA.csv                 use a trained model
+    \\       zneuro challenge spirals|maze|galaxy LEVEL [train options]   a known answer, scored
     \\       zneuro info
     \\       zneuro place [--out FILE]   short trials vs long measurements of CPU and
     \\                                   card on a grid of shapes; optionally save the trials
@@ -55,6 +56,8 @@ pub fn main(init: std.process.Init) !void {
         try place(init, out, path);
     } else if (std.mem.eql(u8, cmd, "train")) {
         try @import("cli_train.zig").train(init, out, argv[2..]);
+    } else if (std.mem.eql(u8, cmd, "challenge")) {
+        try @import("cli_train.zig").challenge(init, out, argv[2..]);
     } else if (std.mem.eql(u8, cmd, "predict")) {
         try @import("cli_train.zig").predict(init, out, argv[2..]);
     } else if (std.mem.eql(u8, cmd, "bench")) {

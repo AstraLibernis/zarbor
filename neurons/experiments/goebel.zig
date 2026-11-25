@@ -147,33 +147,28 @@ fn features(p: Part, k: u32, out: []f32) void {
 }
 
 /// Greedy build from scores: best first, keep what fits. Returns how many
-/// were placed (stops at the target) and how many of them the formula has.
-fn build(gpa: Allocator, k: u32, cand: []const Part, score: []const f32, truth: []const Part, placed: *std.ArrayList(Part)) !struct { placed: usize, right: usize } {
-    const order = try gpa.alloc(usize, cand.len);
-    defer gpa.free(order);
-    for (order, 0..) |*o, i| o.* = i;
-    std.mem.sort(usize, order, score, struct {
-        fn lt(sc: []const f32, a: usize, b: usize) bool {
-            return sc[a] > sc[b] or (sc[a] == sc[b] and a < b);
-        }
-    }.lt);
-    const target = k * k + extra(k);
-    placed.clearRetainingCapacity();
-    for (order) |i| {
-        if (placed.items.len == target) break;
-        const p = cand[i];
-        for (placed.items) |q| {
-            if (overlap(p, q)) break;
-        } else try placed.append(gpa, p);
+/// The exact check for `zneuro.assemble`: a candidate fits when it overlaps
+/// no square placed so far (every candidate is inside the box already).
+const Fit = struct {
+    cand: []const Part,
+
+    pub fn fits(f: Fit, placed: []const usize, part: usize) bool {
+        const p = f.cand[part];
+        for (placed) |q| if (overlap(p, f.cand[q])) return false;
+        return true;
     }
+};
+
+/// How many placed parts the formula has.
+fn formulaParts(cand: []const Part, placed: []const usize, truth: []const Part) usize {
     var right: usize = 0;
-    for (placed.items) |p| for (truth) |t| {
-        if (same(p, t)) {
+    for (placed) |i| for (truth) |t| {
+        if (same(cand[i], t)) {
             right += 1;
             break;
         }
     };
-    return .{ .placed = placed.items.len, .right = right };
+    return right;
 }
 
 const k_lo = 2;
@@ -184,13 +179,26 @@ fn isTest(k: u32) bool {
     return std.mem.findScalar(u32, &test_ks, k) != null;
 }
 
-const Setting = struct { name: []const u8, act: zn.spec.Activation, widths: []const u32 };
+const Setting = struct { name: []const u8, recipe: zn.recipe.Recipe };
 const settings = [_]Setting{
-    .{ .name = "relu 128x3 + cosine", .act = .relu, .widths = &.{ 128, 128, 128 } },
-    .{ .name = "relu 256x4 + cosine", .act = .relu, .widths = &.{ 256, 256, 256, 256 } },
-    .{ .name = "softplus 128x3 + cosine", .act = .softplus, .widths = &.{ 128, 128, 128 } },
+    .{ .name = "relu 128x3 + cosine", .recipe = .{ .layers = &.{ 128, 128, 128 }, .steps = 40_000, .batch = 64, .schedule = .{ .cosine = .{} } } },
+    .{ .name = "softplus 128x3 + cosine", .recipe = .{ .layers = &.{ 128, 128, 128 }, .act = .softplus, .steps = 40_000, .batch = 64, .schedule = .{ .cosine = .{} } } },
 };
 const seeds = 3;
+
+/// The builders compared on the same scores.
+const Builder = enum {
+    greedy,
+    repair,
+
+    fn run(b: Builder, gpa: Allocator, f: Fit, sc: []const f32, target: usize) !zn.assemble.Result {
+        return switch (b) {
+            .greedy => zn.assemble.greedy(gpa, f, sc, target),
+            .repair => zn.assemble.repair(gpa, f, sc, target, .{ .tries = 64, .rounds = 64 }),
+        };
+    }
+};
+const builders = [_]Builder{ .greedy, .repair };
 
 fn writeCsv(w: *std.Io.Writer, k: u32, parts: []const Part) !void {
     // Spread every centre by 1 + 1e-8 about the origin: touching squares
@@ -254,18 +262,15 @@ pub fn main(init: std.process.Init) !void {
 
     // The formula itself through the builder (scores = labels): the
     // builder can win every size when the network is perfect.
-    {
-        var placed: std.ArrayList(Part) = .empty;
-        defer placed.deinit(gpa);
-        for (k_lo..k_hi + 1) |ku| {
-            const k: u32 = @intCast(ku);
-            const sc = try arena.alloc(f32, cand[k].len);
-            for (sc, label[k]) |*v, l| v.* = if (l) 1 else 0;
-            const b = try build(gpa, k, cand[k], sc, truth[k], &placed);
-            if (b.placed != truth[k].len or b.right != truth[k].len) return error.PerfectScoresDoNotBuild;
-        }
-        try out.print("perfect scores rebuild every size\n", .{});
+    for (k_lo..k_hi + 1) |ku| {
+        const k: u32 = @intCast(ku);
+        const sc = try arena.alloc(f32, cand[k].len);
+        for (sc, label[k]) |*v, l| v.* = if (l) 1 else -1;
+        var b = try zn.assemble.greedy(gpa, Fit{ .cand = cand[k] }, sc, truth[k].len);
+        defer b.deinit(gpa);
+        if (!b.complete or formulaParts(cand[k], b.placed, truth[k]) != truth[k].len) return error.PerfectScoresDoNotBuild;
     }
+    try out.print("perfect scores rebuild every size\n", .{});
 
     const x = try arena.alloc(f32, rows * inputs);
     const y = try arena.alloc(f32, rows * 2);
@@ -294,61 +299,59 @@ pub fn main(init: std.process.Init) !void {
     var won_any: [k_hi + 1]bool = @splat(false);
 
     const groups = [_]zn.spec.Group{.{ .start = 0, .len = 2 }};
-    var placed: std.ArrayList(Part) = .empty;
-    defer placed.deinit(gpa);
+    const pool = try zn.cpu.Pool.init(gpa, 0);
+    defer pool.deinit();
+    var won_total: [builders.len]usize = @splat(0);
     for (settings) |st| {
-        try out.print("\n## {s}\n\n| seed | train k won | test k: placed/target (formula parts) |\n| --- | ---: | --- |\n", .{st.name});
+        try out.print("\n## {s}\n\n| seed | builder | training sizes won | unseen k: placed/target (formula parts) |\n| --- | --- | ---: | --- |\n", .{st.name});
         for (0..seeds) |seed| {
-            var layers: [8]zn.spec.Layer = undefined;
-            for (st.widths, 0..) |wd, l| layers[l] = .{ .width = wd, .act = st.act };
-            layers[st.widths.len] = .{ .width = 2, .act = .identity };
-            const s: zn.Spec = .{ .inputs = inputs, .layers = layers[0 .. st.widths.len + 1], .loss = .{ .softmax_groups = &groups } };
-            const xs = try gpa.dupe(f32, x);
-            defer gpa.free(xs);
-            const ys = try gpa.dupe(f32, y);
-            defer gpa.free(ys);
-            const pool = try zn.cpu.Pool.init(gpa, 0);
-            defer pool.deinit();
-            const lr = [_]f32{0.003};
-            var t: zn.Trainer = try .init(gpa, io, s, &lr, 200 + seed, .{ .backend = .cpu, .pool = pool });
-            defer t.deinit();
-            _ = try zn.fit.fit(gpa, &t, xs, ys, rows, .{ .steps = 40_000, .batch = 64, .seed = seed, .holdout = 0.1, .schedule = .{ .cosine = .{} }, .lr = &lr });
-            const params = try gpa.alloc(f32, s.paramCount());
-            defer gpa.free(params);
-            try t.readParams(params);
-            const acts = try gpa.alloc(f32, s.totalWidth());
-            defer gpa.free(acts);
-
-            var train_won: usize = 0;
-            var line: std.Io.Writer.Allocating = .init(gpa);
-            defer line.deinit();
+            var r = st.recipe;
+            r.seed = 200 + seed;
+            var tr = try zn.recipe.train(gpa, io, r, .{ .softmax_groups = &groups }, x, y, inputs, 2, rows, .{ .pool = pool });
+            defer tr.deinit(gpa);
+            // Scores once per size, then every builder on the same scores.
+            var scores: [k_hi + 1][]f32 = undefined;
             for (k_lo..k_hi + 1) |ku| {
                 const k: u32 = @intCast(ku);
                 const n_c = cand[k].len;
-                const fx = try gpa.alloc(f32, n_c * inputs);
-                defer gpa.free(fx);
+                const fx = try arena.alloc(f32, n_c * inputs);
                 for (cand[k], 0..) |c, i| features(c, k, fx[i * inputs ..][0..inputs]);
-                const o = try gpa.alloc(f32, n_c * 2);
-                defer gpa.free(o);
-                zn.cpu.forward(s, params, fx, n_c, o, acts);
-                const sc = try gpa.alloc(f32, n_c);
-                defer gpa.free(sc);
-                for (sc, 0..) |*v, i| v.* = o[2 * i + 1] - o[2 * i];
-                const b = try build(gpa, k, cand[k], sc, truth[k], &placed);
-                const target = truth[k].len;
-                const won = b.placed == target;
-                if (isTest(k)) {
-                    try line.writer.print(" {d}: {d}/{d} ({d}){s};", .{ k, b.placed, target, b.right, if (won) " WON" else "" });
-                } else if (won) train_won += 1;
-                if (won and !won_any[k]) {
-                    won_any[k] = true;
-                    try writeCsv(&csv.writer, k, placed.items);
-                }
+                const o = try arena.alloc(f32, n_c * 2);
+                try tr.predict(gpa, fx, n_c, o);
+                scores[k] = try arena.alloc(f32, n_c);
+                for (scores[k], 0..) |*v, i| v.* = o[2 * i + 1] - o[2 * i];
             }
-            try out.print("| {d} | {d}/{d} |{s} |\n", .{ seed, train_won, k_hi - k_lo + 1 - test_ks.len, line.written() });
-            try out.flush();
+            for (builders, 0..) |bd, bi| {
+                var train_won: usize = 0;
+                var line: std.Io.Writer.Allocating = .init(gpa);
+                defer line.deinit();
+                for (k_lo..k_hi + 1) |ku| {
+                    const k: u32 = @intCast(ku);
+                    // Repair costs up to tries x rounds builds: unseen sizes only.
+                    if (bd == .repair and !isTest(k)) continue;
+                    var b = try bd.run(gpa, .{ .cand = cand[k] }, scores[k], truth[k].len);
+                    defer b.deinit(gpa);
+                    if (isTest(k)) {
+                        try line.writer.print(" {d}: {d}/{d} ({d}){s};", .{ k, b.placed.len, truth[k].len, formulaParts(cand[k], b.placed, truth[k]), if (b.complete) " WON" else "" });
+                        if (b.complete) won_total[bi] += 1;
+                    } else if (b.complete) train_won += 1;
+                    if (b.complete and !won_any[k]) {
+                        won_any[k] = true;
+                        const parts = try arena.alloc(Part, b.placed.len);
+                        for (parts, b.placed) |*p, i| p.* = cand[k][i];
+                        try writeCsv(&csv.writer, k, parts);
+                    }
+                }
+                if (bd == .repair) {
+                    try out.print("| {d} | {t} | - |{s} |\n", .{ seed, bd, line.written() });
+                } else try out.print("| {d} | {t} | {d}/{d} |{s} |\n", .{ seed, bd, train_won, k_hi - k_lo + 1 - test_ks.len, line.written() });
+                try out.flush();
+            }
         }
     }
+    try out.print("\nunseen sizes won, over every setting and seed (of {d}):", .{settings.len * seeds * test_ks.len});
+    for (builders, won_total) |bd, n| try out.print(" {t} {d};", .{ bd, n });
+    try out.print("\n", .{});
     if (args.len > 1) {
         try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = args[1], .data = csv.written() });
         try out.print("\nwon packings written to {s}\n", .{args[1]});
