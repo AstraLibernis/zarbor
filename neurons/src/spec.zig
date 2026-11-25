@@ -119,12 +119,30 @@ pub const Spec = struct {
     }
 };
 
-/// Adam settings shared by every backend.
+/// The update rule.
+pub const Method = enum(u32) {
+    /// Adam with bias correction.
+    adam,
+    /// Plain gradient descent with momentum: m = momentum·m + g; w -= lr·m.
+    momentum,
+};
+
+/// Optimiser settings shared by every backend (named Adam for history).
 pub const Adam = struct {
     beta1: f32 = 0.9,
     beta2: f32 = 0.999,
     eps: f32 = 1e-8,
+    method: Method = .adam,
+    /// For `.momentum`: how much of the last step carries over.
+    momentum: f32 = 0.9,
+    /// Decoupled weight decay (AdamW): every step also moves each
+    /// parameter by -lr · weight_decay · w, pulling it toward zero.
+    /// Applied to every parameter, biases included. 0: off.
+    weight_decay: f32 = 0,
 };
+
+/// The same settings under their general name.
+pub const Optimizer = Adam;
 
 /// Fills one network's parameters: weights uniform in +-limit (He for ReLU
 /// layers, Glorot otherwise), biases zero. Same seed, same numbers, on every

@@ -202,6 +202,61 @@ test "same_start gives every network the same starting parameters, on both backe
     }
 }
 
+test "weight decay and the momentum method: CPU and card match the reference" {
+    const a = std.testing.allocator;
+    const reference = @import("reference.zig");
+    const s: Spec = .{ .inputs = 6, .layers = &.{ .{ .width = 14, .act = .relu }, .{ .width = 9, .act = .elu }, .{ .width = 3, .act = .identity } }, .loss = .mse };
+    var x: [36 * 6]f32 = undefined;
+    var y: [36 * 3]f32 = undefined;
+    var prng: std.Random.DefaultPrng = .init(8);
+    for (&x) |*v| v.* = prng.random().float(f32) - 0.5;
+    for (&y) |*v| v.* = prng.random().float(f32);
+    const dev: ?*vulkan.Device = vulkan.Device.init(a) catch null;
+    defer if (dev) |d| d.deinit(a);
+    const cfgs = [_]spec_mod.Adam{
+        .{ .weight_decay = 0.05 },
+        .{ .method = .momentum, .momentum = 0.8 },
+        .{ .method = .momentum, .momentum = 0.9, .weight_decay = 0.02 },
+    };
+    const lrs = [_]f32{ 0.02, 0.05 };
+    const n = 2 * s.paramCount();
+    for (cfgs) |cfg| {
+        var ref: reference.Trainer = try .init(a, s, &lrs, 6, cfg);
+        defer ref.deinit();
+        ref.setData(&x, &y, 36);
+        var l: [2]f32 = undefined;
+        try ref.train(5, 12, &l);
+        for ([_]Backend{ .cpu, .vk }) |b| {
+            if (b == .vk and dev == null) continue;
+            var t: Trainer = try .init(a, std.testing.io, s, &lrs, 6, .{ .backend = b, .device = dev, .adam = cfg });
+            defer t.deinit();
+            try t.setData(&x, &y, 36);
+            try t.train(5, 12, &l);
+            const p = try a.alloc(f32, n);
+            defer a.free(p);
+            try t.readParams(p);
+            for (ref.params, p) |r, c| try std.testing.expectApproxEqAbs(r, c, 1e-4 + 1e-3 * @abs(r));
+        }
+        // Weight decay really pulls toward zero: with no gradient (targets
+        // equal to outputs is hard to arrange), compare against decay off.
+        if (cfg.weight_decay > 0) {
+            var off_cfg = cfg;
+            off_cfg.weight_decay = 0;
+            var off: reference.Trainer = try .init(a, s, &lrs, 6, off_cfg);
+            defer off.deinit();
+            off.setData(&x, &y, 36);
+            try off.train(5, 12, &l);
+            var norm_on: f64 = 0;
+            var norm_off: f64 = 0;
+            for (ref.params, off.params) |w1, w0| {
+                norm_on += w1 * w1;
+                norm_off += w0 * w0;
+            }
+            try std.testing.expect(norm_on < norm_off);
+        }
+    }
+}
+
 test "both backends through one type agree after a few steps" {
     const a = std.testing.allocator;
     const s: Spec = .{ .inputs = 7, .layers = &.{ .{ .width = 12, .act = .tanh }, .{ .width = 3, .act = .identity } }, .loss = .mse };

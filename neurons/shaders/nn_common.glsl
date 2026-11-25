@@ -50,6 +50,9 @@ layout(push_constant) uniform Push {
     float beta2;
     float eps;
     float inv_b;     // 1 / B
+    uint method;     // 0 Adam, 1 momentum (spec.Method)
+    float momentum;  // momentum method: how much of the last step carries over
+    float weight_decay; // decoupled: w -= lr * weight_decay * w each step
 } pc;
 
 const uint NO_IN = 0xFFFFFFFFu;

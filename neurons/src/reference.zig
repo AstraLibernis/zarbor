@@ -173,10 +173,22 @@ pub fn Math(comptime T: type) type {
             const tf: T = @floatFromInt(t);
             const c1 = 1 / (1 - std.math.pow(T, b1, tf));
             const c2 = 1 / (1 - std.math.pow(T, b2, tf));
+            const wd: T = cfg.weight_decay;
+            const mo: T = cfg.momentum;
             for (params, grad, m, v) |*w, g, *mm, *vv| {
-                mm.* = b1 * mm.* + (1 - b1) * g;
-                vv.* = b2 * vv.* + (1 - b2) * g * g;
-                w.* -= lr * (mm.* * c1) / (@sqrt(vv.* * c2) + cfg.eps);
+                const step = switch (cfg.method) {
+                    .adam => blk: {
+                        mm.* = b1 * mm.* + (1 - b1) * g;
+                        vv.* = b2 * vv.* + (1 - b2) * g * g;
+                        break :blk (mm.* * c1) / (@sqrt(vv.* * c2) + cfg.eps);
+                    },
+                    .momentum => blk: {
+                        mm.* = mo * mm.* + g;
+                        break :blk mm.*;
+                    },
+                };
+                // Decoupled decay uses the weight before this step.
+                w.* -= lr * (step + wd * w.*);
             }
         }
     };

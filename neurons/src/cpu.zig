@@ -316,26 +316,50 @@ pub const Trainer = struct {
         const lrv: V = @splat(lr);
         const epsv: V = @splat(cfg.eps);
         const invv: V = @splat(inv);
+        const wdv: V = @splat(cfg.weight_decay);
+        const mov: V = @splat(cfg.momentum);
         var i = lo;
         while (i + n <= hi) : (i += n) {
             var gsum: V = @splat(0);
             for (0..t.n_chunks) |c| gsum += load(parts, c * t.pc + i);
             const g = gsum * invv;
-            const mm = b1 * load(t.m, base + i) + r1 * g;
-            const vv = b2 * load(t.v, base + i) + r2 * g * g;
-            t.m[base + i ..][0..n].* = mm;
-            t.v[base + i ..][0..n].* = vv;
-            t.params[base + i ..][0..n].* = load(t.params, base + i) - lrv * (mm * c1v) / (@sqrt(vv * c2v) + epsv);
+            const w = load(t.params, base + i);
+            const step = switch (cfg.method) {
+                .adam => blk: {
+                    const mm = b1 * load(t.m, base + i) + r1 * g;
+                    const vv = b2 * load(t.v, base + i) + r2 * g * g;
+                    t.m[base + i ..][0..n].* = mm;
+                    t.v[base + i ..][0..n].* = vv;
+                    break :blk (mm * c1v) / (@sqrt(vv * c2v) + epsv);
+                },
+                .momentum => blk: {
+                    const mm = mov * load(t.m, base + i) + g;
+                    t.m[base + i ..][0..n].* = mm;
+                    break :blk mm;
+                },
+            };
+            t.params[base + i ..][0..n].* = w - lrv * (step + wdv * w);
         }
         while (i < hi) : (i += 1) {
             var gsum: f32 = 0;
             for (0..t.n_chunks) |c| gsum += parts[c * t.pc + i];
             const g = gsum * inv;
-            const mm = cfg.beta1 * t.m[base + i] + (1 - cfg.beta1) * g;
-            const vv = cfg.beta2 * t.v[base + i] + (1 - cfg.beta2) * g * g;
-            t.m[base + i] = mm;
-            t.v[base + i] = vv;
-            t.params[base + i] -= lr * (mm * c1) / (@sqrt(vv * c2) + cfg.eps);
+            const w = t.params[base + i];
+            const step = switch (cfg.method) {
+                .adam => blk: {
+                    const mm = cfg.beta1 * t.m[base + i] + (1 - cfg.beta1) * g;
+                    const vv = cfg.beta2 * t.v[base + i] + (1 - cfg.beta2) * g * g;
+                    t.m[base + i] = mm;
+                    t.v[base + i] = vv;
+                    break :blk (mm * c1) / (@sqrt(vv * c2) + cfg.eps);
+                },
+                .momentum => blk: {
+                    const mm = cfg.momentum * t.m[base + i] + g;
+                    t.m[base + i] = mm;
+                    break :blk mm;
+                },
+            };
+            t.params[base + i] = w - lr * (step + cfg.weight_decay * w);
         }
     }
 

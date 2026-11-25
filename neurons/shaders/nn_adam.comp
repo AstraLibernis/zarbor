@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 //
-// One Adam step over every parameter of every network. Invocation: one
-// parameter. Same formula as the reference:
-// w -= lr * (m * c1) / (sqrt(v * c2) + eps).
+// One optimiser step over every parameter of every network. Invocation:
+// one parameter. Same formulas as the reference:
+//   Adam:     m = b1 m + (1-b1) g; v = b2 v + (1-b2) g^2;
+//             step = (m * c1) / (sqrt(v * c2) + eps)
+//   momentum: m = momentum m + g; step = m
+//   then      w -= lr * (step + weight_decay * w)   (decay on the old w)
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #include "nn_common.glsl"
@@ -14,9 +17,18 @@ void main() {
     uint q = gl_GlobalInvocationID.x + gl_GlobalInvocationID.y * gl_NumWorkGroups.x * 64u;
     if (q >= pc.P * pc.PC) return;
     float g = grad[q];
-    float mm = pc.beta1 * m[q] + (1.0 - pc.beta1) * g;
-    float vv = pc.beta2 * v[q] + (1.0 - pc.beta2) * g * g;
-    m[q] = mm;
-    v[q] = vv;
-    params[q] -= lr[q / pc.PC] * (mm * pc.c1) / (sqrt(vv * pc.c2) + pc.eps);
+    float w = params[q];
+    float step;
+    if (pc.method == 1u) {
+        float mm = pc.momentum * m[q] + g;
+        m[q] = mm;
+        step = mm;
+    } else {
+        float mm = pc.beta1 * m[q] + (1.0 - pc.beta1) * g;
+        float vv = pc.beta2 * v[q] + (1.0 - pc.beta2) * g * g;
+        m[q] = mm;
+        v[q] = vv;
+        step = (mm * pc.c1) / (sqrt(vv * pc.c2) + pc.eps);
+    }
+    params[q] = w - lr[q / pc.PC] * (step + pc.weight_decay * w);
 }

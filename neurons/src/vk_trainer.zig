@@ -54,6 +54,9 @@ const Push = extern struct {
     beta2: f32,
     eps: f32,
     inv_b: f32 = 0,
+    method: u32,
+    momentum: f32,
+    weight_decay: f32,
 };
 const no_in: u32 = 0xFFFF_FFFF;
 
@@ -216,6 +219,9 @@ pub const Trainer = struct {
             .beta1 = t.adam_cfg.beta1,
             .beta2 = t.adam_cfg.beta2,
             .eps = t.adam_cfg.eps,
+            .method = @backingInt(t.adam_cfg.method),
+            .momentum = t.adam_cfg.momentum,
+            .weight_decay = t.adam_cfg.weight_decay,
             .inv_b = 1 / @as(f32, @floatFromInt(t.batch)),
         };
     }
