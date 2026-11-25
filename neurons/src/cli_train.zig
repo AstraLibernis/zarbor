@@ -14,7 +14,12 @@ pub const train_usage =
     \\usage: zneuro train DATA.csv --inputs N [options]
     \\  the first N columns are inputs, the rest targets; a header line is skipped
     \\  --layers 64,64         hidden layer widths (default 64,64)
-    \\  --act relu|tanh        hidden activation (default relu: measured better)
+    \\  --act relu|tanh|leaky_relu|sigmoid|softplus|elu|identity
+    \\                         hidden activation (default relu: measured better than tanh)
+    \\  --optimizer adam|momentum  --momentum 0.9
+    \\  --weight-decay W       pull every weight toward zero each step (default 0)
+    \\  --schedule constant|step:EVERY:FACTOR|cosine[:MIN]
+    \\                         how the learning rate falls over the run
     \\  --loss mse|softmax|softmax:A,B,...
     \\                         mse for numbers; softmax for one choice among the
     \\                         targets, or several groups of A, B, ... targets
@@ -91,7 +96,26 @@ const TrainOpts = struct {
     ensemble: usize = 1,
     backend: zneuro.trainer.Backend = .cpu,
     out: []const u8 = "model.zn",
+    optimizer: zneuro.spec.Adam = .{},
+    schedule: zneuro.fit.Schedule = .constant,
 };
+
+/// "constant", "step:EVERY:FACTOR" or "cosine[:MIN]".
+fn parseSchedule(v: []const u8) !zneuro.fit.Schedule {
+    var it = std.mem.splitScalar(u8, v, ':');
+    const kind = it.next().?;
+    if (std.mem.eql(u8, kind, "constant")) return .constant;
+    if (std.mem.eql(u8, kind, "step")) {
+        const every = try std.fmt.parseInt(usize, it.next() orelse return error.BadSchedule, 10);
+        const factor = if (it.next()) |f| try std.fmt.parseFloat(f32, f) else 0.5;
+        return .{ .step = .{ .every = every, .factor = factor } };
+    }
+    if (std.mem.eql(u8, kind, "cosine")) {
+        const min = if (it.next()) |f| try std.fmt.parseFloat(f32, f) else 0;
+        return .{ .cosine = .{ .min_frac = min } };
+    }
+    return error.BadSchedule;
+}
 
 fn parseTrain(arena: Allocator, args: []const [:0]const u8) !TrainOpts {
     if (args.len == 0) return error.NoData;
@@ -141,6 +165,14 @@ fn parseTrain(arena: Allocator, args: []const [:0]const u8) !TrainOpts {
             o.backend = std.meta.stringToEnum(zneuro.trainer.Backend, v) orelse return error.BadBackend;
         } else if (std.mem.eql(u8, a, "--out")) {
             o.out = v;
+        } else if (std.mem.eql(u8, a, "--optimizer")) {
+            o.optimizer.method = std.meta.stringToEnum(zneuro.spec.Method, v) orelse return error.BadOptimizer;
+        } else if (std.mem.eql(u8, a, "--momentum")) {
+            o.optimizer.momentum = try std.fmt.parseFloat(f32, v);
+        } else if (std.mem.eql(u8, a, "--weight-decay")) {
+            o.optimizer.weight_decay = try std.fmt.parseFloat(f32, v);
+        } else if (std.mem.eql(u8, a, "--schedule")) {
+            o.schedule = try parseSchedule(v);
         } else return error.UnknownOption;
     }
     if (o.inputs == 0) return error.NoInputs;
@@ -202,7 +234,7 @@ pub fn train(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]cons
     defer if (pool) |p| p.deinit();
     const dev = if (o.backend == .vk) try zneuro.vulkan.Device.init(gpa) else null;
     defer if (dev) |d| d.deinit(gpa);
-    var t: zneuro.Trainer = try .init(gpa, io, s, lrs, o.seed, .{ .backend = o.backend, .pool = pool, .device = dev });
+    var t: zneuro.Trainer = try .init(gpa, io, s, lrs, o.seed, .{ .backend = o.backend, .pool = pool, .device = dev, .adam = o.optimizer });
     defer t.deinit();
 
     const t0 = std.Io.Clock.awake.now(io);
@@ -215,6 +247,8 @@ pub fn train(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]cons
         .check_every = o.check_every,
         .patience = o.patience,
         .keep_best = o.keep_best,
+        .schedule = o.schedule,
+        .lr = lrs,
     });
     const secs = @as(f64, @floatFromInt(t0.durationTo(std.Io.Clock.awake.now(io)).nanoseconds)) / 1e9;
 

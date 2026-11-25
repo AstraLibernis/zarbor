@@ -35,6 +35,33 @@ pub const Options = struct {
     /// End at the best checked point (restores the trainer's state there),
     /// not at the last.
     keep_best: bool = true,
+    /// How the learning rate changes over the run (applied every
+    /// `check_every` steps). Needs `lr`.
+    schedule: Schedule = .constant,
+    /// The learning rates the trainer was made with, one per network: the
+    /// schedule scales these. Required unless the schedule is constant.
+    lr: ?[]const f32 = null,
+};
+
+pub const Schedule = union(enum) {
+    constant,
+    /// Multiply the rate by `factor` every `every` steps.
+    step: struct { every: usize, factor: f32 = 0.5 },
+    /// Follow half a cosine from the full rate down to `min_frac` of it
+    /// over all the steps.
+    cosine: struct { min_frac: f32 = 0 },
+
+    /// The share of the starting rate at step `s` of `total`.
+    pub fn factor(sc: Schedule, s: usize, total: usize) f32 {
+        return switch (sc) {
+            .constant => 1,
+            .step => |st| std.math.pow(f32, st.factor, @floatFromInt(s / @max(1, st.every))),
+            .cosine => |c| blk: {
+                const u = @as(f32, @floatFromInt(s)) / @as(f32, @floatFromInt(@max(1, total)));
+                break :blk c.min_frac + (1 - c.min_frac) * 0.5 * (1 + @cos(std.math.pi * u));
+            },
+        };
+    }
 };
 
 pub const Report = struct {
@@ -70,7 +97,12 @@ pub fn fit(gpa: Allocator, t: *Trainer, x: []f32, y: []f32, rows: usize, opts: O
     defer gpa.free(params);
 
     var rep: Report = .{ .steps = 0, .stopped_early = false, .best_step = 0, .held_loss = std.math.nan(f32), .train_loss = 0 };
-    if (opts.holdout == 0 or sp.held_rows == 0) {
+    const watching = opts.holdout > 0 and sp.held_rows > 0;
+    const scheduled = opts.schedule != .constant;
+    if (scheduled and (opts.lr == null or opts.lr.?.len != pop)) return error.ScheduleNeedsLr;
+    const scaled = try gpa.alloc(f32, pop);
+    defer gpa.free(scaled);
+    if (!watching and !scheduled) {
         try t.train(opts.steps, opts.batch, last);
         rep.steps = opts.steps;
         rep.best_step = opts.steps;
@@ -81,8 +113,17 @@ pub fn fit(gpa: Allocator, t: *Trainer, x: []f32, y: []f32, rows: usize, opts: O
         var misses: u8 = 0;
         while (rep.steps < opts.steps and misses < opts.patience) {
             const chunk = @min(opts.check_every, opts.steps - rep.steps);
+            if (scheduled) {
+                const f = opts.schedule.factor(rep.steps, opts.steps);
+                for (scaled, opts.lr.?) |*o, base| o.* = base * f;
+                try t.setLr(scaled);
+            }
             try t.train(chunk, opts.batch, last);
             rep.steps += chunk;
+            if (!watching) {
+                rep.best_step = rep.steps;
+                continue;
+            }
             try t.readParams(params);
             const held = (try eval.best(gpa, s, params, sp.held_x, sp.held_y, sp.held_rows)).loss;
             if (held < best) {
@@ -95,8 +136,10 @@ pub fn fit(gpa: Allocator, t: *Trainer, x: []f32, y: []f32, rows: usize, opts: O
             } else misses += 1;
         }
         rep.stopped_early = rep.steps < opts.steps;
-        rep.held_loss = best;
-        if (opts.keep_best) if (best_state) |*st| try t.restore(st);
+        if (watching) {
+            rep.held_loss = best;
+            if (opts.keep_best) if (best_state) |*st| try t.restore(st);
+        }
     }
     try t.readParams(params);
     rep.train_loss = try eval.loss(gpa, s, params[0..s.paramCount()], sp.train_x, sp.train_y, sp.train_rows);
@@ -131,6 +174,35 @@ test "early stopping stops when held-back error turns up, and keep_best ends at 
     try t.readParams(p);
     const held_now = try eval.loss(a, s, p, sp.held_x, sp.held_y, sp.held_rows);
     try std.testing.expectApproxEqAbs(rep.held_loss, held_now, 1e-5);
+}
+
+test "schedules: step halves on time, cosine goes from full to the floor" {
+    const st: Schedule = .{ .step = .{ .every = 100, .factor = 0.5 } };
+    try std.testing.expectEqual(1.0, st.factor(99, 1000));
+    try std.testing.expectEqual(0.5, st.factor(100, 1000));
+    try std.testing.expectEqual(0.25, st.factor(250, 1000));
+    const co: Schedule = .{ .cosine = .{ .min_frac = 0.1 } };
+    try std.testing.expectApproxEqAbs(1.0, co.factor(0, 1000), 1e-6);
+    try std.testing.expectApproxEqAbs(0.55, co.factor(500, 1000), 1e-6);
+    try std.testing.expectApproxEqAbs(0.1, co.factor(1000, 1000), 1e-6);
+}
+
+test "fit applies the schedule to the trainer's rates" {
+    const a = std.testing.allocator;
+    const zn = @import("root.zig");
+    const s: zn.Spec = .{ .inputs = 2, .layers = &.{ .{ .width = 6, .act = .relu }, .{ .width = 1, .act = .identity } }, .loss = .mse };
+    var x = [_]f32{ 0, 0, 0, 1, 1, 0, 1, 1 };
+    var y = [_]f32{ 0, 1, 1, 0 };
+    const base = [_]f32{ 0.04, 0.02 };
+    var t: Trainer = try .init(a, std.testing.io, s, &base, 3, .{ .backend = .cpu });
+    defer t.deinit();
+    // Last chunk starts at step 900 of 1000: cosine there is 0.0245 of full.
+    _ = try fit(a, &t, &x, &y, 4, .{ .steps = 1000, .batch = 4, .check_every = 100, .schedule = .{ .cosine = .{} }, .lr = &base });
+    const f = (Schedule{ .cosine = .{} }).factor(900, 1000);
+    try std.testing.expectApproxEqAbs(0.04 * f, t.cpu.lr[0], 1e-7);
+    try std.testing.expectApproxEqAbs(0.02 * f, t.cpu.lr[1], 1e-7);
+    // A schedule without the starting rates is refused.
+    try std.testing.expectError(error.ScheduleNeedsLr, fit(a, &t, &x, &y, 4, .{ .steps = 10, .schedule = .{ .cosine = .{} } }));
 }
 
 test "without a holdout, fit trains every step" {

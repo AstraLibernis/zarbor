@@ -370,6 +370,12 @@ pub const Trainer = struct {
         try t.download(.params, std.mem.sliceAsBytes(out));
     }
 
+    /// New learning rates, one per network (takes effect from the next step).
+    pub fn setLr(t: *Trainer, lr: []const f32) !void {
+        std.debug.assert(lr.len == t.pop);
+        try t.upload(.lr, std.mem.sliceAsBytes(lr));
+    }
+
     /// Copies the learning state (parameters, Adam moments, step) out.
     pub fn saveState(t: *Trainer, params: []f32, m: []f32, v: []f32, step: *u32) !void {
         std.debug.assert(params.len == t.pop * t.pc and m.len == params.len and v.len == params.len);

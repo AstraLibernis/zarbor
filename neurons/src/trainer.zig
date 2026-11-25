@@ -66,6 +66,18 @@ pub const Trainer = union(Backend) {
         };
     }
 
+    /// New learning rates, one per network, from the next step on (for
+    /// schedules). The trainer keeps no record of the old ones.
+    pub fn setLr(t: *Trainer, lr: []const f32) !void {
+        switch (t.*) {
+            .cpu => |*b| {
+                std.debug.assert(lr.len == b.pop);
+                @memcpy(b.lr, lr);
+            },
+            .vk => |*b| try b.setLr(lr),
+        }
+    }
+
     /// The CPU backend borrows the data; the card copies it.
     pub fn setData(t: *Trainer, x: []const f32, y: []const f32, rows: usize) !void {
         switch (t.*) {
