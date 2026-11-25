@@ -6,8 +6,12 @@
 //! CPU thread and the card, placed by trial):
 //!
 //!   before  the which-option guide before the speed x accuracy map
-//!   fast    the fastest setting near the best (gradients combo fronts;
-//!           for boards: small blocks, no dropout, docs/PLAN.md shapeproof)
+//!   fast    the fastest setting whose error is near the best's, timed
+//!           where it runs here (gradients combo fronts are CPU-only: on
+//!           the card an ensemble trains as one population, nearly free).
+//!           The first picks (2026-11-25) failed that test on galaxy 8
+//!           (64x2: 4.6x the error) and on boards (4,4 blocks lost the x
+//!           and star rules), so those keep the old setting.
 //!   best    the most accurate setting measured
 //!
 //! Each setting runs as its own pass, so each has its own wall time. One
@@ -137,18 +141,18 @@ const items = [_]Item{
     .{ .name = "spirals 8 arms", .challenge = .{ .kind = .spirals, .level = 8 }, .before = sharp_before, .fast = sharp_fast, .best = sharp_best },
     .{ .name = "maze 8", .challenge = .{ .kind = .maze, .level = 8 }, .before = fine_before, .fast = fine_fast, .best = fine_best },
     .{ .name = "maze 16", .challenge = .{ .kind = .maze, .level = 16 }, .before = fine_before, .fast = fine_fast, .best = fine_best },
-    .{ .name = "galaxy 2", .challenge = .{ .kind = .galaxy, .level = 2 }, .before = fine_before, .fast = fine_fast_p50, .best = fine_best },
-    .{ .name = "galaxy 8", .challenge = .{ .kind = .galaxy, .level = 8 }, .before = fine_before, .fast = fine_fast_p50, .best = fine_best },
+    .{ .name = "galaxy 2", .challenge = .{ .kind = .galaxy, .level = 2 }, .before = fine_before, .fast = fine_before, .best = fine_best },
+    .{ .name = "galaxy 8", .challenge = .{ .kind = .galaxy, .level = 8 }, .before = fine_before, .fast = fine_before, .best = fine_best },
     .{ .name = "noisy 3 (300 rows)", .challenge = .{ .kind = .noisy, .level = 3 }, .before = noisy_before, .fast = noisy_fast, .best = noisy_best },
-    .{ .name = "smooth 20 (20k rows)", .challenge = .{ .kind = .smooth, .level = 20 }, .before = smooth_before, .fast = smooth_fast, .best = smooth_best },
-    .{ .name = "life 8x8", .challenge = board(.life, 8), .before = grid_before, .fast = grid_fast, .best = grid_best },
-    .{ .name = "life 16x16", .challenge = board(.life, 16), .before = grid_before, .fast = grid_fast, .best = grid_best },
-    .{ .name = "life 32x32", .challenge = board(.life, 32), .before = grid_before, .fast = grid_fast, .best = grid_best },
-    .{ .name = "rule: square (Life)", .challenge = board(.rule, 0), .before = grid_before, .fast = grid_fast, .best = grid_best },
-    .{ .name = "rule: plus", .challenge = board(.rule, 1), .before = grid_before, .fast = grid_fast, .best = grid_best },
-    .{ .name = "rule: x", .challenge = board(.rule, 2), .before = grid_before, .fast = grid_fast, .best = grid_best },
-    .{ .name = "rule: star, reach 2", .challenge = board(.rule, 3), .before = grid_before, .fast = grid_fast, .best = grid_best },
-    .{ .name = "rule: wind", .challenge = board(.rule, 4), .before = grid_before, .fast = grid_fast, .best = grid_best },
+    .{ .name = "smooth 20 (20k rows)", .challenge = .{ .kind = .smooth, .level = 20 }, .before = smooth_before, .fast = smooth_before, .best = smooth_best },
+    .{ .name = "life 8x8", .challenge = board(.life, 8), .before = grid_before, .fast = grid_before, .best = grid_best },
+    .{ .name = "life 16x16", .challenge = board(.life, 16), .before = grid_before, .fast = grid_before, .best = grid_best },
+    .{ .name = "life 32x32", .challenge = board(.life, 32), .before = grid_before, .fast = grid_before, .best = grid_best },
+    .{ .name = "rule: square (Life)", .challenge = board(.rule, 0), .before = grid_before, .fast = grid_before, .best = grid_best },
+    .{ .name = "rule: plus", .challenge = board(.rule, 1), .before = grid_before, .fast = grid_before, .best = grid_best },
+    .{ .name = "rule: x", .challenge = board(.rule, 2), .before = grid_before, .fast = grid_before, .best = grid_best },
+    .{ .name = "rule: star, reach 2", .challenge = board(.rule, 3), .before = grid_before, .fast = grid_before, .best = grid_best },
+    .{ .name = "rule: wind", .challenge = board(.rule, 4), .before = grid_before, .fast = grid_before, .best = grid_best },
 };
 
 const Variant = enum { before, fast, best };
