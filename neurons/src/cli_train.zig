@@ -302,7 +302,7 @@ pub fn train(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]cons
 }
 
 pub const challenge_usage =
-    \\usage: zneuro challenge spirals|maze|galaxy|noisy|smooth|life LEVEL [--rows N] [train options]
+    \\usage: zneuro challenge spirals|maze|galaxy|noisy|smooth|life|rule LEVEL [--rows N] [train options]
     \\  a problem with a known answer, trained with the same options as
     \\  `zneuro train` (no DATA, --inputs or --loss) and scored exactly:
     \\  spirals LEVEL arms: share of test points right
@@ -312,6 +312,8 @@ pub const challenge_usage =
     \\  smooth LEVEL x 1000 clean rows, 4 inputs: error share
     \\  life LEVEL x LEVEL board, next generation: cells right, boards entirely right
     \\       e.g. zneuro challenge life 8 --blocks 16,16 --layers none
+    \\  rule LEVEL = 0 square (Life), 1 plus, 2 x, 3 star reach 2, 4 wind; 10x10 boards
+    \\       e.g. zneuro challenge rule 3 --blocks 8,8 --layers none --batch 16
     \\  --rows N               training rows for the pictures (default 20000; 5000 test rows)
     \\  e.g. zneuro challenge maze 16 --fourier 6 --layers 128,128,128 --schedule cosine
     \\

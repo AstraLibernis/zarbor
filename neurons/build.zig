@@ -72,21 +72,21 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{.{ .name = "zneuro", .module = mod }},
     }) });
-    b.step("patches", "Build the patch-shape experiment (run zig-out/bin/patches)").dependOn(&b.addInstallArtifact(patches, .{}).step);
+    b.step("patches", "Build the patch-shape experiment (run zig-out/bin/patches [maps])").dependOn(&b.addInstallArtifact(patches, .{}).step);
     const blockspeed = b.addExecutable(.{ .name = "blockspeed", .root_module = b.createModule(.{
         .root_source_file = b.path("experiments/blockspeed.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{.{ .name = "zneuro", .module = mod }},
     }) });
-    b.step("blockspeed", "Build the block timing table (run zig-out/bin/blockspeed)").dependOn(&b.addInstallArtifact(blockspeed, .{}).step);
+    b.step("blockspeed", "Build the block timing tables (run zig-out/bin/blockspeed [fill])").dependOn(&b.addInstallArtifact(blockspeed, .{}).step);
     const blocksweep = b.addExecutable(.{ .name = "blocksweep", .root_module = b.createModule(.{
         .root_source_file = b.path("experiments/blocksweep.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{.{ .name = "zneuro", .module = mod }},
     }) });
-    b.step("blocksweep", "Build the block size and batch sweeps (run zig-out/bin/blocksweep [size|batch])").dependOn(&b.addInstallArtifact(blocksweep, .{}).step);
+    b.step("blocksweep", "Build the block size and batch sweeps (run zig-out/bin/blocksweep [size|batch] [plain|cpu])").dependOn(&b.addInstallArtifact(blocksweep, .{}).step);
     const allchallenges = b.addExecutable(.{ .name = "allchallenges", .root_module = b.createModule(.{
         .root_source_file = b.path("experiments/allchallenges.zig"),
         .target = target,
@@ -112,6 +112,13 @@ pub fn build(b: *std.Build) void {
     const run_goebel = b.addRunArtifact(goebel);
     run_goebel.addPassthruArgs();
     b.step("goebel", "Build the Göbel strip packing from scored parts").dependOn(&run_goebel.step);
+
+    // Every experiment compiled and installed, none run: checks that an API
+    // change left none of them broken.
+    const all_experiments = b.step("experiments", "Build every experiment without running any (zig-out/bin)");
+    for ([_]*std.Build.Step.Compile{ l4, shapes, matrix, blocks, patches, blockspeed, blocksweep, allchallenges, gradients, goebel }) |e| {
+        all_experiments.dependOn(&b.addInstallArtifact(e, .{}).step);
+    }
 
     // GPU tests open the real card and skip when there is none. In Debug the
     // validation layer is used when it can be found.

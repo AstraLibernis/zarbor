@@ -2,7 +2,9 @@
 // Copyright (C) 2026 AstraLibernis
 
 //! One trainer type over the backends, so a caller writes one code path and
-//! lets `placement.Model.choose` (or a flag) pick where it runs.
+//! lets a measurement (`placement.Trial.choose`, or `zneuro.runner` for many
+//! runs) or a flag pick where it runs. `setEvalData` / `evalLoss` score rows
+//! where the trainer runs.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

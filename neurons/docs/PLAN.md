@@ -43,10 +43,19 @@ Measured in zneuro itself (2026-11-25, "What fills the card" below):
 - **Many runs: plan for the finish, not throughput.** Longest run first,
   each to the side that finishes it sooner, then steal from the far end
   of the other side's list (`zneuro.runner`): block sweeps 1.6-1.7x faster.
+- **Estimates are wrong; measure progress.** The idle card races the CPU
+  runs with the most time left, a task's seeds as one population, and the
+  first copy wins; time left comes from steps done, not from a trial
+  (wide nets were estimated 2.7x short). Size sweep 216-236 s, every
+  challenge ~25 s.
+- **Options measured alone must be measured together** before a guide
+  combines them: sigmoid and weight decay each help few noisy rows; together
+  they collapse (0.65 of the variance against 0.06).
 
 ## Design
 
-- **Spec**: a stack of dense layers (width, activation), a loss (mean squared
+- **Spec**: a stack of layers, dense ("walls") and conv ("blocks", on a grid,
+  since 2026-11-24), each with an activation, and a loss (mean squared
   error, or softmax over groups of outputs with soft targets).
 - **Population**: P networks of the same spec trained side by side on the same
   data, each with its own seed and learning rate. P = 1 is an ordinary network.
@@ -54,8 +63,9 @@ Measured in zneuro itself (2026-11-25, "What fills the card" below):
   without returning to the host; read parameters or predictions back on demand.
 - **Backends**: `reference` (plain scalar loops: the oracle), `cpu` (16-wide,
   zstrata pool), `vulkan` (compute shaders, whole training runs in one submit).
-- **Placement**: `zneuro bench` measures both backends over a grid of sizes;
-  `Backend.auto` picks from those measurements.
+- **Placement**: by measurement of the real job: `placement.trial` (one
+  job, `zneuro place`) and `zneuro.runner` (many runs on every CPU thread
+  and the card). There is no `Backend.auto`; the planned one became these.
 - **Correctness**: every backend matches the reference within tolerance after
   a few steps; the reference's gradients match finite differences. Reductions
   run in a fixed order, so a backend is deterministic run to run.
@@ -68,7 +78,7 @@ Measured in zneuro itself (2026-11-25, "What fills the card" below):
 | N1 | Fast CPU backend (16-wide, pool) | matches reference; speed measured vs reference | done 2026-11-24: 13x / 78x |
 | N2 | Vulkan backend, one-submit training | matches reference; speed measured | done 2026-11-24: card 1.9x CPU at 1 M params, CPU 2x at zweave size |
 | N3 | Populations of P networks | P nets agree with P separate runs | done 2026-11-24: bit-identical; card wins from ~256 small nets |
-| N4 | Placement by measurement | `auto` picks the measured winner on the grid | done 2026-11-24: trials of the real job, cached; right on every clear case |
+| N4 | Placement by measurement | the measured winner is picked on the grid | done 2026-11-24: trials of the real job, cached (`placement.trial`); right on every clear case. Many runs: `zneuro.runner` (2026-11-25) |
 | Z | zweave M3 uses zneuro | network arm beats the M2 grammar on held-out | |
 
 After v0, toward the whole GPU (each step only when a project needs it, and
@@ -134,7 +144,8 @@ checks of 100 steps) clean problems stopped on plateaus:
 Because the best point is kept, more patience never lost (noisy is the same
 number at every patience) and costs only time (noisy 0.06 → 0.31 s per run
 at 3 → 20). Training to the end without watching doubled the noisy error.
-Default patience is now 20 in `fit` and `zneuro train`.
+Default patience is now 20 in `fit` and `zneuro train` (later 50: see
+"Gradients").
 
 Each ability at patience 20 (± is the sd over seeds; bold beats the
 baseline by more than its spread):
@@ -365,7 +376,7 @@ input's h × w grid with channels per cell; each unit sees only the k × k
 patch around its cell, and every cell uses the same weights. On the
 reference (gradient-checked in f64, also under dropout) and the CPU
 backend (matches the reference; bit-identical at 1, 3, 16 threads); on
-the card since 2026-11-25 (see "Blocks on the card" below). Model file version 3; `--blocks 16,16`,
+the card since 2026-11-25 (see "Blocks on the card" below). Model file version 3 (now 4, with patch masks); `--blocks 16,16`,
 `--block-k`, `--grid HxWxC`, `--layers none`; `Recipe.blocks`;
 `Trained.regrid` plays a block network on another board size.
 
@@ -401,7 +412,8 @@ Lessons:
   within the same steps). Small examples first is a cheap curriculum.
 - Speed: conv patches are gathered and dotted 16 wide (1.75× on one input
   channel, more on wide layers); the 32×32 runs still took 2-6 minutes.
-  Next: blocks on the card, and a faster first layer.
+  Next: blocks on the card (done 2026-11-25: 32x32 Life in 3.4 s per run
+  there), and a faster first CPU layer (open).
 
 The gate gained a check: one block learns 8×8 Life exactly in 2000 steps,
 and the same weights play 32×32 boards with every board right.
@@ -469,8 +481,8 @@ the plus).
 | --- | --- | --- | --- |
 | `recipe.train` (`Recipe`, `Trained`) | src/recipe.zig | The one training path as a call: encode, build, fit, keep what predicting needs; copies the rows | every experiment re-wrote it |
 | `data.Encoding`, `--fourier F` | src/data.zig, model file v2 | Fine detail from few inputs; kept in the model so `predict` applies it | maze 69% → 99.4% of pixels |
-| `challenges`, `zneuro challenge` | src/challenges.zig | Spirals, mazes, galaxy with exact scores; try a setting before using it on real data | the harder-pictures ladder |
-| capability gate, `zig build capability` | src/capability.zig | Measured abilities and known limits as checks (7, ~20 s, ReleaseFast) | L4 and the ladders |
+| `challenges`, `zneuro challenge`, `challenges.runMany` | src/challenges.zig | Spirals, mazes, galaxy, noisy, smooth, Life, grid rules with exact scores; try a setting before using it on real data; `runMany` trains any set of them through the runner | the harder-pictures ladder |
+| capability gate, `zig build capability` | src/capability.zig | Measured abilities and known limits as checks (7 then; 12 and ~35 s now, ReleaseFast; silent unless one fails) | L4 and the ladders |
 | `assemble.greedy`, `assemble.repair` | src/assemble.zig | Build a whole from scored parts with the caller's exact fit check | the Göbel strip |
 | `runner.run` (with `Recipe.runs`, `Trained.member`, fit `independent`) | src/runner.zig | Many settings x seeds on every CPU thread and the card, placed by trial, planned for the finish, balanced by stealing | the block sweeps (2026-11-25) |
 | `Trainer.setEvalData` / `evalLoss` | src/trainer.zig, src/vk_trainer.zig | Score rows where the trainer runs (card: its own big batch; CPU: fixed pieces over the pool) | a card run spent most of its time scoring on one CPU thread |
@@ -771,12 +783,15 @@ that catches it).
 
 **3. The runner** (`zneuro.runner.run`, src/runner.zig). Tasks are
 settings with N seeds. Before starting, a trial (~20 ms per backend after
-warm-up, cached by network shape) times one step of each task on one CPU
-thread and, as a whole population, on the card. `plan` takes tasks
+warm-up, cached by network shape; later 5 ms, every CPU thread timed at
+once, the card at 1 network and the whole population: see below) times
+one step of each task on one CPU thread and, as a whole population, on
+the card. `plan` takes tasks
 longest first and gives each to the side that would finish it sooner:
 the card training all its seeds as one population, or the seeds spread
-over the earliest-free CPU threads at their shared speed (`cpu_share`
-0.57, measured above). Each side works down its list; when one runs out,
+over the earliest-free CPU threads at their shared speed (first a
+`cpu_share` constant of 0.57; later measured directly, with every thread
+timed at once). Each side works down its list; when one runs out,
 it takes unstarted work from the far end of the other's (the card takes a
 whole task's remaining seeds as a population; a CPU thread one seed, and
 only while the card has another task waiting). A seed gives the same
@@ -830,9 +845,9 @@ the runner, same machine:
 - Backups: the card, out of work, races the CPU run with the most time
   left (fit `cancel`; the first copy to finish wins). Tested directly
   (`backups` test; 4 mutants caught). On the batch sweep 5 started, 1 won.
-- **Open:** the size sweep still ends with CPU threads alone for ~45 s
-  after the card runs out (246 s; 226 s in an earlier run), and no backup
-  fired there. Not yet explained; measure before changing the plan again.
+- **Open then, resolved below** ("The tail, resolved"): the size sweep
+  still ended with CPU threads alone for ~45 s after the card ran out
+  (246 s; 226 s in an earlier run), and no backup fired there.
 
 ### Every challenge through the runner (2026-11-25, owner: "Now run all our NN challenges through the setup to see how it works")
 

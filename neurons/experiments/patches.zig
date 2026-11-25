@@ -13,7 +13,10 @@
 //! 3. Let the data choose: train the 5x5 square on each rule and print how
 //!    much weight each window position ended up with.
 //!
-//!   zig build patches -Doptimize=ReleaseFast && zig-out/bin/patches
+//! Parts 1 and 2 run through `challenges.runMany` (CPU threads and the card).
+//!
+//!   zig build patches -Doptimize=ReleaseFast && zig-out/bin/patches [maps]
+//!   (maps: parts 3 and 4 only)
 
 const std = @import("std");
 const zn = @import("zneuro");

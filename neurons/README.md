@@ -8,13 +8,19 @@ The training methods are always the same; only the data and the targets
 change. Every method here earned its place by a measurement (most in
 zweave), recorded in `docs/PLAN.md` under "What users taught it".
 
-Status and milestones: `docs/PLAN.md`. Numbers: `docs/measurements.md`.
+Status and milestones: `docs/PLAN.md` (current state: `docs/STATUS-2026-11-25.md`).
+Numbers: `docs/PLAN.md` for everything measured (N1-N4 timings also in
+`docs/measurements.md`).
 
 ```
-zig build test                 # reference, gradient checks, GPU smoke test
-zig build capability           # what zneuro can do: real problems trained and scored (ReleaseFast, ~20 s)
+zig build test                 # reference, gradient checks, card against reference (72 tests)
+zig build capability           # what zneuro can do: 12 real problems trained and scored (ReleaseFast, ~35 s)
 zig build run -- info          # which GPU it would use
+zig build allchallenges -Doptimize=ReleaseFast && zig-out/bin/allchallenges   # every challenge, CPU + card (~25 s)
 ```
+
+Passing runs print nothing but their results; a failing capability check
+prints what it measured against what it needed.
 
 ## Try it on a problem with a known answer
 
@@ -23,7 +29,11 @@ zneuro challenge spirals 8                     # which of 8 spiral arms a point 
 zneuro challenge maze 16                       # wall or open in a 16x16 maze: 69% of pixels from raw x, y
 zneuro challenge maze 16 --fourier 6 --layers 128,128,128 --schedule cosine   # 99.5%
 zneuro challenge galaxy 8 --fourier 6 --layers 128,128,128 --schedule cosine  # 4 windings
+zneuro challenge life 16 --blocks 8,8 --layers none --batch 16 --backend vk    # Game of Life, every board right
+zneuro challenge rule 3 --blocks 8,8 --layers none --batch 16                  # a reach-2 star rule (rules: square, plus, x, star, wind)
 ```
+
+Kinds: spirals, maze, galaxy, noisy, smooth, life, rule (`src/challenges.zig`).
 
 Every `zneuro train` option works here too: try a setting on a challenge
 first, then use it on your own data. Measured over every challenge and
@@ -80,9 +90,13 @@ const zneuro = b.dependency("zneuro", .{ .target = target, .optimize = optimize 
 | --- | --- | --- |
 | The whole training path in one call: encode, build, fit, keep what predicting needs | `recipe.train` (`Recipe`, `Trained`) | every problem: what `zneuro train` and `challenge` use |
 | Input encoding: scaled inputs plus Fourier bands, kept in the model | `data.Encoding` | fine detail from few inputs (pictures, mazes, positions) |
-| Problems with known answers and exact scores, as ladders | `challenges` | trying a setting; the capability gate |
+| Problems with known answers and exact scores, as ladders (spirals, maze, galaxy, noisy, smooth, life, rule) | `challenges` | trying a setting; the capability gate |
+| Many settings x seeds on every CPU thread and the card at once: placed by trial, planned for the finish, idle card races slow CPU runs | `runner.run`, `challenges.runMany` (`Job`, `Outcome`) | sweeps and experiments (all of `experiments/` use it) |
+| Several independent runs as one population (each stops and keeps its best on its own; run p equals a lone run with seed + p) | `Recipe.runs`, `shuffle_seed`, `Trained.member`; `fit` `independent` | filling the card with seeds instead of a bigger batch |
+| Score rows where the trainer runs (card: its own big batch; CPU: the pool) | `Trainer.setEvalData`, `evalLoss` | held-back checks, final losses |
+| Stop or watch a training run from another thread | `fit` `cancel`, `progress` (`recipe.Where`) | schedulers, user interfaces |
 | Build a whole from parts the network scored, with your exact fit check: greedy or repair | `assemble.greedy`, `assemble.repair` | packings, placements, anything built piece by piece |
-| Blocks (conv layers) with any patch shape; read which neighbourhood a trained block uses | `spec.Patch`, `Conv.mask`, `conv.weightMap`, `conv.maskFrom` | grids: train a big square block, read its map, keep that shape |
+| Blocks (conv layers) with any patch shape, on the CPU and the card; read which neighbourhood a trained block uses | `spec.Patch`, `Conv.mask`, `conv.weightMap`, `conv.maskFrom` | grids: train a big square block, read its map, keep that shape |
 | Train with shuffling, a held-back part, early stopping, best point kept | `fit.fit` | every problem |
 | Shuffle, split, augment by index maps (symmetries), replay window of rounds | `data` | preparing data; loops that make their own data |
 | Snapshot and restore the whole trainer (both backends) | `Trainer.snapshot`, `save`, `restore` | keeping the best point; refusing a worse network (ratchet) |
@@ -93,5 +107,16 @@ const zneuro = b.dependency("zneuro", .{ .target = target, .optimize = optimize 
 
 Shaders are compiled with glslc from the per-user shaderc (`%USERPROFILE%\.local\shaderc`
 on Windows; set `VKPREFIX` to point elsewhere).
+
+## Versions
+
+- **0.1.0** (2026-11-25), the first tagged version: dense and conv layers on
+  the reference, CPU and Vulkan backends; populations, independent runs,
+  scoring on the device; `fit` with early stopping; `recipe`, `challenges`,
+  `zneuro.runner` (every CPU thread and the card); model files v4; the
+  capability gate (12 checks). Built and tested with Zig 0.17.1 (tag
+  `zig-0.17.1`), on zstrata 0.2.0.
+
+`zig build experiments` compiles every experiment without running it.
 
 LGPL-3.0-or-later (`COPYING.LESSER`, with the GPL in `COPYING`).

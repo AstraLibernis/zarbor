@@ -3,7 +3,8 @@
 
 //! What helps what: every challenge (src/challenges.zig) against every
 //! option zneuro has, one change from the baseline at a time, 3 seeds, all
-//! through the one training path (src/recipe.zig). Each cell is marked
+//! through the one training path (src/recipe.zig), run by
+//! `challenges.runMany` (CPU threads and the card). Each cell is marked
 //! against the baseline on that problem:
 //!
 //!   ++  better by more than twice the combined spread of the two means

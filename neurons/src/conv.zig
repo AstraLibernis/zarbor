@@ -4,8 +4,11 @@
 //! A conv layer ("block") for one row: units on an h × w grid with channels,
 //! each seeing the k × k patch around its cell in the grid below, with the
 //! same weights at every cell (spec.zig has the layout). Zero padding,
-//! stride 1. Plain loops, generic over the float type: the reference uses
-//! them in f64 for the gradient check, and the CPU backend in f32 per row.
+//! stride 1. Generic over the float type: the reference uses it in f64 for
+//! the gradient check, the CPU backend in f32 per row. Patches up to
+//! `max_patch` values are gathered once per cell and dotted 16 wide; larger
+//! ones use plain loops (both tested equal). The card's versions are
+//! shaders/nn_conv_*.comp.
 
 const std = @import("std");
 const spec = @import("spec.zig");

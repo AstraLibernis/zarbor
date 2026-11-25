@@ -11,6 +11,13 @@
 //!
 //! Submits are sized by measured time (about 50 ms each), far below the
 //! ~2 s at which the driver resets the device.
+//!
+//! Dense layers use nn_forward / nn_grad_w / nn_delta; conv layers
+//! ("blocks") nn_conv_forward / nn_conv_grad_w (one workgroup per shared
+//! weight, a fixed reduction tree) / nn_conv_delta, with each layer's
+//! geometry in the `convs` buffer. `evalLoss` scores the `setEvalData` rows
+//! with forward and loss only, in a batch of its own, so only one loss per
+//! row comes back.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

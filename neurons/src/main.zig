@@ -2,7 +2,11 @@
 // Copyright (C) 2026 AstraLibernis
 
 //! The zneuro command.
+//!   train DATA.csv ...   train on any data and save a model
+//!   predict MODEL DATA   use a trained model
+//!   challenge KIND LEVEL a problem with a known answer, scored (src/cli_train.zig)
 //!   info                 which GPU it would use
+//!   place                trials against long measurements of CPU and card
 //!   bench [options]      train a synthetic network, for timing with hyperfine
 
 const std = @import("std");
@@ -12,7 +16,8 @@ const Pool = zneuro.cpu.Pool;
 const usage =
     \\usage: zneuro train DATA.csv --inputs N [options]   train on any data (see zneuro train)
     \\       zneuro predict MODEL DATA.csv                 use a trained model
-    \\       zneuro challenge spirals|maze|galaxy LEVEL [train options]   a known answer, scored
+    \\       zneuro challenge spirals|maze|galaxy|noisy|smooth|life|rule LEVEL [train options]
+    \\                                   a known answer, scored (zneuro challenge for details)
     \\       zneuro info
     \\       zneuro place [--out FILE]   short trials vs long measurements of CPU and
     \\                                   card on a grid of shapes; optionally save the trials

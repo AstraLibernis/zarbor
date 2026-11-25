@@ -1,13 +1,13 @@
 .{
     .name = .zneuro,
-    .version = "0.0.0",
+    .version = "0.1.0",
     .fingerprint = 0xa3bf8c1f02e6d771,
     .minimum_zig_version = "0.17.0",
     .dependencies = .{
         // zstrata: the thread pool and the Vulkan layer (both LGPL since e48b187).
         .zstrata = .{
-            .url = "git+https://github.com/AstraLibernis/zstrata.git#f27b01626f1c27a8733938d3666eba8737456010",
-            .hash = "zstrata-0.1.0-1cYpde4sBAANQv1RCMa6xzQh-koaaG9UikCGrHq3AzLb",
+            .url = "git+https://github.com/AstraLibernis/zstrata.git#c02908a8fd76cbc0b44e638cdad093f6bb6316b3",
+            .hash = "zstrata-0.2.0-1cYpdcgtBACMtdpaMqzkrFCBhWNIfRbQ4-Lwg-6c85td",
         },
         // The same Vulkan bindings and headers zstrata is built with.
         .vulkan = .{

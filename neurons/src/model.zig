@@ -5,7 +5,7 @@
 //! activations, loss) and every network's parameters (an ensemble keeps all
 //! of them). Little-endian:
 //!
-//!   "ZNRO", version u32 = 3, raw inputs u32, fourier bands u32, and when
+//!   "ZNRO", version u32 = 4, raw inputs u32, fourier bands u32, and when
 //!   the bands are not 0, the raw columns' lo and hi as f32 (raw each);
 //!   then inputs u32, the input grid's h, w, c u32 (all 0: no grid), layers
 //!   u32, then per layer width u32, activation u32, conv channels u32 (0: a

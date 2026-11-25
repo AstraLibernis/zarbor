@@ -119,6 +119,9 @@ pub fn main(init: std.process.Init) !void {
             .spirals => "test share right, by arms (chance = 1/arms)",
             .maze => "test share right / pixel centres right / redrawn exactly, by cells per side",
             .galaxy => "error as a share of the variance (lower is better), by windings x 2",
+            // This experiment ladders the three pictures only (`problems`);
+            // the other kinds have their own tools (matrix, blocksweep, patches).
+            .noisy, .smooth, .life, .rule => unreachable,
         };
         try out.print("\n## {t}: {s}\n\n| setting |", .{ kind, what });
         for (problems[pi..end]) |p| try out.print(" {d} |", .{p.level});

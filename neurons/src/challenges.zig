@@ -5,6 +5,8 @@
 //! an exact score. They test how zneuro is made: a change to the library
 //! is judged by what it does to these numbers (the capability gate,
 //! src/capability.zig), and a new kind of data is first tried here.
+//! `runMany` trains and scores any set of (setting, challenge) x seeds
+//! through `zneuro.runner` (every experiment uses it).
 //!
 //! - spirals, level = arms (three turns each): which arm is a point on.
 //!   Score: share of test points right.

@@ -4,6 +4,12 @@ All timings: hyperfine, `-N --warmup 1 --runs 5`, ReleaseFast, Ryzen 7 9800X3D,
 Windows 11, sandbox at below-normal priority. Each run includes process start
 and creating 4,096 rows of synthetic data.
 
+This file holds the N1-N4 backend timings (dense networks, 2026-11-24). Later
+measurements live in docs/PLAN.md with the work they decided: blocks on the
+card and what fills it, scoring on the device, the runner and every challenge
+through it (all 2026-11-25). The N2 kernels described below are the dense
+ones; conv layers have their own (src/vk_trainer.zig).
+
 ## N1: fast CPU backend vs reference (2026-11-24)
 
 `zneuro bench` trains an MLP (ReLU hidden layers, squared error) on synthetic

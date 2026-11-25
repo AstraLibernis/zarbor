@@ -6,13 +6,15 @@
 //!
 //! A task is one setting trained from several seeds. Before anything
 //! runs, a short trial times one step of each task's network on the card
-//! (all its seeds as one population: one big step, docs/PLAN.md "What
-//! fills the card") and on one CPU thread. `plan` then hands out tasks
-//! longest first, each to the side that would finish it sooner. While
-//! running, each side works down its own list and, when it runs out,
-//! takes unstarted work from the far end of the other's, so neither side
-//! idles while work is left (early stopping makes the plan's times only
-//! estimates).
+//! (one network, and all its seeds as one population: one big step,
+//! docs/PLAN.md "What fills the card") and on a CPU thread while every
+//! thread is busy. `plan` then hands out tasks longest first, each to the
+//! side that would finish it sooner. While running, each side works down
+//! its own list and, when it runs out, takes unstarted work from the far
+//! end of the other's. When the card has nothing left it races the CPU
+//! runs with the most time left (from their progress, not the estimate),
+//! a task's seeds as one population; the first copy of each seed to
+//! finish is kept and the other canceled (`fit` `cancel`, `progress`).
 //!
 //! Seed p of a task trains from seed `recipe.seed + p` with the data
 //! shuffled by `recipe.seed`, whether alone or inside a population

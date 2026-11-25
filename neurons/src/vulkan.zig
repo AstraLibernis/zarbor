@@ -3,7 +3,7 @@
 
 //! The Vulkan backend's foundation: one device for the process, built on
 //! zstrata's Vulkan layer (loader, validation in Debug, hybrid waits). The
-//! training kernels arrive in N2; N0 proves the card is there and computes.
+//! device `vk_trainer` trains on (its kernels: shaders/nn_*.comp).
 
 const std = @import("std");
 pub const gpu = @import("gpu");
