@@ -97,6 +97,12 @@ const n_bufs = std.enums.values(Buf).len;
 /// Target time per submit.
 const submit_ns: u64 = 50 * std.time.ns_per_ms;
 
+/// Scoring chunks (forward + loss of one batch) per submit in `evalLoss`.
+const eval_chunks_per_submit = 256;
+
+/// Activation memory for one scoring chunk (acts and deltas each).
+const eval_bytes: usize = 64 << 20;
+
 pub const Trainer = struct {
     gpa: Allocator,
     io: std.Io,
@@ -118,6 +124,13 @@ pub const Trainer = struct {
     /// and reading it back in a submit of its own cost every call a fixed
     /// overhead that dominated short calls (found by zneuro place, N4).
     loss_stage: ?gpu.Buffer = null,
+    /// What `evalLoss` uses: the rows it scores (x, y, from `setEvalData`)
+    /// and its own acts, deltas and loss for `eval_batch` rows.
+    eval_bufs: [5]?gpu.Buffer = @splat(null),
+    eval_rows: usize = 0,
+    eval_batch: usize = 0,
+    /// Upper bound on `eval_batch` (tests lower it to make chunks wrap).
+    eval_batch_max: usize = 1 << 20,
 
     const P = enum(u8) { forward, loss, grad_w, delta, adam, conv_forward, conv_grad_w, conv_delta };
     const n_pipes = std.enums.values(P).len;
@@ -192,6 +205,7 @@ pub const Trainer = struct {
         for (&t.pipes) |*p| p.deinit(ctx);
         for (&t.bufs) |*b| b.deinit(ctx);
         if (t.loss_stage) |*b| b.deinit(ctx);
+        for (&t.eval_bufs) |*slot| if (slot.*) |*b| b.deinit(ctx);
         t.* = undefined;
     }
 
@@ -279,6 +293,114 @@ pub const Trainer = struct {
         return at;
     }
 
+    /// Forward through every layer, then the loss of each row (and the last
+    /// layer's deltas) into `loss`. `drop_threshold` masks hidden layers
+    /// (0: none). Leaves `push` describing the last layer.
+    fn recordForwardLoss(t: *Trainer, push: *Push, drop_threshold: u32) void {
+        const s = t.spec;
+        const b: u32 = push.B;
+        const p: u32 = @intCast(t.pop);
+        for (s.layers, 0..) |layer, l| {
+            push.w_off = @intCast(s.weightOffset(l));
+            push.b_off = @intCast(s.biasOffset(l));
+            push.n_in = s.fanIn(l);
+            push.width = layer.width;
+            push.act = @backingInt(layer.act);
+            push.in_off = if (l == 0) no_in else start(s, l - 1);
+            push.out_off = start(s, l);
+            push.drop_below = if (l + 1 < s.layers.len) drop_threshold else 0;
+            push.layer = @intCast(l);
+            t.dispatch(if (layer.conv != null) .conv_forward else .forward, push, .{ ceil64(layer.width), b, p });
+            t.barrier();
+        }
+        t.dispatch(.loss, push, .{ ceil64(b), p, 1 });
+        t.barrier();
+    }
+
+    /// Copies the rows that `evalLoss` scores to the card (kept until the
+    /// next call). The caller's slices are not kept.
+    pub fn setEvalData(t: *Trainer, x: []const f32, y: []const f32, rows: usize) !void {
+        std.debug.assert(rows > 0 and x.len == rows * t.spec.inputs and y.len == rows * t.spec.outputs());
+        const ctx = &t.dev.ctx;
+        for ([_][]const f32{ x, y }, t.eval_bufs[0..2]) |src, *slot| {
+            const fresh = try gpu.Buffer.init(ctx, src.len * 4, vulkan.storage, vulkan.device_local, .{});
+            if (slot.*) |*old| old.deinit(ctx);
+            slot.* = fresh;
+            try gpu.uploadOnce(ctx, &t.dev.cmds, fresh.handle, std.mem.sliceAsBytes(src));
+        }
+        t.eval_rows = rows;
+        // The scoring batch: as many rows as fit `eval_bytes` of
+        // activations (scoring needs no gradients, so a far bigger batch
+        // than training's; at batch 8 scoring took 2,250 tiny chunks).
+        const per_row = t.pop * t.spec.totalWidth() * 4;
+        const e = std.math.clamp(eval_bytes / per_row, 1, @min(rows, t.eval_batch_max));
+        if (e != t.eval_batch or t.eval_bufs[2] == null) {
+            const sizes = [_]usize{ e * per_row, e * per_row, t.pop * e * 4 };
+            for (sizes, t.eval_bufs[2..]) |bytes, *slot| {
+                const fresh = try gpu.Buffer.init(ctx, @max(bytes, 4), vulkan.storage, vulkan.device_local, .{});
+                if (slot.*) |*old| old.deinit(ctx);
+                slot.* = fresh;
+            }
+            t.eval_batch = e;
+        }
+    }
+
+    /// Each network's mean loss over the rows of `setEvalData` (no dropout,
+    /// parameters unchanged), into `out` (length P). Scores on the card in
+    /// chunks of `eval_batch` rows, so nothing leaves the card but one loss
+    /// per row.
+    pub fn evalLoss(t: *Trainer, out: []f32) !void {
+        std.debug.assert(out.len == t.pop and t.eval_rows > 0);
+        const rows = t.eval_rows;
+        const b = t.eval_batch;
+        const chunks = (rows + b - 1) / b;
+        const ctx = &t.dev.ctx;
+        const per_chunk = t.pop * b;
+        var stage = try gpu.Buffer.init(ctx, chunks * per_chunk * 4, .{ .transfer_dst = true }, vulkan.host_seq, .{ .host_cached = true });
+        defer stage.deinit(ctx);
+
+        // Point the kernels at the scoring rows and the scoring batch's
+        // own activations while recording (training's stay as they are).
+        const swapped = [_]Buf{ .x, .y, .acts, .deltas, .loss };
+        for (swapped, &t.eval_bufs) |which, *slot| std.mem.swap(gpu.Buffer, &t.bufs[@backingInt(which)], &slot.*.?);
+        t.bindAll();
+        defer {
+            for (swapped, &t.eval_bufs) |which, *slot| std.mem.swap(gpu.Buffer, &t.bufs[@backingInt(which)], &slot.*.?);
+            t.bindAll();
+        }
+        var push = t.basePush();
+        push.B = @intCast(b);
+        push.N = @intCast(rows);
+        const cmd = t.dev.cmds.cmd;
+        // Submits of at most `eval_chunks_per_submit` chunks (well under the
+        // driver's reset time).
+        var c: usize = 0;
+        while (c < chunks) {
+            const end = @min(chunks, c + eval_chunks_per_submit);
+            try t.dev.cmds.begin(ctx);
+            while (c < end) : (c += 1) {
+                push.row0 = @intCast(c * b);
+                t.recordForwardLoss(&push, 0);
+                gpu.barrier(ctx, cmd, .{ .compute_shader = true }, .{ .shader_storage_write = true }, .{ .copy = true }, .{ .transfer_read = true });
+                ctx.vkd.cmdCopyBuffer(cmd, t.bufs[@backingInt(Buf.loss)].handle, stage.handle, &.{.{ .src_offset = 0, .dst_offset = c * per_chunk * 4, .size = per_chunk * 4 }});
+                // The next chunk's loss kernel overwrites the loss buffer.
+                gpu.barrier(ctx, cmd, .{ .copy = true }, .{ .transfer_read = true }, .{ .compute_shader = true }, .{ .shader_storage_write = true });
+            }
+            gpu.barrier(ctx, cmd, .{ .copy = true }, .{ .transfer_write = true }, .{ .host = true }, .{ .host_read = true });
+            try t.dev.cmds.submitAndWait(ctx);
+        }
+        const losses = stage.slice(f32)[0 .. chunks * per_chunk];
+        for (out, 0..) |*o, p| {
+            var sum: f64 = 0;
+            for (0..chunks) |ci| {
+                // The last chunk wraps past the end: count only real rows.
+                const n = @min(b, rows - ci * b);
+                for (losses[ci * per_chunk + p * b ..][0..n]) |v| sum += v;
+            }
+            o.* = @floatCast(sum / @as(f64, @floatFromInt(rows)));
+        }
+    }
+
     fn recordStep(t: *Trainer) void {
         const s = t.spec;
         var push = t.basePush();
@@ -290,23 +412,7 @@ pub const Trainer = struct {
         push.drop_scale = drop.scale;
         push.drop_seed = drop.seed;
         push.drop_step = drop.step;
-
-        for (s.layers, 0..) |layer, l| {
-            push.w_off = @intCast(s.weightOffset(l));
-            push.b_off = @intCast(s.biasOffset(l));
-            push.n_in = s.fanIn(l);
-            push.width = layer.width;
-            push.act = @backingInt(layer.act);
-            push.in_off = if (l == 0) no_in else start(s, l - 1);
-            push.out_off = start(s, l);
-            push.drop_below = if (l + 1 < s.layers.len) drop.threshold else 0;
-            push.layer = @intCast(l);
-            t.dispatch(if (layer.conv != null) .conv_forward else .forward, &push, .{ ceil64(layer.width), b, p });
-            t.barrier();
-        }
-        // push still describes the last layer.
-        t.dispatch(.loss, &push, .{ ceil64(b), p, 1 });
-        t.barrier();
+        t.recordForwardLoss(&push, drop.threshold);
 
         var l = s.layers.len;
         while (l > 0) {

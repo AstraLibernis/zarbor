@@ -12,12 +12,14 @@
 //!   may see the same number of boards (8k, 32k, 128k: `budgets`), and
 //!   checks for early stopping come after the same number of boards.
 //!
-//! Runs go to every CPU thread but one, plus one worker on the card
-//! (whichever is free takes the next run; the table says how many ran
-//! where). The card and CPU agree to rounding (src/vk_trainer.zig tests),
-//! so a run's result does not depend on where it ran beyond that.
+//! Runs go through `zneuro.runner`: each setting's 3 seeds are one task,
+//! placed by a trial; the card trains a task's seeds as one population,
+//! CPU threads take single seeds, and they meet in the middle. A seed's
+//! result does not depend on where it ran beyond the card's rounding.
+//! `plain` turns populations off (every run alone, the card as one more
+//! worker); `cpu` leaves the card out. Both are for timing the runner.
 //!
-//!   zig build blocksweep -Doptimize=ReleaseFast && zig-out/bin/blocksweep [size|batch]
+//!   zig build blocksweep -Doptimize=ReleaseFast && zig-out/bin/blocksweep [size|batch] [plain|cpu]
 
 const std = @import("std");
 const zn = @import("zneuro");
@@ -74,58 +76,23 @@ fn recipeOf(run: Run) Recipe {
     return r;
 }
 
-const Job = struct {
-    io: std.Io,
+/// Scores each finished seed into its run's slot (task t, seed s is run
+/// t * seeds + s).
+const Scorer = struct {
     sets: []const ch.Set,
     runs: []const Run,
     results: []Result,
-    next: std.atomic.Value(usize) = .init(0),
-    /// Null: no card.
-    dev: ?*zn.vulkan.Device,
 
-    fn cpuWork(ctx: *anyopaque, _: usize, _: usize, _: usize) void {
-        const job: *Job = @ptrCast(@alignCast(ctx));
-        job.loop(.{});
-    }
-
-    fn cardWork(job: *Job) void {
-        job.loop(.{ .backend = .vk, .device = job.dev });
-    }
-
-    fn loop(job: *Job, where: zn.recipe.Where) void {
-        while (true) {
-            const i = job.next.fetchAdd(1, .monotonic);
-            if (i >= job.runs.len) return;
-            job.results[i] = job.one(job.runs[i], where) catch |err| blk: {
-                std.log.err("run {d}: {t}", .{ i, err });
-                break :blk .{};
-            };
-        }
-    }
-
-    fn one(job: *Job, run: Run, where: zn.recipe.Where) !Result {
-        const gpa = std.heap.smp_allocator;
-        const set = &job.sets[run.problem];
-        var tr = try set.train(gpa, job.io, recipeOf(run), where);
-        defer tr.deinit(gpa);
-        const sc = try ch.score(gpa, set, &tr);
-        return .{ .cells = sc.value, .boards = sc.whole, .secs = tr.secs, .steps = tr.report.steps, .card = where.backend == .vk };
+    fn done(ptr: *anyopaque, task: usize, seed: usize, tr: *const zn.recipe.Trained, on_card: bool) void {
+        const sc: *Scorer = @ptrCast(@alignCast(ptr));
+        const i = task * seeds + seed;
+        const s = ch.score(std.heap.smp_allocator, &sc.sets[sc.runs[i].problem], tr) catch |err| {
+            std.log.err("score run {d}: {t}", .{ i, err });
+            return;
+        };
+        sc.results[i] = .{ .cells = s.value, .boards = s.whole, .secs = tr.secs, .steps = tr.report.best_step, .card = on_card };
     }
 };
-
-/// Cost of a run, for scheduling the heaviest first: multiply-adds per
-/// step on one board, times the boards it may see.
-fn weight(run: Run) f64 {
-    const r = recipeOf(run);
-    const side: f64 = if (problems[run.problem].kind == .life) 16 else ch.rule_side;
-    var w: f64 = 0;
-    var cin: f64 = 1;
-    for (r.blocks) |c| {
-        w += 9 * cin * @as(f64, @floatFromInt(c));
-        cin = @floatFromInt(c);
-    }
-    return (w + 2 * cin) * side * side * @as(f64, @floatFromInt(r.steps * r.batch));
-}
 
 pub fn main(init: std.process.Init) !void {
     const gpa = std.heap.smp_allocator;
@@ -134,8 +101,20 @@ pub fn main(init: std.process.Init) !void {
     var w = std.Io.File.stdout().writerStreaming(init.io, &out_buf);
     const out = &w.interface;
     const args = try init.minimal.args.toSlice(arena);
-    const only: ?Part = if (args.len > 1) std.meta.stringToEnum(Part, args[1]) orelse return error.UnknownPart else null;
+    var only: ?Part = null;
+    // plain: every run alone, the card as one more worker (no populations);
+    // cpu: no card at all. For measuring what the runner's grouping gains.
+    var plain = false;
+    var no_card = false;
+    for (args[1..]) |arg| {
+        if (std.mem.eql(u8, arg, "plain")) {
+            plain = true;
+        } else if (std.mem.eql(u8, arg, "cpu")) {
+            no_card = true;
+        } else only = std.meta.stringToEnum(Part, arg) orelse return error.UnknownArgument;
+    }
 
+    // Runs task by task, seeds innermost: task t, seed s is run t * seeds + s.
     var runs: std.ArrayList(Run) = .empty;
     if (only != .batch) for (0..depths.len) |d| for (0..channels.len) |c| for (0..problems.len) |p| for (0..seeds) |s| {
         try runs.append(arena, .{ .part = .size, .a = d, .b = c, .problem = p, .seed = s });
@@ -143,28 +122,24 @@ pub fn main(init: std.process.Init) !void {
     if (only != .size) for (0..budgets.len) |bu| for (0..batches.len) |bi| for (0..problems.len) |p| for (0..seeds) |s| {
         try runs.append(arena, .{ .part = .batch, .a = bi, .b = bu, .problem = p, .seed = s });
     };
-    std.mem.sort(Run, runs.items, {}, struct {
-        fn gt(_: void, a: Run, b: Run) bool {
-            return weight(a) > weight(b);
-        }
-    }.gt);
 
     const sets = try arena.alloc(ch.Set, problems.len);
     for (sets, problems) |*s, p| s.* = try ch.make(arena, p);
-    const dev: ?*zn.vulkan.Device = zn.vulkan.Device.init(gpa) catch null;
+    const tasks = try arena.alloc(zn.runner.Task, runs.items.len / seeds);
+    for (tasks, 0..) |*t, ti| {
+        const run = runs.items[ti * seeds];
+        const set = &sets[run.problem];
+        var r = recipeOf(run);
+        r.grid = set.grid;
+        t.* = .{ .recipe = r, .loss = set.loss(), .raw = set.x, .y = set.y, .n_in = set.inputs, .n_out = set.outputs, .rows = set.challenge.rows, .seeds = seeds };
+    }
+    const dev: ?*zn.vulkan.Device = if (no_card) null else zn.vulkan.Device.init(gpa) catch null;
     defer if (dev) |d| d.deinit(gpa);
-    var job: Job = .{ .io = init.io, .sets = sets, .runs = runs.items, .results = try arena.alloc(Result, runs.items.len), .dev = dev };
-    @memset(job.results, .{});
-    const cores = try std.Thread.getCpuCount();
-    // One core is left for the card's worker when there is a card.
-    const cpu_workers: u32 = @intCast(@max(1, cores - 1 - @intFromBool(dev != null)));
-    const pool = try zn.cpu.Pool.init(gpa, cpu_workers);
-    defer pool.deinit();
-    const t0 = std.Io.Clock.awake.now(init.io);
-    const card_thread: ?std.Thread = if (dev != null) try std.Thread.spawn(.{}, Job.cardWork, .{&job}) else null;
-    pool.parallelFor(pool.workerCount(), &job, Job.cpuWork, 1);
-    if (card_thread) |t| t.join();
-    const wall = @as(f64, @floatFromInt(t0.durationTo(std.Io.Clock.awake.now(init.io)).nanoseconds)) / 1e9;
+    var scorer: Scorer = .{ .sets = sets, .runs = runs.items, .results = try arena.alloc(Result, runs.items.len) };
+    @memset(scorer.results, .{});
+    const stats = try zn.runner.run(gpa, init.io, tasks, &scorer, Scorer.done, .{ .device = dev, .groups = !plain });
+    const job = .{ .results = scorer.results };
+    const wall = stats.wall_s;
 
     const Acc = struct { cells: f64 = 0, boards: f64 = 0, secs: f64 = 0, steps: f64 = 0, n: f64 = 0 };
     const find = struct {
@@ -207,7 +182,7 @@ pub fn main(init: std.process.Init) !void {
         };
     }
     if (only != .size) for (budgets, 0..) |budget, bu| {
-        try out.print("\n## Batch at equal compute: blocks 16,16, at most {d} boards per run\n\nCell: cells right / boards right / mean steps run.\n\n| batch | max steps |", .{budget});
+        try out.print("\n## Batch at equal compute: blocks 16,16, at most {d} boards per run\n\nCell: cells right / boards right / mean best step.\n\n| batch | max steps |", .{budget});
         for (problem_names) |n| try out.print(" {s} |", .{n});
         try out.print(" s per run |\n| ---: | ---: |", .{});
         for (problems) |_| try out.print(" ---: |", .{});
@@ -223,8 +198,10 @@ pub fn main(init: std.process.Init) !void {
             try out.print(" {d:.1} |\n", .{secs / problems.len});
         }
     };
-    var on_card: usize = 0;
-    for (job.results) |r| on_card += @intFromBool(r.card);
-    try out.print("\n{d} runs ({d} on the card), {d:.1} s wall on {d} CPU threads{s}\n", .{ runs.items.len, on_card, wall, pool.workerCount(), if (dev != null) " + the card" else "" });
+    try out.print("\n{d} runs: {d} on the card in {d} populations, {d} on CPU threads ({d} failed); {d:.1} s wall, plus {d:.1} s of placement trials{s}\n", .{
+        runs.items.len,                                                                        stats.card_runs, stats.card_groups, stats.cpu_runs, stats.failed, wall, stats.trial_s,
+        if (plain) " (plain: every run alone)" else if (dev == null) " (no card)" else "",
+    });
+    try out.print("Ran out of work: CPU threads from {d:.1} s to {d:.1} s, the card at {d:.1} s\n", .{ stats.cpu_first_idle_s, stats.cpu_last_idle_s, stats.card_idle_s });
     try out.flush();
 }

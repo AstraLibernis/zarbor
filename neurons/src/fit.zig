@@ -42,8 +42,21 @@ pub const Options = struct {
     /// `check_every` steps). Needs `lr`.
     schedule: Schedule = .constant,
     /// The learning rates the trainer was made with, one per network: the
-    /// schedule scales these. Required unless the schedule is constant.
+    /// schedule scales these. Required unless the schedule is constant, and
+    /// with `independent`.
     lr: ?[]const f32 = null,
+    /// Each network of a population is its own run: it keeps its own best
+    /// point and stops on its own patience (frozen at learning rate 0 while
+    /// the others go on), and with keep_best ends at its own best
+    /// parameters. Off: the population stops together on its best member.
+    /// This lets several runs (seeds, say) share one trainer, so the card
+    /// gets one big step instead of many small ones (docs/PLAN.md, "What
+    /// fills the card").
+    independent: bool = false,
+    /// With `independent`: filled with each network's best step.
+    best_steps: ?[]usize = null,
+    /// With `independent`: filled with each network's best held-back loss.
+    held_losses: ?[]f32 = null,
 };
 
 pub const Schedule = union(enum) {
@@ -103,13 +116,20 @@ pub fn fit(gpa: Allocator, t: *Trainer, x: []f32, y: []f32, rows: usize, opts: O
     const watching = opts.holdout > 0 and sp.held_rows > 0;
     const scheduled = opts.schedule != .constant;
     if (scheduled and (opts.lr == null or opts.lr.?.len != pop)) return error.ScheduleNeedsLr;
+    const independent = opts.independent and watching;
+    if (independent and (opts.lr == null or opts.lr.?.len != pop)) return error.IndependentNeedsLr;
     const scaled = try gpa.alloc(f32, pop);
     defer gpa.free(scaled);
+    const held = try gpa.alloc(f32, pop);
+    defer gpa.free(held);
     if (!watching and !scheduled) {
         try t.train(opts.steps, opts.batch, last);
         rep.steps = opts.steps;
         rep.best_step = opts.steps;
+    } else if (independent) {
+        try fitIndependent(gpa, t, opts, &rep, sp, params, last, held, scaled);
     } else {
+        if (watching) try t.setEvalData(sp.held_x, sp.held_y, sp.held_rows);
         var best_state: ?@import("trainer.zig").State = null;
         defer if (best_state) |*st| st.deinit(gpa);
         var best = std.math.inf(f32);
@@ -127,10 +147,14 @@ pub fn fit(gpa: Allocator, t: *Trainer, x: []f32, y: []f32, rows: usize, opts: O
                 rep.best_step = rep.steps;
                 continue;
             }
-            try t.readParams(params);
-            const held = (try eval.best(gpa, s, params, sp.held_x, sp.held_y, sp.held_rows)).loss;
-            if (held < best) {
-                best = held;
+            // The population's best member (NaN never wins).
+            try t.evalLoss(held);
+            var h = std.math.inf(f32);
+            for (held) |l| if (l < h) {
+                h = l;
+            };
+            if (h < best) {
+                best = h;
                 misses = 0;
                 rep.best_step = rep.steps;
                 if (opts.keep_best) {
@@ -144,9 +168,74 @@ pub fn fit(gpa: Allocator, t: *Trainer, x: []f32, y: []f32, rows: usize, opts: O
             if (opts.keep_best) if (best_state) |*st| try t.restore(st);
         }
     }
-    try t.readParams(params);
-    rep.train_loss = try eval.loss(gpa, s, params[0..s.paramCount()], sp.train_x, sp.train_y, sp.train_rows);
+    // Network 0's loss on the training part, scored where the trainer runs.
+    try t.setEvalData(sp.train_x, sp.train_y, sp.train_rows);
+    try t.evalLoss(held);
+    rep.train_loss = held[0];
     return rep;
+}
+
+/// The `independent` loop: per network best, patience and freeze.
+fn fitIndependent(gpa: Allocator, t: *Trainer, opts: Options, rep: *Report, sp: data.Split, params: []f32, last: []f32, held: []f32, scaled: []f32) !void {
+    const pop = t.population();
+    const pc = t.spec().paramCount();
+    const base = opts.lr.?;
+    const best = try gpa.alloc(f32, pop);
+    defer gpa.free(best);
+    @memset(best, std.math.inf(f32));
+    const misses = try gpa.alloc(u8, pop);
+    defer gpa.free(misses);
+    @memset(misses, 0);
+    const best_step = try gpa.alloc(usize, pop);
+    defer gpa.free(best_step);
+    @memset(best_step, 0);
+    // Each network's parameters at its best check.
+    const best_params = try gpa.alloc(f32, pop * pc);
+    defer gpa.free(best_params);
+    try t.setEvalData(sp.held_x, sp.held_y, sp.held_rows);
+    var active = pop;
+    while (rep.steps < opts.steps and active > 0) {
+        const chunk = @min(opts.check_every, opts.steps - rep.steps);
+        const f = opts.schedule.factor(rep.steps, opts.steps);
+        // A stopped network learns at rate 0: its parameters stay exactly
+        // where they are while the others go on.
+        for (scaled, base, misses) |*o, r, ms| o.* = if (ms < opts.patience) r * f else 0;
+        try t.setLr(scaled);
+        try t.train(chunk, opts.batch, last);
+        rep.steps += chunk;
+        try t.evalLoss(held);
+        var read = false;
+        for (0..pop) |p| {
+            if (misses[p] >= opts.patience) continue;
+            if (held[p] < best[p]) {
+                best[p] = held[p];
+                misses[p] = 0;
+                best_step[p] = rep.steps;
+                if (opts.keep_best) {
+                    if (!read) try t.readParams(params);
+                    read = true;
+                    @memcpy(best_params[p * pc ..][0..pc], params[p * pc ..][0..pc]);
+                }
+            } else {
+                misses[p] += 1;
+                if (misses[p] == opts.patience) active -= 1;
+            }
+        }
+    }
+    rep.stopped_early = rep.steps < opts.steps;
+    rep.best_step = std.mem.max(usize, best_step);
+    rep.held_loss = std.mem.min(f32, best);
+    if (opts.best_steps) |o| @memcpy(o, best_step);
+    if (opts.held_losses) |o| @memcpy(o, best);
+    if (opts.keep_best) {
+        // Each network's best parameters (moments and step as they are).
+        var st = try t.snapshot(gpa);
+        defer st.deinit(gpa);
+        for (0..pop) |p| if (best_step[p] > 0) @memcpy(st.params[p * pc ..][0..pc], best_params[p * pc ..][0..pc]);
+        try t.restore(&st);
+    }
+    // Leave the trainer at the rates it was made with.
+    try t.setLr(base);
 }
 
 test "early stopping stops when held-back error turns up, and keep_best ends at the best point" {
@@ -219,4 +308,115 @@ test "without a holdout, fit trains every step" {
     const rep = try fit(a, &t, &x, &y, 4, .{ .steps = 300, .batch = 4 });
     try std.testing.expectEqual(300, rep.steps);
     try std.testing.expect(!rep.stopped_early);
+}
+
+test "independent: each network of a population ends exactly where it would alone (CPU and card)" {
+    const a = std.testing.allocator;
+    const zn = @import("root.zig");
+    const vulkan = @import("vulkan.zig");
+    // Few noisy rows: networks over-learn and stop at different checks.
+    const s: zn.Spec = .{ .inputs = 4, .layers = &.{ .{ .width = 32, .act = .relu }, .{ .width = 32, .act = .relu }, .{ .width = 1, .act = .identity } }, .loss = .mse };
+    const rows = 80;
+    var x0: [rows * 4]f32 = undefined;
+    var y0: [rows]f32 = undefined;
+    var prng: std.Random.DefaultPrng = .init(9);
+    const r = prng.random();
+    for (0..rows) |i| {
+        for (0..4) |k| x0[i * 4 + k] = r.float(f32) * 2 - 1;
+        y0[i] = x0[i * 4] * x0[i * 4 + 1] + (r.float(f32) - 0.5);
+    }
+    const lrs = [_]f32{ 0.03, 0.01, 0.002 };
+    const pc = s.paramCount();
+    const dev: ?*vulkan.Device = vulkan.Device.init(a) catch null;
+    defer if (dev) |d| d.deinit(a);
+    // keep_best off too: then a stopped network must stay where it stopped
+    // (frozen) while the others go on; with it on, the end restores each
+    // network's best and would hide a missing freeze.
+    for ([_]zn.trainer.Backend{ .cpu, .vk }) |be| for ([_]bool{ true, false }) |keep| {
+        if (be == .vk and dev == null) continue;
+        const opts: Options = .{ .steps = 6000, .batch = 16, .holdout = 0.25, .check_every = 40, .patience = 4, .seed = 3, .independent = true, .lr = &lrs, .keep_best = keep };
+        var x = x0;
+        var y = y0;
+        var all: Trainer = try .init(a, std.testing.io, s, &lrs, 20, .{ .backend = be, .device = dev });
+        defer all.deinit();
+        var steps: [3]usize = undefined;
+        var held: [3]f32 = undefined;
+        var o = opts;
+        o.best_steps = &steps;
+        o.held_losses = &held;
+        const rep = try fit(a, &all, &x, &y, rows, o);
+        const got = try a.alloc(f32, 3 * pc);
+        defer a.free(got);
+        try all.readParams(got);
+        // They stopped at different points, all before the cap.
+        try std.testing.expect(rep.stopped_early);
+        try std.testing.expect(steps[0] != steps[2]);
+        for (lrs, 0..) |lr, p| {
+            var xa = x0;
+            var ya = y0;
+            var one: Trainer = try .init(a, std.testing.io, s, &.{lr}, 20 + p, .{ .backend = be, .device = dev });
+            defer one.deinit();
+            var oo = opts;
+            oo.independent = false;
+            oo.lr = null;
+            const r1 = try fit(a, &one, &xa, &ya, rows, oo);
+            const want = try a.alloc(f32, pc);
+            defer a.free(want);
+            try one.readParams(want);
+            try std.testing.expectEqual(r1.best_step, steps[p]);
+            try std.testing.expectEqual(r1.held_loss, held[p]);
+            try std.testing.expectEqualSlices(f32, want, got[p * pc ..][0..pc]);
+        }
+    };
+}
+
+test "evalLoss equals eval.loss: CPU at 1, 3 and 16 threads and the card, walls and blocks" {
+    const a = std.testing.allocator;
+    const zn = @import("root.zig");
+    const vulkan = @import("vulkan.zig");
+    const cpu = @import("cpu.zig");
+    const g: zn.spec.Grid = .{ .h = 5, .w = 6, .c = 2 };
+    const specs = [_]zn.Spec{
+        .{ .inputs = 7, .layers = &.{ .{ .width = 19, .act = .tanh }, .{ .width = 3, .act = .identity } }, .loss = .mse },
+        .{ .inputs = g.size(), .grid = g, .layers = &.{ .convOn(g, 4, 3, .relu), .convOn(g, 2, 1, .identity) }, .loss = .mse },
+    };
+    const dev: ?*vulkan.Device = vulkan.Device.init(a) catch null;
+    defer if (dev) |d| d.deinit(a);
+    const rows = 101;
+    for (specs) |s| {
+        const x = try a.alloc(f32, rows * s.inputs);
+        defer a.free(x);
+        const y = try a.alloc(f32, rows * s.outputs());
+        defer a.free(y);
+        var prng: std.Random.DefaultPrng = .init(5);
+        for (x) |*v| v.* = prng.random().float(f32) * 2 - 1;
+        for (y) |*v| v.* = prng.random().float(f32);
+        const lrs = [_]f32{ 0.01, 0.02, 0.03 };
+        for ([_]u32{ 0, 1, 3, 16 }) |threads| {
+            const be: zn.trainer.Backend = if (threads == 0) .vk else .cpu;
+            if (be == .vk and dev == null) continue;
+            const pool: ?*cpu.Pool = if (threads > 1) try cpu.Pool.init(a, threads) else null;
+            defer if (pool) |pl| pl.deinit();
+            var t: Trainer = try .init(a, std.testing.io, s, &lrs, 4, .{ .backend = be, .device = dev, .pool = pool });
+            defer t.deinit();
+            try t.setData(x, y, rows);
+            var l: [3]f32 = undefined;
+            // A batch that does not divide the rows (the card's last chunk wraps).
+            try t.train(2, 17, &l);
+            // Card: chunks of 13 rows, so the last one wraps past the end
+            // (the default batch would take all 101 rows at once; the fit
+            // tests run that).
+            if (be == .vk) t.vk.eval_batch_max = 13;
+            try t.setEvalData(x, y, rows);
+            var got: [3]f32 = undefined;
+            try t.evalLoss(&got);
+            const params = try a.alloc(f32, 3 * s.paramCount());
+            defer a.free(params);
+            try t.readParams(params);
+            for (0..3) |p| {
+                const want = try eval.loss(a, s, params[p * s.paramCount() ..][0..s.paramCount()], x, y, rows);
+                try std.testing.expectApproxEqRel(want, got[p], 1e-5);
+            }
+        }
+    }
 }

@@ -34,6 +34,17 @@ pub const Recipe = struct {
     shuffle: bool = true,
     /// Networks from different starts; predictions average them.
     ensemble: usize = 1,
+    /// Independent runs trained side by side as one population (not with
+    /// `ensemble`): run p starts from seed + p, stops on its own patience
+    /// and keeps its own best point; `Trained.member(p)` is run p alone.
+    /// Run p gives the same result as a lone run with `seed` + p and
+    /// `shuffle_seed` = seed (fit `independent`, tested exactly), so
+    /// grouping runs only changes how fast they go: one big step fills the
+    /// card (docs/PLAN.md "What fills the card").
+    runs: usize = 1,
+    /// The shuffle and held-back split's seed (null: `seed`). Lets a lone
+    /// run match run p of a population.
+    shuffle_seed: ?u64 = null,
     optimizer: spec_mod.Adam = .{},
     schedule: fit_mod.Schedule = .constant,
     /// `data.Encoding` bands (0: raw inputs).
@@ -81,12 +92,37 @@ pub const Trained = struct {
     y: []f32,
     rows: usize,
     holdout: f32,
+    /// Each network's best step (owned; all equal unless `Recipe.runs`).
+    best_steps: []usize = &.{},
+    /// Trained with `Recipe.runs`: the networks are separate runs, so use
+    /// `member(p)`, not `predict` (which averages them).
+    independent: bool = false,
+    /// A `member` view: it borrows its parent's memory, never deinit it.
+    borrowed: bool = false,
 
     pub fn deinit(t: *Trained, gpa: Allocator) void {
+        std.debug.assert(!t.borrowed);
         t.encoding.deinit(gpa);
         for ([_][]f32{ t.params, t.x, t.y }) |b| gpa.free(b);
         gpa.free(t.layers);
+        gpa.free(t.best_steps);
         t.* = undefined;
+    }
+
+    /// Network p alone, as if trained by itself: a view into this one
+    /// (borrowed: valid while `t` lives; do not deinit it). Its report's
+    /// best step is its own.
+    pub fn member(t: *const Trained, p: usize) Trained {
+        std.debug.assert(p < t.networks);
+        const pc = t.spec.paramCount();
+        var v = t.*;
+        v.params = t.params[p * pc ..][0..pc];
+        v.networks = 1;
+        v.independent = false;
+        v.borrowed = true;
+        v.best_steps = t.best_steps[p..][0..1];
+        v.report.best_step = t.best_steps[p];
+        return v;
     }
 
     /// The held-back rows (encoded).
@@ -121,23 +157,14 @@ pub const Trained = struct {
     }
 };
 
-/// Trains on `rows` rows: `raw` is `n_in` wide, `y` is `n_out` wide. The
-/// inputs and targets are copied (the caller's stay as they are).
-pub fn train(gpa: Allocator, io: std.Io, r: Recipe, loss: spec_mod.Loss, raw: []const f32, y: []const f32, n_in: u32, n_out: u32, rows: usize, where: Where) !Trained {
-    std.debug.assert(raw.len >= rows * n_in and y.len >= rows * n_out);
-    if (r.ensemble == 0 or !(r.holdout >= 0 and r.holdout < 1)) return error.BadValue;
+/// The network `train` builds for this recipe on `n_in` raw inputs and
+/// `n_out` targets (validated). Its layers are allocated: the caller frees
+/// `spec.layers` (`@constCast`). Placement trials build the same network.
+pub fn specFor(gpa: Allocator, r: Recipe, loss: spec_mod.Loss, n_in: u32, n_out: u32) !Spec {
     if (r.blocks.len > 0 and r.grid == null) return error.BlocksNeedGrid;
-    // Fourier bands would scatter a grid's cells: one or the other.
-    if (r.grid != null and r.fourier > 0) return error.FourierOnGrid;
-    var enc = try data.Encoding.fit(gpa, n_in, r.fourier, raw, rows);
-    errdefer enc.deinit(gpa);
-    const x = try enc.applyAll(gpa, raw, rows);
-    errdefer gpa.free(x);
-    const ys = try gpa.dupe(f32, y[0 .. rows * n_out]);
-    errdefer gpa.free(ys);
+    if (r.block_k % 2 == 0 or r.block_k > 7) return error.BadBlockSize;
     const layers = try gpa.alloc(spec_mod.Layer, r.blocks.len + r.layers.len + 1);
     errdefer gpa.free(layers);
-    if (r.block_k % 2 == 0 or r.block_k > 7) return error.BadBlockSize;
     for (r.blocks, 0..) |ch, i| {
         var cv = r.block_patch.conv(ch, r.block_k / 2);
         if (r.block_mask) |m| cv.mask = m;
@@ -149,32 +176,62 @@ pub fn train(gpa: Allocator, io: std.Io, r: Recipe, loss: spec_mod.Loss, raw: []
         .convOn(r.grid.?, n_out / cells, 1, .identity)
     else
         .{ .width = n_out, .act = .identity };
-    const s: Spec = .{ .inputs = enc.width(), .grid = r.grid, .layers = layers, .loss = loss };
+    // Encoding.width without the data: each column, plus sin and cos per band.
+    const s: Spec = .{ .inputs = n_in * (1 + 2 * r.fourier), .grid = r.grid, .layers = layers, .loss = loss };
     try s.validate();
+    return s;
+}
 
-    const lrs = try gpa.alloc(f32, r.ensemble);
+/// Trains on `rows` rows: `raw` is `n_in` wide, `y` is `n_out` wide. The
+/// inputs and targets are copied (the caller's stay as they are).
+pub fn train(gpa: Allocator, io: std.Io, r: Recipe, loss: spec_mod.Loss, raw: []const f32, y: []const f32, n_in: u32, n_out: u32, rows: usize, where: Where) !Trained {
+    std.debug.assert(raw.len >= rows * n_in and y.len >= rows * n_out);
+    if (r.ensemble == 0 or r.runs == 0 or !(r.holdout >= 0 and r.holdout < 1)) return error.BadValue;
+    if (r.runs > 1 and r.ensemble > 1) return error.RunsAndEnsemble;
+    const nets = @max(r.ensemble, r.runs);
+    if (r.blocks.len > 0 and r.grid == null) return error.BlocksNeedGrid;
+    // Fourier bands would scatter a grid's cells: one or the other.
+    if (r.grid != null and r.fourier > 0) return error.FourierOnGrid;
+    var enc = try data.Encoding.fit(gpa, n_in, r.fourier, raw, rows);
+    errdefer enc.deinit(gpa);
+    const x = try enc.applyAll(gpa, raw, rows);
+    errdefer gpa.free(x);
+    const ys = try gpa.dupe(f32, y[0 .. rows * n_out]);
+    errdefer gpa.free(ys);
+    const s = try specFor(gpa, r, loss, n_in, n_out);
+    const layers = @constCast(s.layers);
+    errdefer gpa.free(layers);
+
+    const lrs = try gpa.alloc(f32, nets);
     defer gpa.free(lrs);
     @memset(lrs, r.lr);
     var t: trainer_mod.Trainer = try .init(gpa, io, s, lrs, r.seed, .{ .backend = where.backend, .pool = where.pool, .device = where.device, .adam = r.optimizer });
     defer t.deinit();
+    const best_steps = try gpa.alloc(usize, nets);
+    errdefer gpa.free(best_steps);
     const t0 = std.Io.Clock.awake.now(io);
     const rep = try fit_mod.fit(gpa, &t, x, ys, rows, .{
         .steps = r.steps,
         .batch = r.batch,
         .shuffle = r.shuffle,
-        .seed = r.seed,
+        .seed = r.shuffle_seed orelse r.seed,
         .holdout = r.holdout,
         .check_every = r.check_every,
         .patience = r.patience,
         .keep_best = r.keep_best,
         .schedule = r.schedule,
         .lr = lrs,
+        .independent = r.runs > 1,
+        .best_steps = if (r.runs > 1) best_steps else null,
     });
+    // Without independent runs (or without a held-back part) every network
+    // shares the report's best step.
+    if (r.runs == 1 or r.holdout == 0) @memset(best_steps, rep.best_step);
     const secs = @as(f64, @floatFromInt(t0.durationTo(std.Io.Clock.awake.now(io)).nanoseconds)) / 1e9;
-    const params = try gpa.alloc(f32, r.ensemble * s.paramCount());
+    const params = try gpa.alloc(f32, nets * s.paramCount());
     errdefer gpa.free(params);
     try t.readParams(params);
-    return .{ .encoding = enc, .spec = s, .layers = layers, .params = params, .networks = r.ensemble, .report = rep, .secs = secs, .x = x, .y = ys, .rows = rows, .holdout = r.holdout };
+    return .{ .encoding = enc, .spec = s, .layers = layers, .params = params, .networks = nets, .report = rep, .secs = secs, .x = x, .y = ys, .rows = rows, .holdout = r.holdout, .best_steps = best_steps, .independent = r.runs > 1 };
 }
 
 test "recipe: trains, keeps the caller's rows, predicts through its encoding" {
@@ -201,4 +258,44 @@ test "recipe: trains, keeps the caller's rows, predicts through its encoding" {
         try std.testing.expect(se / rows < 0.01);
         try std.testing.expect(tr.held().held_rows == 40);
     }
+}
+
+test "runs: member p of a population is exactly the lone run with seed + p" {
+    const a = std.testing.allocator;
+    const rows = 200;
+    var x: [rows * 2]f32 = undefined;
+    var y: [rows]f32 = undefined;
+    var prng: std.Random.DefaultPrng = .init(11);
+    for (0..rows) |i| {
+        x[2 * i] = prng.random().float(f32) * 2 - 1;
+        x[2 * i + 1] = prng.random().float(f32) * 2 - 1;
+        y[i] = x[2 * i] * x[2 * i + 1] + 0.3 * (prng.random().float(f32) - 0.5);
+    }
+    const base: Recipe = .{ .layers = &.{ 24, 24 }, .steps = 4000, .batch = 16, .check_every = 50, .patience = 3, .holdout = 0.2, .seed = 40, .lr = 0.01 };
+    var all_r = base;
+    all_r.runs = 3;
+    var all = try train(a, std.testing.io, all_r, .mse, &x, &y, 2, 1, rows, .{});
+    defer all.deinit(a);
+    try std.testing.expect(all.independent and all.networks == 3);
+    var differ = false;
+    for (0..3) |p| {
+        var one_r = base;
+        one_r.seed = base.seed + p;
+        one_r.shuffle_seed = base.seed;
+        var one = try train(a, std.testing.io, one_r, .mse, &x, &y, 2, 1, rows, .{});
+        defer one.deinit(a);
+        const m = all.member(p);
+        try std.testing.expectEqualSlices(f32, one.params, m.params);
+        try std.testing.expectEqual(one.report.best_step, m.report.best_step);
+        if (m.report.best_step != all.member(0).report.best_step) differ = true;
+        // The view predicts like the lone run.
+        var p1: [rows]f32 = undefined;
+        var p2: [rows]f32 = undefined;
+        try one.predict(a, &x, rows, &p1);
+        try m.predict(a, &x, rows, &p2);
+        try std.testing.expectEqualSlices(f32, &p1, &p2);
+    }
+    // The runs really were separate: they stopped at different steps.
+    try std.testing.expect(differ);
+    try std.testing.expectError(error.RunsAndEnsemble, train(a, std.testing.io, .{ .runs = 2, .ensemble = 2 }, .mse, &x, &y, 2, 1, rows, .{}));
 }

@@ -105,6 +105,10 @@ pub const Trainer = struct {
     x: []const f32 = &.{},
     y: []const f32 = &.{},
     rows: usize = 0,
+    /// The rows `Trainer.evalLoss` (trainer.zig) scores; borrowed.
+    eval_x: []const f32 = &.{},
+    eval_y: []const f32 = &.{},
+    eval_rows: usize = 0,
     /// Sized for the last batch size used.
     batch: usize = 0,
     n_chunks: usize = 0,

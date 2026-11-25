@@ -24,9 +24,11 @@ pub const recipe = @import("recipe.zig");
 pub const challenges = @import("challenges.zig");
 pub const assemble = @import("assemble.zig");
 pub const conv = @import("conv.zig");
+pub const runner = @import("runner.zig");
 
 test {
     _ = conv;
+    _ = runner;
     _ = assemble;
     _ = recipe;
     _ = challenges;

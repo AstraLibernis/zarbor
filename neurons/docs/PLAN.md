@@ -37,6 +37,12 @@ Measured in zneuro itself (2026-11-25, "What fills the card" below):
   15x one thread. Measure parallel throughput; never divide by threads.
 - **Small walls belong on the CPU**; big walls gain at most ~1.5x on the
   card with today's untiled dense kernels.
+- **Keep the card's host side off one CPU thread.** Scoring held-back
+  rows on the CPU was most of a card run (2.64 s → 0.57 s once the card
+  scored them itself, in its own big batch).
+- **Many runs: plan for the finish, not throughput.** Longest run first,
+  each to the side that finishes it sooner, then steal from the far end
+  of the other side's list (`zneuro.runner`): block sweeps 1.6-1.7x faster.
 
 ## Design
 
@@ -466,6 +472,8 @@ the plus).
 | `challenges`, `zneuro challenge` | src/challenges.zig | Spirals, mazes, galaxy with exact scores; try a setting before using it on real data | the harder-pictures ladder |
 | capability gate, `zig build capability` | src/capability.zig | Measured abilities and known limits as checks (7, ~20 s, ReleaseFast) | L4 and the ladders |
 | `assemble.greedy`, `assemble.repair` | src/assemble.zig | Build a whole from scored parts with the caller's exact fit check | the Göbel strip |
+| `runner.run` (with `Recipe.runs`, `Trained.member`, fit `independent`) | src/runner.zig | Many settings x seeds on every CPU thread and the card, placed by trial, planned for the finish, balanced by stealing | the block sweeps (2026-11-25) |
+| `Trainer.setEvalData` / `evalLoss` | src/trainer.zig, src/vk_trainer.zig | Score rows where the trainer runs (card: its own big batch; CPU: fixed pieces over the pool) | a card run spent most of its time scoring on one CPU thread |
 
 The gate was mutation-checked: Fourier bands all at one frequency fail
 it (the 16×16 maze drops). The same mutant showed that the galaxy does better with the low
@@ -719,9 +727,91 @@ What this means for how zneuro runs work:
 - A sweep: CPU jobs on every thread plus the card as one more worker
   (blocksweep) is right only for jobs that fill the card. For small-batch
   block runs the card should take several seeds or settings as one
-  population. That needs per-network early stopping in `fit` (today it
-  stops the whole population on its best member, `eval.best`), so seeds
-  in one population would not be independent runs. Next step.
+  population. That needs per-network early stopping in `fit` (it stopped
+  the whole population on its best member), so seeds in one population
+  would not be independent runs. Done the same day, below.
+
+### Moving faster: scoring where training runs, independent populations, the runner (2026-11-25, owner: "Lets keep on what we're doing now, refining CPU and GPU usage to maximize. I like auto adapting or concurrency so that items move faster")
+
+Three changes, in the order the measurements asked for them.
+
+**1. Score where the trainer runs** (`Trainer.setEvalData` / `evalLoss`).
+Early stopping scored the held-back rows, and the end of `fit` scored the
+training rows, with `eval.loss`: one CPU thread, one network at a time.
+On the card that was most of the run. `zneuro challenge life 16 --blocks
+8,8 --layers none --batch 8 --steps 2000` (seconds inside `fit`):
+
+| | card, checks | card, no checks | CPU pool, checks | CPU pool, no checks |
+| --- | ---: | ---: | ---: | ---: |
+| scoring on one CPU thread | 2.64 | 1.09 | 3.22 | 1.94 |
+| scoring where the trainer runs, card at the training batch | 1.46 | 0.94 | 1.52 | 1.65 |
+| card scoring in its own big batch | **0.57** | **0.48** | 1.56 | 1.35 |
+
+Same losses to the last digit printed. The card runs forward + loss
+only, in chunks of `eval_batch` rows (as many as 64 MB of activations
+hold; it has its own acts, deltas and loss buffers, swapped in while it
+records), and only one loss per row comes back. Scoring at the training
+batch (8) took 2,250 tiny chunks for the final training loss; scoring
+needs no gradients, so its batch can be far bigger. The CPU cuts each
+network's rows into 32 fixed pieces over the pool and adds them in piece
+order (the same sum at 1, 3 or 16 threads). Tests: both match `eval.loss`
+for walls and blocks, at 1, 3 and 16 threads and on the card with a last
+chunk that wraps past the end; mutants (a wrapped chunk counted whole, a
+dropped piece) fail them.
+
+**2. Independent populations** (`fit` `independent`, `Recipe.runs`,
+`Trained.member`). Each network of a population keeps its own best
+point and patience; a stopped one learns at rate 0 (its parameters stay
+exactly put) while the others go on, and with keep_best each ends at
+its own best. Run p of `Recipe{ .runs = n, .seed = s }` is bit-identical
+to a lone run with seed s + p and `shuffle_seed` s, on the CPU and on the
+card (tests compare every parameter, with keep_best on and off: with it
+on, the final restore hid a missing freeze, so the off case is the one
+that catches it).
+
+**3. The runner** (`zneuro.runner.run`, src/runner.zig). Tasks are
+settings with N seeds. Before starting, a trial (~20 ms per backend after
+warm-up, cached by network shape) times one step of each task on one CPU
+thread and, as a whole population, on the card. `plan` takes tasks
+longest first and gives each to the side that would finish it sooner:
+the card training all its seeds as one population, or the seeds spread
+over the earliest-free CPU threads at their shared speed (`cpu_share`
+0.57, measured above). Each side works down its list; when one runs out,
+it takes unstarted work from the far end of the other's (the card takes a
+whole task's remaining seeds as a population; a CPU thread one seed, and
+only while the card has another task waiting). A seed gives the same
+result wherever it lands (beyond card rounding), so placement changes
+speed only. Test: every seed of every task once, each bit-identical to
+its lone run on the backend it ran on; mutants (each seed shuffled by its
+own seed, members handed back in the wrong order) fail it.
+
+The block sweeps through the runner (`zig-out/bin/blocksweep size|batch
+[plain|cpu]`; `plain` = every run alone, the card as one more worker;
+`cpu` = no card):
+
+| sweep | before today | CPU only | plain | runner, by card advantage | **runner, planned by finish** |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| batch, 216 runs | 110.2 s | 127.6 s | 83.2 s | 61.9 s | **63.9 s** (+2.7 s trials) |
+| size, 180 runs | 367.1 s | - | - | 388.3 s | **225.8 s** (+6.9 s trials) |
+
+("before today": the scheduler of the morning, scoring on one CPU thread.
+The batch sweep's CPU-only and plain runs already score on the device.)
+
+What went wrong on the way, and the rule it gives:
+- **Sorting by the card's advantage is a throughput rule, not a finish
+  rule.** It gave the card everything it was better at; the card finished
+  its 52 populations at 126 s, the CPU threads ran out of work at 123 s,
+  and one 3x32-channel run on a lone CPU thread decided the finish at
+  388 s. The longest single run sets the finish: plan longest first, each
+  to the side that finishes it sooner. Then the sides ran out of work
+  within 3 s (batch) and 30 s (size) of each other.
+- Single seeds of a heavy, wide-channel net (the card's weak spot per
+  network-row, 0.58x) still belong on the card when they are the longest
+  runs: 5x one thread there.
+
+The tables themselves did not change: every conclusion above holds
+(seeds now share a task's shuffle, so single seeds move: one block of 16
+on Life went from 0.684 to 0.926 of boards over 3 seeds).
 
 ## What users taught it
 
