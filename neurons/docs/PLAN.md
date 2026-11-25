@@ -27,6 +27,17 @@ zstrata's speed playbook:
 - **One submit must stay well under ~2 s** or the driver resets the device
   (zvklab trap): size submits by measured time.
 
+Measured in zneuro itself (2026-11-25, "What fills the card" below):
+
+- **The card needs one big step, not many small jobs.** Work per step =
+  networks x batch x (cells, for blocks). Below ~100k cell-rows a step the
+  card idles; past it, blocks run a flat ~5.3x the whole CPU. Populations
+  fill it as well as batch does.
+- **The CPU's 16 threads are 8 cores.** 15 jobs at once give ~0.57 of
+  15x one thread. Measure parallel throughput; never divide by threads.
+- **Small walls belong on the CPU**; big walls gain at most ~1.5x on the
+  card with today's untiled dense kernels.
+
 ## Design
 
 - **Spec**: a stack of dense layers (width, activation), a loss (mean squared
@@ -500,25 +511,28 @@ mirrored the wrong way, a reduction that dropped half: each fails.
 Speed, `zig build blockspeed -Doptimize=ReleaseFast && zig-out/bin/blockspeed`
 (Life, one generation; ms per step, `placement.perStep`):
 
-| board | blocks | k | batch | knobs | 1 thread | pool (15) | card | card vs pool | card vs 15 jobs x 1 thread |
+| board | blocks | k | batch | knobs | 1 thread | pool (15) | card | card vs pool | card vs 15 jobs at once |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 8x8 | 16 | 3 | 64 | 194 | 0.760 | 0.248 | 0.086 | 2.87x | 0.59x |
-| 16x16 | 16 | 3 | 64 | 194 | 2.943 | 1.327 | 0.272 | 4.88x | 0.72x |
-| 32x32 | 16 | 3 | 64 | 194 | 12.166 | 5.303 | 0.945 | 5.61x | 0.86x |
-| 32x32 | 16 | 3 | 8 | 194 | 1.478 | 1.473 | 0.535 | 2.75x | 0.18x |
-| 32x32 | 16 | 3 | 256 | 194 | 48.007 | 7.245 | 1.679 | 4.32x | 1.91x |
-| 16x16 | 16,16 | 3 | 64 | 2514 | 7.515 | 3.559 | 0.911 | 3.91x | 0.55x |
-| 16x16 | 32,32,32 | 3 | 64 | 18882 | 34.595 | 16.636 | 7.435 | 2.24x | 0.31x |
-| 16x16 | 2 | 3 | 64 | 26 | 1.518 | 0.629 | 0.247 | 2.55x | 0.41x |
-| 16x16 | 16 | 5 | 64 | 450 | 4.027 | 1.806 | 0.311 | 5.81x | 0.86x |
-| 64x64 | 16 | 3 | 64 | 194 | 47.734 | 20.746 | 5.090 | 4.08x | 0.63x |
+| 8x8 | 16 | 3 | 64 | 194 | 0.758 | 0.244 | 0.086 | 2.82x | 0.99x |
+| 16x16 | 16 | 3 | 64 | 194 | 2.962 | 1.331 | 0.273 | 4.88x | 1.27x |
+| 32x32 | 16 | 3 | 64 | 194 | 12.209 | 4.934 | 0.950 | 5.19x | 1.45x |
+| 32x32 | 16 | 3 | 8 | 194 | 1.504 | 1.498 | 0.744 | 2.01x | 0.23x |
+| 32x32 | 16 | 3 | 256 | 194 | 47.948 | 8.030 | 1.659 | 4.84x | 3.34x |
+| 16x16 | 16,16 | 3 | 64 | 2514 | 8.540 | 3.857 | 0.913 | 4.23x | 1.05x |
+| 16x16 | 32,32,32 | 3 | 64 | 18882 | 42.163 | 17.522 | 8.378 | 2.09x | 0.58x |
+| 16x16 | 2 | 3 | 64 | 26 | 1.462 | 0.656 | 0.247 | 2.65x | 0.68x |
+| 16x16 | 16 | 5 | 64 | 450 | 4.082 | 1.790 | 0.310 | 5.77x | 1.54x |
+| 64x64 | 16 | 3 | 64 | 194 | 48.402 | 20.037 | 5.096 | 3.93x | 1.09x |
 
-One job: the card is 2.2-5.8x faster than the whole CPU pool (the pool
-splits a batch's rows, so small batches barely scale on it). Many jobs:
-15 single-thread jobs side by side out-run the card's one-at-a-time in
-every case but batch 256. So a single big job goes to the card, a sweep
-fills every thread and adds the card as one more worker (blocksweep does
-this). Through the CLI, `zneuro challenge life 16 --blocks 8,8 --layers
+The last column is measured: 15 single-thread jobs running at once (the
+first version of this table divided one thread's time by 15 and said the
+CPU jobs out-ran the card almost everywhere; that was wrong, see "What
+fills the card" below: 15 jobs at once reach only ~0.57 of 15x one
+thread). One job: the card is 2-5.8x faster than the whole CPU pool (the
+pool splits a batch's rows, so small batches barely scale on it). Against
+15 jobs at once, one network at batch 64 is about even (0.99-1.54x),
+batch 8 loses (0.23x), batch 256 wins (3.3x), and many channels (32,32,32)
+lose (0.58x). Through the CLI, `zneuro challenge life 16 --blocks 8,8 --layers
 none --batch 16 --steps 2000`: card 2.89 s, CPU pool 4.59 s, both every
 board right.
 
@@ -604,6 +618,110 @@ ended most of these runs well before the cap (about 2 s per run), so
 what matters is the examples per step, cells for blocks and rows for
 walls. Blocks have hundreds per board, so small batches; walls want
 about 128 rows.
+
+### What fills the card (2026-11-25, owner: "So the GPU is faster at single purpose tasks, but has a hard time at different concurrent tasks? Lets sharpen it towards what its most efficient at")
+
+The card is not bad at concurrency; it needs it. A training step is 8-12
+dispatches with a barrier between each, and each dispatch runs one
+invocation per unit x row x network. With one small network at a small
+batch most of the card's 64 compute units sit idle while the fixed cost
+per dispatch is paid anyway: 16x16 Life with blocks 8,8 never steps faster
+than ~0.15 ms, whatever the work. Separate jobs do not help, since they
+queue one after another. What helps is more work in the same dispatches: a
+bigger batch, bigger boards, or a population of P networks (zneuro trains
+a population in one set of dispatches; N3).
+
+`zig build blockspeed -Doptimize=ReleaseFast && zig-out/bin/blockspeed fill`
+times the card over population x batch and measures the CPU's real rival:
+15 single-thread jobs running at once (P = 1 each), as the sweeps run them.
+Cell: card ms per step / card throughput against those 15 jobs (network-rows
+per second; > 1: the card wins). 91 s.
+
+Blocks 8,8 (682 knobs), 16x16 Life:
+
+| networks \ batch | 8 | 32 | 128 | 512 |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.152 / 0.45x | 0.229 / 1.21x | 0.486 / 2.29x | 1.204 / 3.72x |
+| 4 | 0.192 / 1.42x | 0.392 / 2.82x | 1.025 / 4.35x | 3.529 / 5.08x |
+| 16 | 0.379 / 2.88x | 0.963 / 4.61x | 3.344 / **5.33x** | 13.672 / 5.24x |
+| 64 | 0.937 / 4.66x | 3.327 / **5.33x** | 13.440 / 5.31x | - |
+| 256 | 3.340 / 5.23x | 13.440 / 5.28x | - | - |
+
+Blocks 8,8, 32x32 Life:
+
+| networks \ batch | 8 | 32 | 128 | 512 |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.572 / 0.48x | 0.851 / 1.30x | 1.673 / 2.66x | 5.047 / 3.55x |
+| 4 | 0.723 / 1.53x | 1.354 / 3.28x | 3.953 / 4.51x | 14.783 / 4.85x |
+| 16 | 1.291 / 3.42x | 3.708 / 4.78x | 13.910 / 5.13x | 61.764 / 4.64x |
+| 64 | 3.640 / 4.85x | 13.479 / **5.26x** | 58.719 / 4.86x | - |
+| 256 | 13.404 / **5.27x** | 57.822 / 4.91x | - | - |
+
+Walls 64,64 (4,547 knobs), spirals (2 inputs, 3 outputs):
+
+| networks \ batch | 8 | 32 | 128 | 512 |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.027 / 0.04x | 0.039 / 0.10x | 0.149 / 0.10x | 0.355 / 0.17x |
+| 4 | 0.026 / 0.16x | 0.040 / 0.38x | 0.162 / 0.36x | 0.398 / 0.59x |
+| 16 | 0.029 / 0.58x | 0.092 / 0.66x | 0.272 / 0.87x | 0.507 / **1.86x** |
+| 64 | 0.090 / 0.75x | 0.267 / 0.91x | 0.594 / 1.59x | - |
+| 256 | 0.235 / 1.14x | 0.795 / 1.21x | - | - |
+
+Walls 256,256 (263,168 knobs), 16x16 Life as 256 inputs, 512 outputs:
+
+| networks \ batch | 8 | 32 | 128 | 512 |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.314 / 0.11x | 0.351 / 0.33x | 0.565 / 0.95x | 1.652 / **1.48x** |
+| 4 | 0.356 / 0.38x | 0.618 / 0.74x | 1.678 / 1.28x | 9.908 / 0.99x |
+| 16 | 1.773 / 0.30x | 3.019 / 0.61x | 9.175 / 0.93x | 41.298 / 0.95x |
+| 64 | 4.822 / 0.45x | 11.758 / 0.62x | 41.620 / 0.82x | - |
+| 256 | 16.292 / 0.53x | 40.225 / 0.73x | - | - |
+
+15 single-thread jobs at once against 1 thread x 15: 0.57-0.58 (blocks),
+0.59-0.63 (small walls), 0.42-0.57 (big walls, lower as the batch grows).
+The 9800X3D has 8 cores carrying 16 threads; past 8 jobs each extra thread
+adds well under a core.
+
+Findings, for every future build:
+
+1. **The card is a throughput machine; feed it one big step.** Its time per
+   step stays near flat until the step holds enough work, then grows in
+   line with the work. Below that point you pay for an idle card.
+2. **Blocks fill it at about 100k-130k cell-rows per step** (networks x
+   batch x cells: 16x16 at P x B >= 512, 32x32 at >= 128). Past that the
+   card holds a flat **~5.3x the whole CPU** (all 15 threads busy with
+   separate jobs). One network at batch 8 uses under half of what the CPU
+   gives (0.45x).
+3. **Population is as good as batch.** 16 networks x 32 boards (4.61x) is
+   close to 1 x 512 (3.72x), and better. So a small-batch rule (blocks
+   learn most per board at batch 8, see above) and a busy card do not
+   conflict: train the seeds or settings as one population at batch 8
+   (64 x 8: 4.66x).
+4. **Small walls are CPU work.** A 64,64 net is ~10 µs a step on one CPU
+   thread; the card needs 16 x 512 network-rows to win at all (1.86x).
+5. **Big walls barely fill it and fall off with population.** 256,256 peaks
+   at 1.48x (one network, batch 512) and drops to ~1 or below as the
+   population grows (P = 4 at batch 512 already 0.99x). Cause not measured.
+   The dense kernels have no tiling (each invocation reads its whole weight
+   row from memory); a cache limit fits P >= 16 (P x 263k knobs x 4 buffers
+   = 67 MB, past a 64 MB cache) but not the P = 4 drop. Profile before
+   fixing; a tiled dense kernel is the likely fix if big walls matter.
+6. **Many channels are the conv kernels' weak spot** (32,32,32 at 0.58x
+   against the CPU jobs, against 1.05-1.54x for 8-16 channels): each
+   invocation loops over 9 x 32 inputs alone. Shared-memory tiles of the
+   input patch are the fix if wide blocks matter.
+7. **Measure parallel CPU throughput, never divide by thread count.** The
+   first version of the block speed table did, and reversed the answer.
+
+What this means for how zneuro runs work:
+- One job: `placement.trial` (unchanged) measures the real job on both and
+  picks; it already sees all of the above.
+- A sweep: CPU jobs on every thread plus the card as one more worker
+  (blocksweep) is right only for jobs that fill the card. For small-batch
+  block runs the card should take several seeds or settings as one
+  population. That needs per-network early stopping in `fit` (today it
+  stops the whole population on its best member, `eval.best`), so seeds
+  in one population would not be independent runs. Next step.
 
 ## What users taught it
 

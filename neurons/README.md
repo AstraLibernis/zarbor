@@ -35,7 +35,7 @@ option (`zig build matrix`, docs/PLAN.md), the kind of data decides:
 | Few rows with noise | `--act sigmoid` (or softplus/tanh), `--ensemble 4`, `--weight-decay 1` | `--fourier`, `--holdout 0` |
 | A smooth formula, many clean rows | `--act softplus`, `--fourier 3`, `--ensemble 4` | `--dropout`, `--weight-decay` |
 | Sharp classes (which spiral arm) | the defaults (ReLU, Adam) | smooth bends, `--weight-decay` |
-| A grid where each place follows the same local rule (boards, images, cellular automata) | `--grid HxWxC --blocks 8,8 --layers none` (conv layers: 194 knobs learn Life exactly from 30 boards, and run on any board size); one block per 3x3 of the rule's reach (2 for a reach-2 rule); small batches (`--batch 8` to 16) learn the most per board; `--backend vk` for one big job | walls (dense layers): they fail from 16x16 boards; 2 channels; one 3x3 block for a rule that reaches 2 cells |
+| A grid where each place follows the same local rule (boards, images, cellular automata) | `--grid HxWxC --blocks 8,8 --layers none` (conv layers: 194 knobs learn Life exactly from 30 boards, and run on any board size); one block per 3x3 of the rule's reach (2 for a reach-2 rule); small batches (`--batch 8` to 16) learn the most per board; `--backend vk` once the step is big (see `--backend`) | walls (dense layers): they fail from 16x16 boards; 2 channels; one 3x3 block for a rule that reaches 2 cells |
 
 Dropout, momentum, a larger learning rate and short patience helped nowhere. The capability gate
 (`src/capability.zig`) holds the measured abilities and the known limits.
@@ -68,7 +68,7 @@ zneuro predict model.zn new.csv          # outputs, or error and share right if 
 | `--keep-last` | off | end at the last step instead of the best checked one |
 | `--no-shuffle` | off | keep the file's order (rows are shuffled by default) |
 | `--ensemble P` | 1 | P networks from different starts, averaged when predicting |
-| `--backend cpu\|vk` | cpu | where to train |
+| `--backend cpu\|vk` | cpu | where to train. The card wants big steps: blocks with batch x board cells past ~100k (e.g. 16x16 boards at batch 512, or several networks at once) run ~5x the whole CPU; one block network at batch 8, or any small wall network, is faster on the CPU (docs/PLAN.md "What fills the card") |
 
 ## As a library
 
