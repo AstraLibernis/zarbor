@@ -915,8 +915,12 @@ faster wide-channel conv kernels), not scheduling.
 command` on passing test runs: the Vulkan loader's notes (a duplicate AMD
 layer, the Steam overlay) reach zstrata's debug callback, which prints them
 unless `report.progress` is off, and zneuro cannot reach that switch
-(zstrata keeps `report` private). Fix is one line in zstrata, pending the
-owner (crossing repos). (2) Mutation checks: failures on purpose. (3) Real
+(zstrata keeps `report` private). Fixed with the owner's yes (crossing
+repos): zstrata c83f827 defaults `report.progress` to off in any test
+build; zneuro pins it. Unit tests now print nothing but the summary (0
+loader lines, 72/72). The capability gate still prints its measured scores
+on purpose, so the build runner still marks that step. (2) Mutation
+checks: failures on purpose. (3) Real
 failures from my code or tests: overdue runs never backed up (bug, fixed),
 two timing-dependent assertions (replaced by deterministic unit tests),
 one unit test set up wrong. (4) A shell `tail` over several files in a
