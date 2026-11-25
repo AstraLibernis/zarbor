@@ -66,6 +66,24 @@ pub fn build(b: *std.Build) void {
     const run_l4 = b.addRunArtifact(l4);
     run_l4.addPassthruArgs();
     b.step("l4", "L4 experiment: does each training ability help?").dependOn(&run_l4.step);
+    const shapes = b.addExecutable(.{ .name = "shapes", .root_module = b.createModule(.{
+        .root_source_file = b.path("experiments/shapes.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "zneuro", .module = mod }},
+    }) });
+    const run_shapes = b.addRunArtifact(shapes);
+    run_shapes.addPassthruArgs();
+    b.step("shapes", "Harder pictures: spirals with more arms, mazes, a galaxy").dependOn(&run_shapes.step);
+    const goebel = b.addExecutable(.{ .name = "goebel", .root_module = b.createModule(.{
+        .root_source_file = b.path("experiments/goebel.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "zneuro", .module = mod }},
+    }) });
+    const run_goebel = b.addRunArtifact(goebel);
+    run_goebel.addPassthruArgs();
+    b.step("goebel", "Build the Göbel strip packing from scored parts").dependOn(&run_goebel.step);
 
     // GPU tests open the real card and skip when there is none. In Debug the
     // validation layer is used when it can be found.

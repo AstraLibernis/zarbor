@@ -158,6 +158,57 @@ Defaults stay ReLU, Adam, constant rate, no decay and no dropout. Patience
 is now 20. The other abilities are options to pick per problem, by
 measuring.
 
+### Harder pictures (2026-11-24, owner: "a spiral with more arms. Or a maze, or like a galaxy")
+
+`zig build shapes -Doptimize=ReleaseFast [-- FIRST_SETTING]`
+(experiments/shapes.zig): 20,000 training points, 5,000 test points, at
+most 30,000 steps of 64, 3 seeds. A maze also counts as redrawn when every
+pixel centre is right.
+
+| setting | spirals 8 arms | maze 8 / 16 / 32 cells: pixels right (redrawn) | galaxy 2 / 4 windings: error share |
+| --- | ---: | --- | --- |
+| relu 64,64 | 0.997 | 0.947 (0/3) / 0.631 / 0.515 | 0.063 / 0.575 |
+| relu 128x3 + cosine | 0.999 | 0.999 (2/3) / 0.689 / 0.518 | 0.010 / 0.608 |
+| relu 256x4 + cosine | 0.998 | 0.999 (2/3) / 0.690 / 0.516 | 0.019 / 0.422 |
+| softplus 128x3 + cosine | 0.852 | 0.856 / 0.615 / 0.516 | 0.089 / 0.606 |
+| **Fourier 6 + relu 128x3 + cosine** | 0.998 | 0.997 (1/3) / **0.994** / **0.900** | 0.019 / **0.064** |
+| Fourier 8 + relu 256x4 + cosine | 0.998 | 0.997 (2/3) / 0.985 / 0.833 | 0.024 / 0.077 |
+
+From two raw coordinates the network learns smooth shapes and stops at fine
+detail: a 16-cell maze stays near a coin toss whatever the size of the
+network. Fourier features (sin and cos of π·2^f·x, f = 0..5) change only the
+inputs and take it to 99.4% of pixels, and the 4-winding galaxy from 0.42 to
+0.064 of the variance. 4×4 mazes are redrawn exactly every time; nothing
+larger was redrawn without a pixel wrong. Not in the library yet: a
+`data` input transform and `zneuro train --fourier F` would make it general.
+
+### Building a packing from its parts (2026-11-24, owner: "take one of the square packing formulas and see if it can build the same")
+
+`zig build goebel -Doptimize=ReleaseFast [-- OUT.csv | formula OUT.csv]`
+(experiments/goebel.zig). The Göbel strip: side k + 1/√2 holds k² + j
+squares, j = ⌊(√2 − 1)(k − 2)⌋ + 1. Built from the formula for k = 2..31,
+every packing passes `zpack score` (0 rejected), and the builder rebuilds
+all 30 from perfect scores. The network scores candidate parts: upright
+squares on any wall's lattice, and 45° squares at half steps on and beside
+the diagonal (30,322 candidates from 22 training sizes, 6,615 of them in
+the formula). The builder takes them best first and keeps what fits.
+
+| setting, seed | training sizes won | unseen k: squares placed of the target |
+| --- | ---: | --- |
+| relu 128x3 + cosine, 0 | 2/22 | 4: 17/17 won; 9: 82/84; 14: 199/201; 19: 367/369; 24: 584/586; 29: 851/853; 31: 966/974 |
+| relu 128x3 + cosine, 1-2 | 2/22 | 4: 16/17; 19: 347-355/369; 31: 927-939/974 |
+| relu 256x4 + cosine, 0-2 | 1-2/22 | 4: won once; 31: 891-946/974 |
+| softplus 128x3 + cosine, 0-2 | 1-4/22 | 31: 924-966/974 |
+
+The network places 96-99.9% of the squares on sizes it never saw, but wins
+a size outright almost never: k = 4 twice, which is unseen, and 1-4 of the
+22 training sizes. Its misses are the formula's own decision, how many 45°
+squares the strip takes and on which half step. One wrong early pick blocks
+the rest, and a greedy builder cannot undo it. The won packings pass
+`zpack score`. Next by the target-choice rules: the network as a guide
+inside a search (beam or backtracking over its ranking) with the exact
+overlap check as the verifier.
+
 ## What users taught it
 
 zneuro and the projects that use it improve each other: whatever a user
