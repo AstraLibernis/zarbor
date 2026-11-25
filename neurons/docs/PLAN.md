@@ -82,6 +82,15 @@ ensemble of 4.
 Measured but left in zweave (specific to games): look-ahead search,
 league of past champions, curriculum of start positions.
 
+### L4: new training abilities (2026-11-24, owner chose "L4 New abilities first")
+
+Done on the reference, CPU and card, each matching the reference:
+activations leaky ReLU, sigmoid, softplus, ELU (bends whose slope follows
+from the output; GELU/SiLU would need the pre-activations kept); decoupled
+weight decay; SGD with momentum; learning-rate schedules (step, cosine) in
+`fit`; inverted dropout with one mask hash shared by every backend. All on
+`zneuro train`. Whether each one helps is measured below, per task.
+
 ## What users taught it
 
 zneuro and the projects that use it improve each other: whatever a user
@@ -101,6 +110,7 @@ change.
 | 2026-11-24 | A ratchet (keep a new network only if not worse) and early stopping both need to put the trainer back exactly | zweave Part 4 | `Trainer.snapshot`, `save`, `restore`: parameters, Adam moments and step, on both backends |
 | 2026-11-24 | Showing every example in its symmetric forms beat the baseline loop; a memory of 10 rounds beat 5 and beat all | zweave Parts 4 and 5 | `data.augment` (index maps), `data.Replay` (window of rounds) |
 | 2026-11-24 | Final result vs one-step TD vs a blend is one number, measured per problem (final result won in 9-move games) | zweave Part 4 | `targets.lambdaReturn` |
+| 2026-11-24 | New activations passed on the CPU and failed only on the card: the shaders were stale, because the build did not know they include nn_common.glsl | L4 | `build.zig` adds the include as a file input of every shader compile |
 | 2026-11-24 | An ensemble's answer is its members' average; a trained model must outlive the run that trained it | zweave Part 5; `zneuro train` | `eval.predictMean`; `model.encode`/`decode`; `zneuro train`, `zneuro predict` |
 
 Not planned: ROCm/HIP. The driver ships the HIP runtime but not the SDK

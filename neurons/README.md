@@ -28,7 +28,11 @@ zneuro predict model.zn new.csv          # outputs, or error and share right if 
 | Option | Default | What it does |
 | --- | --- | --- |
 | `--layers 64,64` | 64,64 | hidden layer widths |
-| `--act relu\|tanh` | relu | hidden activation (ReLU beat tanh on every problem measured) |
+| `--act relu\|tanh\|leaky_relu\|sigmoid\|softplus\|elu\|identity` | relu | hidden activation (ReLU beat tanh on every problem measured) |
+| `--optimizer adam\|momentum`, `--momentum 0.9` | adam | the update rule; momentum is plain gradient descent with momentum |
+| `--weight-decay W` | 0 | decoupled (AdamW): every step pulls each parameter toward zero by lr·W·w |
+| `--dropout D` | 0 | while training, each hidden output is zeroed with chance D (kept ones scaled by 1/(1-D)); predictions use the whole network |
+| `--schedule constant\|step:EVERY:FACTOR\|cosine[:MIN]` | constant | learning rate times FACTOR every EVERY steps, or half a cosine down to MIN of it |
 | `--loss mse\|softmax\|softmax:A,B` | mse | numbers, one choice among the targets, or several choices |
 | `--lr --batch --steps --seed` | 0.003, 32, 20000, 1 | nudge size, examples per nudge, most nudges |
 | `--holdout 0.1` | 0.1 | share held back to watch; 0 turns early stopping off |
