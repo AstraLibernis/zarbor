@@ -30,8 +30,10 @@ pub const Options = struct {
     holdout: f32 = 0,
     /// Steps between checks of the held-back error.
     check_every: usize = 100,
-    /// Stop after this many checks in a row without a new best.
-    patience: u8 = 2,
+    /// Stop after this many checks in a row without a new best. With
+    /// keep_best a longer wait costs only time; a short one stops on
+    /// plateaus (docs/PLAN.md, L4).
+    patience: u8 = 20,
     /// End at the best checked point (restores the trainer's state there),
     /// not at the last.
     keep_best: bool = true,

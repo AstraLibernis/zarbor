@@ -26,7 +26,7 @@ pub const train_usage =
     \\                         targets, or several groups of A, B, ... targets
     \\  --lr 0.003 --batch 32 --steps 20000 --seed 1
     \\  --holdout 0.1          share held back to watch; 0 turns early stopping off
-    \\  --check-every 100 --patience 3
+    \\  --check-every 100 --patience 20
     \\  --keep-last            end at the last step, not the best checked one
     \\  --no-shuffle           keep the file's row order (rows are shuffled by default)
     \\  --ensemble P           train P networks from different starts; predict averages them
@@ -91,7 +91,7 @@ const TrainOpts = struct {
     seed: u64 = 1,
     holdout: f32 = 0.1,
     check_every: usize = 100,
-    patience: u8 = 3,
+    patience: u8 = 20,
     keep_best: bool = true,
     shuffle: bool = true,
     ensemble: usize = 1,

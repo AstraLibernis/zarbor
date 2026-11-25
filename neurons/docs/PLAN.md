@@ -91,6 +91,73 @@ weight decay; SGD with momentum; learning-rate schedules (step, cosine) in
 `fit`; inverted dropout with one mask hash shared by every backend. All on
 `zneuro train`. Whether each one helps is measured below, per task.
 
+Measured with `zig build l4 -Doptimize=ReleaseFast -- PATIENCE`
+(experiments/l4.zig): three problems with known answers, each scored on
+5,000 clean test rows never trained on; the `zneuro train` method (shuffle,
+10% held back, best point kept); one change from the baseline (ReLU 64,64,
+Adam, lr 0.003, batch 32, at most 20,000 steps); mean of 5 seeds.
+
+- **spirals**: two arms, three turns, 2,000 points; share of test points right.
+- **noisy**: y = sin(2·x0)·x1 + x2² over 5 inputs (2 unused), only 300
+  rows with noise sd 0.3, 128,128 network; mean squared error against the
+  true function.
+- **smooth**: y = x0·x1 + sin(π·x2)·x3, 20,000 clean rows; mean squared error.
+
+**Early-stopping patience was the biggest effect.** At the old default (3
+checks of 100 steps) clean problems stopped on plateaus:
+
+| patience | spirals right | noisy error | smooth error |
+| ---: | ---: | ---: | ---: |
+| 3 | 0.912 ± 0.192 | 0.0355 | 0.00529 |
+| 10 | 0.998 | 0.0355 | 0.00093 |
+| 20 | 0.998 | 0.0355 | 0.00048 |
+| 50 | 0.999 | 0.0355 | 0.00032 |
+| off (all 20,000 steps) | 0.999 | 0.0709 | 0.00097 |
+
+Because the best point is kept, more patience never lost (noisy is the same
+number at every patience) and costs only time (noisy 0.06 → 0.31 s per run
+at 3 → 20). Training to the end without watching doubled the noisy error.
+Default patience is now 20 in `fit` and `zneuro train`.
+
+Each ability at patience 20 (± is the sd over seeds; bold beats the
+baseline by more than its spread):
+
+| setting | spirals right | noisy error | smooth error |
+| --- | ---: | ---: | ---: |
+| baseline | 0.998 | 0.0355 ± 0.0037 | 0.00048 ± 0.00021 |
+| leaky_relu | 0.999 | 0.0369 | 0.00070 |
+| tanh | 0.531 | 0.0334 ± 0.0286 | **0.00026** |
+| sigmoid | 0.528 | 0.0204 ± 0.0134 | **0.00031** |
+| softplus | 0.914 | 0.0236 ± 0.0095 | **0.00026** |
+| elu | 0.678 | 0.0379 | 0.00038 |
+| weight decay 0.01 | 0.998 | 0.0358 | 0.00051 |
+| weight decay 0.1 | 0.998 | 0.0391 | 0.00074 |
+| weight decay 1 | 0.577 | **0.0246 ± 0.0020** | 0.01214 |
+| dropout 0.1 | 0.999 | 0.0415 | 0.00297 |
+| dropout 0.3 | 0.860 | 0.0395 | 0.01239 |
+| momentum, lr 0.01 | 0.987 | 0.0344 | 0.00192 |
+| momentum, lr 0.03 | 0.997 | 0.0361 | 0.00097 |
+| step schedule ×0.5 / 4000 | 0.999 | 0.0355 | 0.00036 |
+| cosine schedule | 0.999 | 0.0356 | **0.00019 ± 0.00004** |
+
+What this says, per kind of problem:
+- Sharp boundaries (spirals): ReLU or leaky ReLU. The smooth bends (tanh,
+  sigmoid, ELU) failed at this rate, and softplus reached only 91%.
+- A smooth target: smooth bends beat ReLU (tanh and softplus 0.00026 against
+  0.00048), and the cosine schedule beat everything (0.00019, 2.5× below
+  the baseline). Softplus at patience 50 reached 0.00013.
+- Few noisy rows: strong weight decay (1) gave 31% less error with a small
+  spread. Dropout did not help here and hurt the clean problems (smooth 6×
+  worse at 0.1), so it stays off by default. Weight decay 1 ruins clean
+  problems; 0.01-0.1 changed nothing measurable.
+- Momentum never beat Adam.
+- The schedules changed nothing on noisy, which stops at ~2,000 steps,
+  before the rate falls.
+
+Defaults stay ReLU, Adam, constant rate, no decay and no dropout. Patience
+is now 20. The other abilities are options to pick per problem, by
+measuring.
+
 ## What users taught it
 
 zneuro and the projects that use it improve each other: whatever a user
@@ -110,6 +177,7 @@ change.
 | 2026-11-24 | A ratchet (keep a new network only if not worse) and early stopping both need to put the trainer back exactly | zweave Part 4 | `Trainer.snapshot`, `save`, `restore`: parameters, Adam moments and step, on both backends |
 | 2026-11-24 | Showing every example in its symmetric forms beat the baseline loop; a memory of 10 rounds beat 5 and beat all | zweave Parts 4 and 5 | `data.augment` (index maps), `data.Replay` (window of rounds) |
 | 2026-11-24 | Final result vs one-step TD vs a blend is one number, measured per problem (final result won in 9-move games) | zweave Part 4 | `targets.lambdaReturn` |
+| 2026-11-24 | Early stopping after 3 checks without a new best stopped clean problems on plateaus (spirals 91% vs 99.8%, smooth regression 11× the error); with the best point kept, waiting longer never lost | L4 experiment | Default patience 3 → 20 (`fit`, `zneuro train`) |
 | 2026-11-24 | New activations passed on the CPU and failed only on the card: the shaders were stale, because the build did not know they include nn_common.glsl | L4 | `build.zig` adds the include as a file input of every shader compile |
 | 2026-11-24 | An ensemble's answer is its members' average; a trained model must outlive the run that trained it | zweave Part 5; `zneuro train` | `eval.predictMean`; `model.encode`/`decode`; `zneuro train`, `zneuro predict` |
 

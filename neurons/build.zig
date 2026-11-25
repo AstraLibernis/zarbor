@@ -56,6 +56,17 @@ pub fn build(b: *std.Build) void {
     run.addPassthruArgs();
     b.step("run", "Run zneuro").dependOn(&run.step);
 
+    // Experiments: measurements recorded in docs/PLAN.md.
+    const l4 = b.addExecutable(.{ .name = "l4", .root_module = b.createModule(.{
+        .root_source_file = b.path("experiments/l4.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "zneuro", .module = mod }},
+    }) });
+    const run_l4 = b.addRunArtifact(l4);
+    run_l4.addPassthruArgs();
+    b.step("l4", "L4 experiment: does each training ability help?").dependOn(&run_l4.step);
+
     // GPU tests open the real card and skip when there is none. In Debug the
     // validation layer is used when it can be found.
     const tests = b.addRunArtifact(b.addTest(.{ .root_module = mod }));
