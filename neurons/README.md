@@ -63,7 +63,7 @@ zneuro predict model.zn new.csv          # outputs, or error and share right if 
 | `--loss mse\|softmax\|softmax:A,B` | mse | numbers, one choice among the targets, or several choices |
 | `--lr --batch --steps --seed` | 0.003, 32, 20000, 1 | nudge size, examples per nudge, most nudges |
 | `--holdout 0.1` | 0.1 | share held back to watch; 0 turns early stopping off |
-| `--check-every 100 --patience 20` | | stop after 20 checks without a new best (3 stopped on plateaus: spirals 91% vs 99.8%) |
+| `--check-every 100 --patience 50` | | stop after 50 checks without a new best (3 stopped on plateaus; 50 beat 20 on 7 of 8 challenges and tied the 8th) |
 | `--keep-last` | off | end at the last step instead of the best checked one |
 | `--no-shuffle` | off | keep the file's order (rows are shuffled by default) |
 | `--ensemble P` | 1 | P networks from different starts, averaged when predicting |

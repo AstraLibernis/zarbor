@@ -31,7 +31,8 @@ const problems = [_]ch.Challenge{
 };
 
 const Setting = struct { name: []const u8, recipe: zn.recipe.Recipe };
-const base: zn.recipe.Recipe = .{ .steps = 30_000, .batch = 64 };
+// Patience pinned at 20, as the recorded table was measured (default now 50).
+const base: zn.recipe.Recipe = .{ .steps = 30_000, .batch = 64, .patience = 20 };
 
 fn with(comptime changes: anytype) zn.recipe.Recipe {
     var r = base;

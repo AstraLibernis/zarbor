@@ -62,7 +62,7 @@ test "known limit: from raw coordinates a 16x16 maze stays below 80% of pixels (
     try std.testing.expect(sc.pixels < 0.80);
 }
 
-test "Fourier features: a galaxy winding 4 times within 0.12 of the variance (measured 0.064-0.087)" {
+test "Fourier features: a galaxy winding 4 times within 0.12 of the variance (measured 0.038 at patience 50)" {
     const sc = try run(.{ .kind = .galaxy, .level = 8 }, .{ .layers = deep, .steps = 30_000, .batch = 64, .schedule = .{ .cosine = .{} }, .fourier = 6 });
     try std.testing.expect(sc.value <= 0.12);
 }
@@ -79,7 +79,7 @@ test "Fourier features on few noisy rows over-learn: worse than raw inputs (matr
     try std.testing.expect(four.value > 2 * raw.value);
 }
 
-test "known limit: from raw coordinates the 4-winding galaxy stays above 0.25 of the variance (measured 0.42-0.61)" {
+test "known limit: from raw coordinates the 4-winding galaxy stays above 0.25 of the variance (measured 0.34 at patience 50, 0.42-0.61 at 20)" {
     const sc = try run(.{ .kind = .galaxy, .level = 8 }, .{ .layers = deep, .steps = 30_000, .batch = 64, .schedule = .{ .cosine = .{} } });
     try std.testing.expect(sc.value > 0.25);
 }

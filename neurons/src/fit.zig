@@ -32,8 +32,9 @@ pub const Options = struct {
     check_every: usize = 100,
     /// Stop after this many checks in a row without a new best. With
     /// keep_best a longer wait costs only time; a short one stops on
-    /// plateaus (docs/PLAN.md, L4).
-    patience: u8 = 20,
+    /// plateaus (docs/PLAN.md: L4 moved 3 to 20; the gradients sweep found
+    /// 50 best or equal on all 8 challenges, for 1.6x the time).
+    patience: u8 = 50,
     /// End at the best checked point (restores the trainer's state there),
     /// not at the last.
     keep_best: bool = true,

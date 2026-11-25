@@ -55,6 +55,15 @@ pub fn build(b: *std.Build) void {
         .imports = &.{.{ .name = "zneuro", .module = mod }},
     }) });
     b.step("matrix", "What helps what: every challenge against every option").dependOn(&b.addRunArtifact(matrix).step);
+    const gradients = b.addExecutable(.{ .name = "gradients", .root_module = b.createModule(.{
+        .root_source_file = b.path("experiments/gradients.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "zneuro", .module = mod }},
+    }) });
+    const run_gradients = b.addRunArtifact(gradients);
+    run_gradients.addPassthruArgs();
+    b.step("gradients", "Each tool swept over a range against every challenge").dependOn(&run_gradients.step);
     const goebel = b.addExecutable(.{ .name = "goebel", .root_module = b.createModule(.{
         .root_source_file = b.path("experiments/goebel.zig"),
         .target = target,

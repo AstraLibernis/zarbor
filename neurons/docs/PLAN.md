@@ -268,6 +268,60 @@ That is what `zneuro challenge` is for: try the option on the challenge
 nearest your data first. Two of these lessons are now gate checks (sigmoid
 beats ReLU on few noisy rows; Fourier over-learns them).
 
+### Gradients: each tool swept over a range (2026-11-24, owner: "try gradients of the tools against the problems")
+
+`zig build gradients -Doptimize=ReleaseFast [-- KNOB]`
+(experiments/gradients.zig): 9 knobs, 49 values, the same 8 challenges and
+baseline as the matrix (patience 20), 3 seeds: 1,176 runs in 192 s. Bold
+is each problem's best value.
+
+| knob | spirals 3 | spirals 8 | maze 8 | maze 16 | galaxy 2 | galaxy 8 | noisy 3 | smooth 20 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| fourier bands, best | 6 | 4 | 1 | 3 | 3 | 4 | 0 | 3 |
+| width (2 layers), best | 64 | 128 | 128 | 128 | 128 | 32 | 128 | 64 |
+| depth (width 64), best | 2 | 4 | 4 | 4 | 4 | 6 | 1 | 2 |
+| learning rate, best | 0.003 | 0.003 | 0.003 | 0.003 | 0.001 | 0.01 | 0.03 | 0.003 |
+| weight decay, best | 0 | 0 | 0 | 0 | 0 | 0.01 | 3 | 0.03 |
+| dropout, best | 0 | 0 | 0.05 | 0.05 | 0 | 0.1 | 0.2 | 0 |
+| ensemble, best | 1 | 8 | 4 | 8 | 8 | 2 | 8 | 8 |
+| patience, best | 50 | 50 | 50 | 50 | 50 | 50 | (all equal) | 50 |
+| batch, best | 256 | 256 | 256 | 256 | 256 | 256 | 128 | 256 |
+
+The curves (full tables in the run's output):
+
+- **Fourier bands rise fast and peak at 3-4.** One band already redraws the
+  8×8 maze; 16×16 goes 0.62, 0.76, 0.97, 0.999 at 0-3 bands, then falls
+  (0.96 at 8). On the noisy rows every band is worse: 0.16, 0.34, 0.55,
+  0.61, 0.86, 1.13 at 0, 1, 2, 3, 4, 6. Default to 3 on dense pictures,
+  never on few noisy rows.
+- **Depth beats width for fine detail.** Width alone leaves the 16×16 maze
+  at 0.62 from 16 to 256; depth 4 lifts it to 0.75, and depth 6 takes the
+  4-winding galaxy from 0.61 to 0.11 *without* Fourier. But depth 6 also
+  dropped the maze to 0.52 (less stable). The noisy rows want depth 1
+  (0.087).
+- **Learning rate peaks at 0.003 on six of eight.** Noisy improves all the
+  way to 0.03 (0.097): a coarse rate is a regulariser there.
+- **Weight decay and dropout fall off steadily everywhere except noisy**,
+  where they climb the other way: decay 3 reaches 0.059, the best noisy
+  result of all, tied with sigmoid.
+- **Ensembles help steadily with shrinking returns** (noisy 0.163, 0.104,
+  0.093, 0.090 at 1, 2, 4, 8; smooth 0.0011 to 0.0006), at a linear cost.
+- **Patience: more is better or equal on every problem** (galaxy 8: 0.61 at
+  20, 0.54 at 50; smooth 0.0011, 0.0007), for 1.6× the time; with the best
+  point kept it never loses. **The default is now 50.** The capability gate
+  still passes, and the Fourier galaxy check went from 0.087 to 0.038.
+- **Bigger batches helped nearly everywhere** (maze 8: 0.925 → 0.985 at
+  256), but at a fixed number of steps a bigger batch is also more compute
+  (4× at 256, 7.0 against 1.7 s per run). Not yet measured: batches at equal
+  compute (steps × batch held constant).
+
+One pattern runs through every knob: on the dense problems whatever adds
+fitting power or training helps (Fourier, depth, ensemble, patience,
+batch), and whatever restrains the fit hurts (decay, dropout, high rate,
+depth 1). On the few noisy rows every one of those turns the other way.
+The first question for any data is which side it is on: does a held-back
+error rise while the training error falls?
+
 ### What the experiments left in the library (2026-11-24, owner: "these need to be tests on how the nn is made and tools available ... a learning point or usable on other similar items")
 
 | Tool | Where | What it is for | Learned from |
