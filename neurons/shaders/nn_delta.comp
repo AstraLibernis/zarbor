@@ -19,5 +19,11 @@ void main() {
     uint w = p * pc.PC + pc.w_off + i;
     float s = 0.0;
     for (uint k = 0u; k < pc.width; k++) s += params[w + k * pc.n_in] * deltas[row + pc.out_off + k];
-    deltas[row + pc.in_off + i] = s * activateGrad(pc.below_act, acts[row + pc.in_off + i]);
+    float a = acts[row + pc.in_off + i];
+    if (pc.drop_below == 0u) {
+        deltas[row + pc.in_off + i] = s * activateGrad(pc.below_act, a);
+    } else {
+        // Stored outputs carry the mask and the scale (as in the reference).
+        deltas[row + pc.in_off + i] = keepUnit(p, j, pc.in_off + i) ? s * activateGrad(pc.below_act, a / pc.drop_scale) * pc.drop_scale : 0.0;
+    }
 }

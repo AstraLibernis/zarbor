@@ -18,6 +18,7 @@ pub const train_usage =
     \\                         hidden activation (default relu: measured better than tanh)
     \\  --optimizer adam|momentum  --momentum 0.9
     \\  --weight-decay W       pull every weight toward zero each step (default 0)
+    \\  --dropout D            zero each hidden output with chance D while training (default 0)
     \\  --schedule constant|step:EVERY:FACTOR|cosine[:MIN]
     \\                         how the learning rate falls over the run
     \\  --loss mse|softmax|softmax:A,B,...
@@ -171,6 +172,9 @@ fn parseTrain(arena: Allocator, args: []const [:0]const u8) !TrainOpts {
             o.optimizer.momentum = try std.fmt.parseFloat(f32, v);
         } else if (std.mem.eql(u8, a, "--weight-decay")) {
             o.optimizer.weight_decay = try std.fmt.parseFloat(f32, v);
+        } else if (std.mem.eql(u8, a, "--dropout")) {
+            o.optimizer.dropout = try std.fmt.parseFloat(f32, v);
+            try o.optimizer.check();
         } else if (std.mem.eql(u8, a, "--schedule")) {
             o.schedule = try parseSchedule(v);
         } else return error.UnknownOption;

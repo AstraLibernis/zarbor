@@ -97,6 +97,7 @@ pub const Trainer = struct {
     v: []f32,
     lr: []f32,
     adam_cfg: spec_mod.Adam,
+    seed: u64,
     t: u32 = 0,
     /// Borrowed; null runs everything on the calling thread.
     pool: ?*Pool,
@@ -114,6 +115,7 @@ pub const Trainer = struct {
 
     pub fn init(gpa: Allocator, s: Spec, lr: []const f32, seed: u64, cfg: spec_mod.Adam, pool: ?*Pool) !Trainer {
         try s.validate();
+        try cfg.check();
         const pc = s.paramCount();
         const pop = lr.len;
         const params = try gpa.alloc(f32, pop * pc);
@@ -130,7 +132,7 @@ pub const Trainer = struct {
         const workers = if (pool) |pl| pl.workerCount() else 1;
         const per_worker = 2 * chunk_rows * s.totalWidth();
         const scratch = try gpa.alloc(f32, workers * per_worker);
-        return .{ .gpa = gpa, .spec = s, .pop = pop, .pc = pc, .params = params, .m = m, .v = v, .lr = lrs, .adam_cfg = cfg, .pool = pool, .scratch = scratch, .scratch_per_worker = per_worker };
+        return .{ .gpa = gpa, .spec = s, .pop = pop, .pc = pc, .params = params, .m = m, .v = v, .lr = lrs, .adam_cfg = cfg, .seed = seed, .pool = pool, .scratch = scratch, .scratch_per_worker = per_worker };
     }
 
     pub fn deinit(t: *Trainer) void {
@@ -216,6 +218,9 @@ pub const Trainer = struct {
         const deltas = scratch[chunk_rows * tw ..][0 .. chunk_rows * tw];
         const n_out = s.outputs();
         var loss: f32 = 0;
+        // gradTask runs before t.t counts this step: t.t is its batch number.
+        const drop: spec_mod.Drop = .of(t.adam_cfg, t.seed, p, t.t);
+        const scale = drop.scale;
 
         var row_index: [chunk_rows]usize = undefined;
         for (0..count) |j| row_index[j] = @intCast((@as(u64, t.t) * t.batch + first + j) % t.rows);
@@ -230,6 +235,10 @@ pub const Trainer = struct {
                 const b = params[s.biasOffset(l)..];
                 const out = acts[j * tw + at ..][0..layer.width];
                 for (out, 0..) |*o, k| o.* = act(layer.act, b[k] + dot(w[k * n_in ..][0..n_in], in));
+                if (drop.threshold != 0 and l + 1 < s.layers.len) {
+                    const row: u32 = @intCast(first + j);
+                    for (out, 0..) |*o, k| o.* = if (drop.keep(row, @intCast(at + k))) o.* * scale else 0;
+                }
                 in = out;
                 at += layer.width;
             }
@@ -284,7 +293,16 @@ pub const Trainer = struct {
                 const a_in = acts[j * tw + at - n_in ..][0..n_in];
                 @memset(d_in, 0);
                 for (d, 0..) |dk, k| axpy(d_in, dk, w[k * n_in ..][0..n_in]);
-                for (d_in, a_in) |*di, a| di.* *= actGrad(below, a);
+                if (drop.threshold == 0) {
+                    for (d_in, a_in) |*di, a| di.* *= actGrad(below, a);
+                } else {
+                    // Stored outputs carry the mask and the scale (as in the
+                    // reference).
+                    const row: u32 = @intCast(first + j);
+                    for (d_in, a_in, 0..) |*di, a, i| {
+                        di.* = if (drop.keep(row, @intCast(at - n_in + i))) di.* * actGrad(below, a / scale) * scale else 0;
+                    }
+                }
             }
             at -= n_in;
         }

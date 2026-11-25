@@ -52,6 +52,13 @@ pub fn Math(comptime T: type) type {
         /// back to back (length `s.totalWidth()`); the last `s.outputs()` are
         /// the prediction.
         pub fn forward(s: Spec, params: []const T, x: []const T, acts: []T) void {
+            forwardDrop(s, params, x, acts, .{}, 0);
+        }
+
+        /// Training forward of batch row `row`: hidden outputs dropped by
+        /// `drop` and the kept ones scaled (stored scaled in `acts`).
+        pub fn forwardDrop(s: Spec, params: []const T, x: []const T, acts: []T, drop: spec_mod.Drop, row: u32) void {
+            const scale: T = drop.scale;
             var in = x;
             var at: usize = 0;
             for (s.layers, 0..) |layer, l| {
@@ -59,10 +66,12 @@ pub fn Math(comptime T: type) type {
                 const w = params[s.weightOffset(l)..];
                 const b = params[s.biasOffset(l)..];
                 const out = acts[at .. at + layer.width];
+                const hidden = l + 1 < s.layers.len;
                 for (out, 0..) |*o, k| {
                     var z: T = b[k];
                     for (0..n_in) |i| z += w[k * n_in + i] * in[i];
                     o.* = act(layer.act, z);
+                    if (hidden) o.* = if (drop.keep(row, @intCast(at + k))) o.* * scale else 0;
                 }
                 in = out;
                 at += layer.width;
@@ -101,6 +110,12 @@ pub fn Math(comptime T: type) type {
         /// `y` (`s.outputs()` wide); adds the mean gradient into `grad`.
         /// `scratch` must hold 2 * s.totalWidth() values.
         pub fn lossGrad(s: Spec, params: []const T, x: []const T, y: []const T, rows: usize, grad: []T, scratch: []T) T {
+            return lossGradDrop(s, params, x, y, rows, grad, scratch, .{});
+        }
+
+        /// lossGrad with dropout: row r of `x` is batch row r of `drop`.
+        pub fn lossGradDrop(s: Spec, params: []const T, x: []const T, y: []const T, rows: usize, grad: []T, scratch: []T, drop: spec_mod.Drop) T {
+            const scale: T = drop.scale;
             const tw = s.totalWidth();
             const acts = scratch[0..tw];
             const delta = scratch[tw .. 2 * tw];
@@ -110,7 +125,7 @@ pub fn Math(comptime T: type) type {
             for (0..rows) |r| {
                 const xr = x[r * s.inputs ..][0..s.inputs];
                 const yr = y[r * n_out ..][0..n_out];
-                forward(s, params, xr, acts);
+                forwardDrop(s, params, xr, acts, drop, @intCast(r));
                 const out = acts[tw - n_out ..];
                 total += rowLoss(s, out, yr);
 
@@ -155,10 +170,17 @@ pub fn Math(comptime T: type) type {
                     const w = params[s.weightOffset(l)..];
                     const below = s.layers[l - 1].act;
                     const d_in = delta[at - n_in .. at];
+                    // The layer below is hidden: its stored outputs carry the
+                    // mask and the scale, so its slope is the activation's
+                    // slope at the unscaled output, times the scale.
                     for (d_in, in, 0..) |*di, a, i| {
+                        if (!drop.keep(@intCast(r), @intCast(at - n_in + i))) {
+                            di.* = 0;
+                            continue;
+                        }
                         var sum: T = 0;
                         for (d, 0..) |dk, k| sum += w[k * n_in + i] * dk;
-                        di.* = sum * actGrad(below, a);
+                        di.* = sum * actGrad(below, a / scale) * scale;
                     }
                     at -= n_in;
                 }
@@ -207,6 +229,7 @@ pub const Trainer = struct {
     scratch: []f32,
     lr: []f32,
     adam_cfg: spec_mod.Adam,
+    seed: u64,
     t: u32 = 0,
     x: []const f32 = &.{},
     y: []const f32 = &.{},
@@ -217,6 +240,7 @@ pub const Trainer = struct {
     /// Network p starts from `spec.initParams(seed + p)` and learns at `lr[p]`.
     pub fn init(gpa: Allocator, s: Spec, lr: []const f32, seed: u64, cfg: spec_mod.Adam) !Trainer {
         try s.validate();
+        try cfg.check();
         const pc = s.paramCount();
         const pop = lr.len;
         const params = try gpa.alloc(f32, pop * pc);
@@ -233,7 +257,7 @@ pub const Trainer = struct {
         @memset(m, 0);
         @memset(v, 0);
         for (0..pop) |p| spec_mod.initParams(s, seed + p, params[p * pc ..][0..pc]);
-        return .{ .gpa = gpa, .spec = s, .pop = pop, .params = params, .m = m, .v = v, .grad = grad, .scratch = scratch, .lr = lrs, .adam_cfg = cfg };
+        return .{ .gpa = gpa, .spec = s, .pop = pop, .params = params, .m = m, .v = v, .grad = grad, .scratch = scratch, .lr = lrs, .adam_cfg = cfg, .seed = seed };
     }
 
     pub fn deinit(t: *Trainer) void {
@@ -262,11 +286,12 @@ pub const Trainer = struct {
         defer t.gpa.free(yb);
         for (0..steps) |_| {
             fillBatch(s, t.x, t.y, t.rows, t.t, batch, xb, yb);
+            const step = t.t;
             t.t += 1;
             for (0..t.pop) |p| {
                 @memset(t.grad, 0);
                 const params = t.params[p * pc ..][0..pc];
-                last_loss[p] = M.lossGrad(s, params, xb, yb, batch, t.grad, t.scratch);
+                last_loss[p] = M.lossGradDrop(s, params, xb, yb, batch, t.grad, t.scratch, .of(t.adam_cfg, t.seed, p, step));
                 M.adam(params, t.grad, t.m[p * pc ..][0..pc], t.v[p * pc ..][0..pc], t.t, t.lr[p], t.adam_cfg);
             }
         }
@@ -298,6 +323,12 @@ pub fn fillBatch(s: Spec, x: []const f32, y: []const f32, rows: usize, step: u64
 // ---- tests ----------------------------------------------------------------------
 
 fn gradCheck(s: Spec, seed: u64) !void {
+    return gradCheckDrop(s, seed, .{});
+}
+
+/// A fixed mask makes the dropped network an ordinary function of its
+/// parameters, so finite differences check its gradient too.
+fn gradCheckDrop(s: Spec, seed: u64, drop: spec_mod.Drop) !void {
     const M64 = Math(f64);
     const a = std.testing.allocator;
     const pc = s.paramCount();
@@ -329,16 +360,16 @@ fn gradCheck(s: Spec, seed: u64) !void {
     defer a.free(scratch);
     const dummy = try a.alloc(f64, pc);
     defer a.free(dummy);
-    _ = M64.lossGrad(s, params, x, y, rows, grad, scratch);
+    _ = M64.lossGradDrop(s, params, x, y, rows, grad, scratch, drop);
 
     const h = 1e-6;
     var worst: f64 = 0;
     for (0..pc) |i| {
         const keep = params[i];
         params[i] = keep + h;
-        const up = M64.lossGrad(s, params, x, y, rows, dummy, scratch);
+        const up = M64.lossGradDrop(s, params, x, y, rows, dummy, scratch, drop);
         params[i] = keep - h;
-        const down = M64.lossGrad(s, params, x, y, rows, dummy, scratch);
+        const down = M64.lossGradDrop(s, params, x, y, rows, dummy, scratch, drop);
         params[i] = keep;
         const numeric = (up - down) / (2 * h);
         const err = @abs(numeric - grad[i]) / @max(1e-6, @abs(numeric) + @abs(grad[i]));
@@ -362,6 +393,38 @@ test "gradients match finite differences: leaky ReLU, sigmoid, softplus and ELU 
         const s2: Spec = .{ .inputs = 3, .layers = &.{ .{ .width = 5, .act = .tanh }, .{ .width = 2, .act = a } }, .loss = .mse };
         try gradCheck(s2, 3);
     }
+}
+
+test "gradients match finite differences under a dropout mask" {
+    const s: Spec = .{ .inputs = 4, .layers = &.{ .{ .width = 9, .act = .tanh }, .{ .width = 8, .act = .sigmoid }, .{ .width = 7, .act = .elu }, .{ .width = 2, .act = .identity } }, .loss = .mse };
+    for ([_]f32{ 0.2, 0.5 }) |rate| {
+        const d = spec_mod.Drop.of(.{ .dropout = rate }, 11, 0, 3);
+        try gradCheckDrop(s, 1, d);
+        try gradCheckDrop(s, 2, d);
+    }
+}
+
+test "dropout: the output layer is never dropped, hidden units are, and kept ones are scaled" {
+    const M = Math(f64);
+    const s: Spec = .{ .inputs = 3, .layers = &.{ .{ .width = 50, .act = .identity }, .{ .width = 40, .act = .identity } }, .loss = .mse };
+    var params: [s.paramCount()]f64 = undefined;
+    var p32: [s.paramCount()]f32 = undefined;
+    spec_mod.initParams(s, 4, &p32);
+    for (&params, p32) |*d, f| d.* = f;
+    // Biases of 1 so no output is zero by chance.
+    for (s.layers, 0..) |layer, l| @memset(params[s.biasOffset(l)..][0..layer.width], 1);
+    const x = [_]f64{ 0.3, -0.2, 0.1 };
+    var plain: [s.totalWidth()]f64 = undefined;
+    var dropped: [s.totalWidth()]f64 = undefined;
+    M.forward(s, &params, &x, &plain);
+    const d = spec_mod.Drop.of(.{ .dropout = 0.5 }, 9, 0, 0);
+    M.forwardDrop(s, &params, &x, &dropped, d, 0);
+    var zeros: usize = 0;
+    for (plain[0..50], dropped[0..50]) |a, b| {
+        if (b == 0) zeros += 1 else try std.testing.expectApproxEqRel(2 * a, b, 1e-12);
+    }
+    try std.testing.expect(zeros > 10 and zeros < 40);
+    for (dropped[50..]) |o| try std.testing.expect(o != 0);
 }
 
 test "gradients match finite differences: softmax over groups with soft targets" {

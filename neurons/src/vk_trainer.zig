@@ -57,8 +57,17 @@ const Push = extern struct {
     method: u32,
     momentum: f32,
     weight_decay: f32,
+    drop_below: u32 = 0,
+    drop_scale: f32 = 1,
+    drop_seed: u32 = 0,
+    drop_step: u32 = 0,
 };
 const no_in: u32 = 0xFFFF_FFFF;
+
+comptime {
+    // The smallest push-constant space Vulkan guarantees.
+    std.debug.assert(@sizeOf(Push) <= 128);
+}
 
 const Buf = enum(u8) { params, m, v, grad, x, y, acts, deltas, loss, lr, groups };
 const n_bufs = std.enums.values(Buf).len;
@@ -74,6 +83,7 @@ pub const Trainer = struct {
     pop: usize,
     pc: usize,
     adam_cfg: spec_mod.Adam,
+    seed: u64,
     t: u32 = 0,
     rows: usize = 0,
     batch: usize = 0,
@@ -93,10 +103,11 @@ pub const Trainer = struct {
     /// `lr[p]`. `dev` is borrowed and must outlive the trainer.
     pub fn init(gpa: Allocator, io: std.Io, dev: *vulkan.Device, s: Spec, lr: []const f32, seed: u64, cfg: spec_mod.Adam) !Trainer {
         try s.validate();
+        try cfg.check();
         const ctx = &dev.ctx;
         const pc = s.paramCount();
         const pop = lr.len;
-        var t: Trainer = .{ .gpa = gpa, .io = io, .dev = dev, .spec = s, .pop = pop, .pc = pc, .adam_cfg = cfg, .bufs = undefined, .pipes = undefined };
+        var t: Trainer = .{ .gpa = gpa, .io = io, .dev = dev, .spec = s, .pop = pop, .pc = pc, .adam_cfg = cfg, .seed = seed, .bufs = undefined, .pipes = undefined };
 
         var made: usize = 0;
         errdefer for (t.bufs[0..made]) |*b| b.deinit(ctx);
@@ -247,6 +258,11 @@ pub const Trainer = struct {
         push.row0 = @intCast((@as(u64, t.t) * t.batch) % t.rows);
         const b: u32 = @intCast(t.batch);
         const p: u32 = @intCast(t.pop);
+        // Network 0's mask; the shaders add p to the seed (spec.Drop.of).
+        const drop: spec_mod.Drop = .of(t.adam_cfg, t.seed, 0, t.t);
+        push.drop_scale = drop.scale;
+        push.drop_seed = drop.seed;
+        push.drop_step = drop.step;
 
         for (s.layers, 0..) |layer, l| {
             push.w_off = @intCast(s.weightOffset(l));
@@ -256,6 +272,7 @@ pub const Trainer = struct {
             push.act = @backingInt(layer.act);
             push.in_off = if (l == 0) no_in else start(s, l - 1);
             push.out_off = start(s, l);
+            push.drop_below = if (l + 1 < s.layers.len) drop.threshold else 0;
             t.dispatch(.forward, &push, .{ ceil64(layer.width), b, p });
             t.barrier();
         }
@@ -281,6 +298,8 @@ pub const Trainer = struct {
                 // per buffer, so order them.
                 t.barrier();
                 push.below_act = @backingInt(s.layers[l - 1].act);
+                // The layer below is hidden, so it was masked.
+                push.drop_below = drop.threshold;
                 t.dispatch(.delta, &push, .{ ceil64(push.n_in), b, p });
             }
             t.barrier();

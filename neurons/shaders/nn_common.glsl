@@ -53,6 +53,11 @@ layout(push_constant) uniform Push {
     uint method;     // 0 Adam, 1 momentum (spec.Method)
     float momentum;  // momentum method: how much of the last step carries over
     float weight_decay; // decoupled: w -= lr * weight_decay * w each step
+    uint drop_below; // dropout threshold for the layer whose outputs this
+                     // dispatch masks (0: none; spec.Drop)
+    float drop_scale; // 1 / (1 - dropout)
+    uint drop_seed;  // network p's mask seed is drop_seed + p
+    uint drop_step;  // batch number of this step
 } pc;
 
 const uint NO_IN = 0xFFFFFFFFu;
@@ -78,6 +83,23 @@ float activateGrad(uint a, float o) {
     if (a == 5u) return 1.0 - exp(-o);
     if (a == 6u) return o > 0.0 ? 1.0 : o + 1.0;
     return 1.0;
+}
+
+// spec.zig mix32 / dropHash: the same mask as every other backend.
+uint mix32(uint x) {
+    x ^= x >> 16;
+    x *= 0x7feb352du;
+    x ^= x >> 15;
+    x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x;
+}
+
+// Is unit u (its place in an acts row) of batch row j of network p kept?
+bool keepUnit(uint p, uint j, uint u) {
+    if (pc.drop_below == 0u) return true;
+    uint h = mix32(u ^ mix32(j ^ mix32(pc.drop_step ^ mix32(pc.drop_seed + p))));
+    return h >= pc.drop_below;
 }
 
 // Input i of row j's current layer for network p.

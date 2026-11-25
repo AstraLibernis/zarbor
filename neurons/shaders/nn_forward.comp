@@ -17,5 +17,8 @@ void main() {
     float z = params[base + pc.b_off + k];
     uint w = base + pc.w_off + k * pc.n_in;
     for (uint i = 0u; i < pc.n_in; i++) z += params[w + i] * layerInput(p, j, i);
-    acts[(p * pc.B + j) * pc.TW + pc.out_off + k] = activate(pc.act, z);
+    float o = activate(pc.act, z);
+    // Dropout (hidden layers in training): kept outputs are stored scaled.
+    if (pc.drop_below != 0u) o = keepUnit(p, j, pc.out_off + k) ? o * pc.drop_scale : 0.0;
+    acts[(p * pc.B + j) * pc.TW + pc.out_off + k] = o;
 }

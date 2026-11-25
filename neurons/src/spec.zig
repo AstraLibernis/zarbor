@@ -139,10 +139,94 @@ pub const Adam = struct {
     /// parameter by -lr · weight_decay · w, pulling it toward zero.
     /// Applied to every parameter, biases included. 0: off.
     weight_decay: f32 = 0,
+    /// Inverted dropout, training only: each step every hidden unit's
+    /// output is zeroed with this probability and the kept ones are scaled
+    /// by 1 / (1 - dropout), so predictions need no change. Never on the
+    /// output layer. 0: off; must be below 1.
+    dropout: f32 = 0,
+
+    pub fn check(cfg: Adam) error{BadDropout}!void {
+        if (!(cfg.dropout >= 0 and cfg.dropout < 1)) return error.BadDropout;
+    }
 };
 
 /// The same settings under their general name.
 pub const Optimizer = Adam;
+
+/// One network's dropout mask for one step, the same on every backend:
+/// unit `unit` (its place in a row of all layers' outputs) of batch row
+/// `row` is kept when `dropHash(seed, step, row, unit) >= threshold`.
+/// The shaders compute the same hash (shaders/nn_common.glsl).
+pub const Drop = struct {
+    /// 0 keeps every unit.
+    threshold: u32 = 0,
+    scale: f32 = 1,
+    seed: u32 = 0,
+    /// The batch number (0 for the first step).
+    step: u32 = 0,
+
+    /// Network p of a trainer made with `seed` (each network's mask seed
+    /// is its parameter seed, so a population member drops exactly what it
+    /// would alone).
+    pub fn of(cfg: Adam, seed: u64, p: usize, step: u32) Drop {
+        return .{ .threshold = dropThreshold(cfg.dropout), .scale = dropScale(cfg.dropout), .seed = @truncate(seed +% p), .step = step };
+    }
+
+    pub fn keep(d: Drop, row: u32, unit: u32) bool {
+        return d.threshold == 0 or dropHash(d.seed, d.step, row, unit) >= d.threshold;
+    }
+};
+
+pub fn dropThreshold(rate: f32) u32 {
+    std.debug.assert(rate >= 0 and rate < 1);
+    // rate < 1, so the product is below 2^32.
+    return @trunc(@as(f64, rate) * 4294967296.0);
+}
+
+pub fn dropScale(rate: f32) f32 {
+    return 1 / (1 - rate);
+}
+
+pub fn dropHash(seed: u32, step: u32, row: u32, unit: u32) u32 {
+    return mix32(unit ^ mix32(row ^ mix32(step ^ mix32(seed))));
+}
+
+/// A 32-bit integer finaliser (lowbias32): every input bit moves every
+/// output bit.
+fn mix32(x0: u32) u32 {
+    var x = x0;
+    x ^= x >> 16;
+    x *%= 0x7feb352d;
+    x ^= x >> 15;
+    x *%= 0x846ca68b;
+    x ^= x >> 16;
+    return x;
+}
+
+test "dropout masks drop about the asked share, and differ by step, row and seed" {
+    const cfg: Adam = .{ .dropout = 0.3 };
+    const d = Drop.of(cfg, 5, 0, 0);
+    var dropped: usize = 0;
+    const n = 100_000;
+    for (0..n) |i| {
+        if (!d.keep(@intCast(i / 100), @intCast(i % 100))) dropped += 1;
+    }
+    const share = @as(f64, @floatFromInt(dropped)) / n;
+    try std.testing.expect(@abs(share - 0.3) < 0.01);
+    var differ: [3]usize = @splat(0);
+    for (0..1000) |u| {
+        const unit: u32 = @intCast(u);
+        if (d.keep(0, unit) != Drop.of(cfg, 5, 0, 1).keep(0, unit)) differ[0] += 1;
+        if (d.keep(0, unit) != d.keep(1, unit)) differ[1] += 1;
+        if (d.keep(0, unit) != Drop.of(cfg, 5, 1, 0).keep(0, unit)) differ[2] += 1;
+    }
+    // Independent masks at 0.3 disagree on 2 * 0.3 * 0.7 = 42% of units.
+    for (differ) |c| try std.testing.expect(c > 330 and c < 510);
+    // Off keeps everything; the rate must be below 1.
+    try std.testing.expect(Drop.of(.{}, 5, 0, 0).keep(3, 4));
+    try std.testing.expectError(error.BadDropout, (Adam{ .dropout = 1 }).check());
+    try std.testing.expectError(error.BadDropout, (Adam{ .dropout = -0.1 }).check());
+}
 
 /// Fills one network's parameters: weights uniform in +-limit (He for ReLU
 /// layers, Glorot otherwise), biases zero. Same seed, same numbers, on every

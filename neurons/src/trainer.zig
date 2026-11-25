@@ -269,6 +269,65 @@ test "weight decay and the momentum method: CPU and card match the reference" {
     }
 }
 
+test "dropout: CPU at 1, 3 and 16 threads and the card match the reference; off at prediction" {
+    const a = std.testing.allocator;
+    const reference = @import("reference.zig");
+    // Three hidden layers (the mask enters forward and every delta below
+    // the top), odd widths, a batch of three CPU chunks (the last partial)
+    // that wraps around the data.
+    const s: Spec = .{ .inputs = 7, .layers = &.{ .{ .width = 21, .act = .relu }, .{ .width = 13, .act = .tanh }, .{ .width = 11, .act = .sigmoid }, .{ .width = 3, .act = .identity } }, .loss = .mse };
+    const rows = 50;
+    const batch = 37;
+    var x: [rows * 7]f32 = undefined;
+    var y: [rows * 3]f32 = undefined;
+    var prng: std.Random.DefaultPrng = .init(12);
+    for (&x) |*v| v.* = prng.random().float(f32) * 2 - 1;
+    for (&y) |*v| v.* = prng.random().float(f32);
+    const dev: ?*vulkan.Device = vulkan.Device.init(a) catch null;
+    defer if (dev) |d| d.deinit(a);
+    const lrs = [_]f32{ 0.01, 0.004 };
+    const n = 2 * s.paramCount();
+    for ([_]f32{ 0.25, 0.6 }) |rate| {
+        const cfg: spec_mod.Adam = .{ .dropout = rate };
+        var ref: reference.Trainer = try .init(a, s, &lrs, 3, cfg);
+        defer ref.deinit();
+        ref.setData(&x, &y, rows);
+        var l: [2]f32 = undefined;
+        try ref.train(4, batch, &l);
+        // Dropout changed the training (against the same run without it).
+        var plain: reference.Trainer = try .init(a, s, &lrs, 3, .{});
+        defer plain.deinit();
+        plain.setData(&x, &y, rows);
+        try plain.train(4, batch, &l);
+        try std.testing.expect(!std.mem.eql(f32, ref.params, plain.params));
+
+        const p = try a.alloc(f32, n);
+        defer a.free(p);
+        for ([_]u32{ 1, 3, 16, 0 }) |threads| {
+            const b: Backend = if (threads == 0) .vk else .cpu;
+            if (b == .vk and dev == null) continue;
+            const pool: ?*cpu.Pool = if (b == .cpu) try cpu.Pool.init(a, threads) else null;
+            defer if (pool) |pl| pl.deinit();
+            var t: Trainer = try .init(a, std.testing.io, s, &lrs, 3, .{ .backend = b, .device = dev, .pool = pool, .adam = cfg });
+            defer t.deinit();
+            try t.setData(&x, &y, rows);
+            try t.train(4, batch, &l);
+            try t.readParams(p);
+            for (ref.params, p) |r, c| try std.testing.expectApproxEqAbs(r, c, 1e-4 + 1e-3 * @abs(r));
+        }
+        // Prediction ignores dropout: it is the plain forward pass.
+        var out: [3]f32 = undefined;
+        ref.predict(0, x[0..7], 1, &out);
+        var acts: [s.totalWidth()]f32 = undefined;
+        var want: [3]f32 = undefined;
+        cpu.forward(s, ref.params[0..s.paramCount()], x[0..7], 1, &want, &acts);
+        // Sum order differs (the CPU's vector dot): a few units in the last
+        // place, where dropping a unit would move outputs far more.
+        for (want, out) |w, o| try std.testing.expectApproxEqAbs(w, o, 1e-5);
+    }
+    try std.testing.expectError(error.BadDropout, Trainer.init(a, std.testing.io, s, &lrs, 3, .{ .backend = .cpu, .adam = .{ .dropout = 1 } }));
+}
+
 test "both backends through one type agree after a few steps" {
     const a = std.testing.allocator;
     const s: Spec = .{ .inputs = 7, .layers = &.{ .{ .width = 12, .act = .tanh }, .{ .width = 3, .act = .identity } }, .loss = .mse };
