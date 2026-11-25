@@ -61,9 +61,14 @@ pub const Options = struct {
     /// returns error.Canceled (zneuro.runner cancels the slower copy of a
     /// run it started twice).
     cancel: ?*const std.atomic.Value(bool) = null,
+    /// Set to the steps done after every chunk, for another thread to
+    /// read (zneuro.runner: how far a run is, rather than an estimate).
+    progress: ?*std.atomic.Value(u64) = null,
 };
 
-fn canceled(opts: Options) bool {
+/// Reports progress, then whether to stop.
+fn canceled(opts: Options, steps: usize) bool {
+    if (opts.progress) |p| p.store(steps, .monotonic);
     const c = opts.cancel orelse return false;
     return c.load(.monotonic);
 }
@@ -132,10 +137,10 @@ pub fn fit(gpa: Allocator, t: *Trainer, x: []f32, y: []f32, rows: usize, opts: O
     const held = try gpa.alloc(f32, pop);
     defer gpa.free(held);
     if (!watching and !scheduled) {
-        // One call, or chunks when it may be canceled.
-        const chunk = if (opts.cancel != null) @max(opts.check_every, 1) else @max(opts.steps, 1);
+        // One call, or chunks when it may be canceled or is watched.
+        const chunk = if (opts.cancel != null or opts.progress != null) @max(opts.check_every, 1) else @max(opts.steps, 1);
         while (rep.steps < opts.steps) {
-            if (canceled(opts)) return error.Canceled;
+            if (canceled(opts, rep.steps)) return error.Canceled;
             const n = @min(chunk, opts.steps - rep.steps);
             try t.train(n, opts.batch, last);
             rep.steps += n;
@@ -158,7 +163,7 @@ pub fn fit(gpa: Allocator, t: *Trainer, x: []f32, y: []f32, rows: usize, opts: O
             }
             try t.train(chunk, opts.batch, last);
             rep.steps += chunk;
-            if (canceled(opts)) return error.Canceled;
+            if (canceled(opts, rep.steps)) return error.Canceled;
             if (!watching) {
                 rep.best_step = rep.steps;
                 continue;
@@ -219,7 +224,7 @@ fn fitIndependent(gpa: Allocator, t: *Trainer, opts: Options, rep: *Report, sp: 
         try t.setLr(scaled);
         try t.train(chunk, opts.batch, last);
         rep.steps += chunk;
-        if (canceled(opts)) return error.Canceled;
+        if (canceled(opts, rep.steps)) return error.Canceled;
         try t.evalLoss(held);
         var read = false;
         for (0..pop) |p| {

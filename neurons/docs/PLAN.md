@@ -877,6 +877,51 @@ solved or at its measured best by the guide's setting, with one fix:
   wall times move by tens of percent; results do not (a seed's result is
   the same wherever it runs, beyond card rounding).
 
+**The tail, resolved** (owner: "Resolve"). Measured first: the last 40 s of
+the size sweep were 3 seeds of one wide task (2 blocks of 32 on a 10x10
+rule) on CPU threads, estimated at 21.5 s each, really 58 s; the card's
+time for them, 35.7 s, was for all 3 together, compared with one run's
+(short) time left, so it never raced them, and would have raced them one
+by one. Four fixes, each tested and mutation-checked:
+
+1. **Time left from progress, not the estimate.** `fit` reports steps done
+   (`progress`); a CPU run's time left is elapsed x steps left / steps
+   done, so a wrong estimate stops mattering once the run is under way.
+2. **Grouped backups.** The card races a task's in-flight seeds (seeds that
+   follow one another) as one population, as fast as one; each seed's race
+   is decided alone (a seed whose CPU copy finishes first is the CPU's; the
+   card is canceled only when every one has).
+3. **Trials under full load.** CPU threads that finish their trials keep
+   timing (results unused) until every trial is done, so the last, widest
+   shapes are timed on a loaded machine like the real run.
+4. **The card's time for k networks** is measured at 1 and at the full
+   population and interpolated. Using the full population's time for one
+   seed made racing look 3x dearer on wide nets: one run idled the card
+   beside a 113 s CPU tail (286 s).
+
+Size sweep, three runs each:
+
+| | wall |
+| --- | --- |
+| before (one-at-a-time backups, estimates) | 235.5, 236.6, 286.0 s |
+| **after** | **236.2, 225.4, 216.4 s** (11 backups in the last, all won) |
+| every challenge (allchallenges), after | 25.3, 24.4 s (was 23.9-55.2 s) |
+
+The card now trains for ~208 s of a 216-236 s sweep: it is the bottleneck,
+so what is left of the tail is the card's own speed on wide blocks (next:
+faster wide-channel conv kernels), not scheduling.
+
+**Why the session's logs showed errors** (owner asked): (1) `failed
+command` on passing test runs: the Vulkan loader's notes (a duplicate AMD
+layer, the Steam overlay) reach zstrata's debug callback, which prints them
+unless `report.progress` is off, and zneuro cannot reach that switch
+(zstrata keeps `report` private). Fix is one line in zstrata, pending the
+owner (crossing repos). (2) Mutation checks: failures on purpose. (3) Real
+failures from my code or tests: overdue runs never backed up (bug, fixed),
+two timing-dependent assertions (replaced by deterministic unit tests),
+one unit test set up wrong. (4) A shell `tail` over several files in a
+background job. (5) The noisy guide entry (wrong advice, fixed).
+
 The tables themselves did not change: every conclusion above holds
 (seeds now share a task's shuffle, so single seeds move: one block of 16
 on Life went from 0.684 to 0.926 of boards over 3 seeds).
