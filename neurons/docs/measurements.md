@@ -153,3 +153,18 @@ one workgroup per weight (gradient), one invocation per row (loss).
 
 Wall time: `blocksweep size` 216-236 s → 72.5 s; `allchallenges`
 22.8-25 s → 21.9 s. Per-kernel shares: `blockspeed profile` (docs/PLAN.md).
+
+## Every challenge, three settings (2026-11-25)
+
+`zig-out/bin/allchallenges` (ReleaseFast, 48 runs per pass: 16 challenges
+x 3 seeds, the runner on every CPU thread and the card, trials included),
+033eb13:
+
+| Pass | Wall |
+| --- | --- |
+| before (the old guide) | 23.0 s |
+| fast (near-best error, timed where it runs) | 18.1 s |
+| best (most accurate measured) | 25.3 s |
+
+Scores per challenge: docs/PLAN.md "The findings applied to every
+challenge"; history: docs/history/allchallenges.tsv.

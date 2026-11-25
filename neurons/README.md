@@ -8,19 +8,34 @@ The training methods are always the same; only the data and the targets
 change. Every method here earned its place by a measurement (most in
 zweave), recorded in `docs/PLAN.md` under "What users taught it".
 
-Status and milestones: `docs/PLAN.md` (current state: `docs/STATUS-2026-11-25.md`).
+Status and milestones: `docs/PLAN.md` (current state: `docs/STATUS-2026-11-25.md`, the evening section last).
 Numbers: `docs/PLAN.md` for everything measured (N1-N4 timings also in
 `docs/measurements.md`).
 
 ```
-zig build test                 # reference, gradient checks, card against reference (74 tests)
+zig build test                 # reference, gradient checks, card against reference, experiment logic (82+ tests)
 zig build capability           # what zneuro can do: 12 real problems trained and scored (ReleaseFast, ~35 s)
 zig build run -- info          # which GPU it would use
-zig build allchallenges -Doptimize=ReleaseFast && zig-out/bin/allchallenges   # every challenge, CPU + card (~22 s)
+zig build allchallenges -Doptimize=ReleaseFast && zig-out/bin/allchallenges   # every challenge, 3 settings each, CPU + card (~70 s)
 ```
 
 Passing runs print nothing but their results; a failing capability check
 prints what it measured against what it needed.
+
+## Measuring tools, with a history
+
+Each appends its results to `docs/history/*.tsv`, stamped with the date
+and commit, so a later run shows what moved. Build with `zig build
+experiments -Doptimize=ReleaseFast`, run from `zig-out/bin`.
+
+| Tool | Answers | History |
+| --- | --- | --- |
+| `allchallenges` | every challenge with the old, the fast and the best setting: score and time per pass | `allchallenges.tsv` |
+| `gradients combo [dry]` | speed x accuracy: the strongest settings combined per kind of data, the Pareto front per problem, what moved since the last run | `gradients-combo.tsv` |
+| `shapeproof [dry]` | do patch shapes help, against learning what to ignore, more neurons, unshared weights, walls (grid rules, 2-50 boards) | `shapeproof.tsv` |
+| `shapeproof dropout [dry]` | shapes against dropout on one challenge from 1 to 200 boards | `shapeproof-dropout.tsv` |
+| `blockspeed [fill \| profile]` | time per step of blocks on one thread, the pool and the card; `profile`: GPU time per kernel | (docs/measurements.md) |
+| `gradients [KNOB]`, `matrix` | one setting at a time against every problem | (docs/PLAN.md) |
 
 ## Try it on a problem with a known answer
 
@@ -44,11 +59,11 @@ and "best" come from the speed x accuracy fronts of `gradients combo`
 
 | Your data | Fast and near-best | Best (slower) | Avoid |
 | --- | --- | --- | --- |
-| Fine detail from a few coordinates (pictures, mazes, positions) | `--fourier 3 --schedule cosine` on the default 64,64 (maze 16: 0.9994 in 2.4 s) | `--fourier 3 --layers 128,128,128,128 --schedule cosine --patience 50` (galaxy 8: 0.9859 in 26 s) | `--act tanh/sigmoid/softplus/elu` |
+| Fine detail from a few coordinates (pictures, mazes, positions) | `--fourier 3 --schedule cosine` on the default 64,64 (maze 16: 0.9994 in 2.4 s); for smooth detailed images (the galaxy) keep `--layers 128,128,128` (64,64 had 4.6x the error) | `--fourier 3 --layers 128,128,128,128 --schedule cosine --patience 50` (galaxy 8: 0.9859 in 26 s) | `--act tanh/sigmoid/softplus/elu` |
 | Few rows with noise | `--act softplus --layers 64` (0.9525 in 1.1 s); or ReLU with `--weight-decay 1` (0.945 in 0.44 s) | `--act sigmoid --ensemble 4 --layers 64` (0.9548 in 3.6 s) | `--fourier`, `--holdout 0`; **never sigmoid or softplus with weight decay 1** (sigmoid: −0.02 of the variance explained against 0.95) |
 | A smooth formula, many clean rows | the defaults (ReLU, one net: 0.9991 in 2.1 s) | `--act softplus --fourier 3 --ensemble 4` (0.9999 in 27 s) | `--dropout`, `--weight-decay` |
 | Sharp classes (which spiral arm) | `--fourier 3` on the defaults (8 arms: 0.9995 in 3.7 s, defaults 0.9961) | the same with `--patience 50` (0.9997 in 5.1 s) | smooth bends, `--weight-decay` |
-| A grid where each place follows the same local rule (boards, images, cellular automata) | `--grid HxWxC --blocks 8,8 --layers none` (conv layers: 194 knobs learn Life exactly from 30 boards, and run on any board size); one block per 3x3 of the rule's reach (2 for a reach-2 rule); small batches (`--batch 8` to 16) learn the most per board; `--backend vk` once the step is big (see `--backend`) | walls (dense layers): they fail from 16x16 boards; 2 channels; one 3x3 block for a rule that reaches 2 cells |
+| A grid where each place follows the same local rule (boards, images, cellular automata) | `--grid HxWxC --blocks 8,8 --layers none --batch 16 --backend vk`: shared weights make every cell an example (Life exactly from 30 boards, on any board size); one 3x3 block per cell of the rule's reach | few boards (under ~20): a patch that matches the rule's neighbourhood; when unknown, read it off a trained 5x5 (`conv.weightMap` / `conv.maskFrom`); plenty of boards: the plain square (equal or better) | walls and locally connected blocks (learn nothing on boards); dropout (helps only from 3 to 20 boards, costs precision past 50); 4x the channels (worse); 4,4 blocks on reach-2 rules |
 
 Dropout, momentum, a larger learning rate and short patience helped nowhere. The capability gate
 (`src/capability.zig`) holds the measured abilities and the known limits.
@@ -100,6 +115,9 @@ const zneuro = b.dependency("zneuro", .{ .target = target, .optimize = optimize 
 | Stop or watch a training run from another thread | `fit` `cancel`, `progress` (`recipe.Where`) | schedulers, user interfaces |
 | Build a whole from parts the network scored, with your exact fit check: greedy or repair | `assemble.greedy`, `assemble.repair` | packings, placements, anything built piece by piece |
 | Blocks (conv layers) with any patch shape, on the CPU and the card; read which neighbourhood a trained block uses | `spec.Patch`, `Conv.mask`, `conv.weightMap`, `conv.maskFrom` | grids: train a big square block, read its map, keep that shape |
+| Locally connected blocks: the same window, every cell its own weights (reference and CPU; the card refuses) | `Conv.shared = false`, `Recipe.block_shared`, `vk_trainer.Trainer.supports` | the control for what sharing buys (it learned nothing in `shapeproof`) |
+| Grid rules with any neighbourhood, random ones nobody picked; the patch each seed's block reads off | `challenges.Rule.mask`, `randomRule`, `Job.read_mask` / `Outcome.mask` | testing shapes without choosing them |
+| GPU time per kernel of a training step | `vk_trainer.Trainer.profileStep` | finding where the card's time goes |
 | Train with shuffling, a held-back part, early stopping, best point kept | `fit.fit` | every problem |
 | Shuffle, split, augment by index maps (symmetries), replay window of rounds | `data` | preparing data; loops that make their own data |
 | Snapshot and restore the whole trainer (both backends) | `Trainer.snapshot`, `save`, `restore` | keeping the best point; refusing a worse network (ratchet) |
@@ -113,6 +131,14 @@ on Windows; set `VKPREFIX` to point elsewhere).
 
 ## Versions
 
+- **Since 0.1.0** (unreleased, 2026-11-25): tiled conv kernels on the card
+  (wide blocks 0.58x → 9.4x the CPU's 15 jobs at once); the loss kernel one
+  wave per row; CPU held-back scoring fixed for populations of 4+ (an
+  `@min` type narrowing wrapped to zero tasks); every challenge score
+  higher-is-better (`Score.unexplained` keeps the error share); locally
+  connected blocks; random grid rules; model files v5 (v4 still load);
+  the placement key sees block geometry; the measuring tools above, with
+  their histories.
 - **0.1.0** (2026-11-25), the first tagged version: dense and conv layers on
   the reference, CPU and Vulkan backends; populations, independent runs,
   scoring on the device; `fit` with early stopping; `recipe`, `challenges`,
