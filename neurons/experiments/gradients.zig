@@ -75,6 +75,14 @@ fn setPatience(r: *Recipe, v: f64) void {
 fn setBatch(r: *Recipe, v: f64) void {
     r.batch = @trunc(v);
 }
+/// The batch at equal compute: every run may see as many rows as the base
+/// (30,000 steps of 64), and checks come after the same number of rows, so
+/// patience means the same amount of data.
+fn setBatchEqual(r: *Recipe, v: f64) void {
+    r.batch = @trunc(v);
+    r.steps = base.steps * base.batch / r.batch;
+    r.check_every = @max(1, base.check_every * base.batch / r.batch);
+}
 
 /// Wall shapes: the same kind of layer, stacked in different profiles.
 const shapes = [_][]const u32{
@@ -112,6 +120,7 @@ const knobs = [_]Knob{
     .{ .name = "ensemble", .values = &.{ 1, 2, 4, 8 }, .at_base = 1, .apply = setEnsemble },
     .{ .name = "patience (checks of 100 steps)", .values = &.{ 1, 3, 10, 20, 50 }, .at_base = 20, .apply = setPatience },
     .{ .name = "batch", .values = &.{ 16, 32, 64, 128, 256 }, .at_base = 64, .apply = setBatch },
+    .{ .name = "batch at equal compute", .values = &.{ 8, 16, 32, 64, 128, 256 }, .at_base = 64, .apply = setBatchEqual },
     .{ .name = "layer shape", .values = &.{ 0, 1, 2, 3, 4, 5, 6, 7 }, .labels = &shape_names, .at_base = -1, .apply = setShape },
 };
 

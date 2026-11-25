@@ -4,7 +4,7 @@
 const std = @import("std");
 
 /// Compute shaders in shaders/<name>.comp; each is importable as "<name>.spv".
-const shaders = [_][]const u8{ "axpy", "nn_forward", "nn_loss", "nn_grad_w", "nn_delta", "nn_adam" };
+const shaders = [_][]const u8{ "axpy", "nn_forward", "nn_loss", "nn_grad_w", "nn_delta", "nn_adam", "nn_conv_forward", "nn_conv_grad_w", "nn_conv_delta" };
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
@@ -71,6 +71,20 @@ pub fn build(b: *std.Build) void {
         .imports = &.{.{ .name = "zneuro", .module = mod }},
     }) });
     b.step("patches", "Build the patch-shape experiment (run zig-out/bin/patches)").dependOn(&b.addInstallArtifact(patches, .{}).step);
+    const blockspeed = b.addExecutable(.{ .name = "blockspeed", .root_module = b.createModule(.{
+        .root_source_file = b.path("experiments/blockspeed.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "zneuro", .module = mod }},
+    }) });
+    b.step("blockspeed", "Build the block timing table (run zig-out/bin/blockspeed)").dependOn(&b.addInstallArtifact(blockspeed, .{}).step);
+    const blocksweep = b.addExecutable(.{ .name = "blocksweep", .root_module = b.createModule(.{
+        .root_source_file = b.path("experiments/blocksweep.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "zneuro", .module = mod }},
+    }) });
+    b.step("blocksweep", "Build the block size and batch sweeps (run zig-out/bin/blocksweep [size|batch])").dependOn(&b.addInstallArtifact(blocksweep, .{}).step);
     const gradients = b.addExecutable(.{ .name = "gradients", .root_module = b.createModule(.{
         .root_source_file = b.path("experiments/gradients.zig"),
         .target = target,

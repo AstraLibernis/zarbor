@@ -11,6 +11,7 @@
 //   loss                 [P][B]
 //   lr                   [P]
 //   groups               [2 * n_groups]  (start, len) pairs of the softmax loss
+//   convs                [8 * layers]    conv geometry per layer (below)
 
 layout(set = 0, binding = 0) buffer Params { float params[]; };
 layout(set = 0, binding = 1) buffer M { float m[]; };
@@ -58,6 +59,7 @@ layout(push_constant) uniform Push {
     float drop_scale; // 1 / (1 - dropout)
     uint drop_seed;  // network p's mask seed is drop_seed + p
     uint drop_step;  // batch number of this step
+    uint layer;      // this layer's index (conv kernels read convs[8 * layer ..])
 } pc;
 
 const uint NO_IN = 0xFFFFFFFFu;
@@ -106,4 +108,22 @@ bool keepUnit(uint p, uint j, uint u) {
 float layerInput(uint p, uint j, uint i) {
     if (pc.in_off == NO_IN) return x[((pc.row0 + j) % pc.N) * pc.INPUTS + i];
     return acts[(p * pc.B + j) * pc.TW + pc.in_off + i];
+}
+
+// Conv layers ("blocks", spec.Conv): 8 values per layer, indexed by pc.layer:
+//   H, W, CIN, COUT, K, mask bits 0-31, mask bits 32-63, masked (0: square).
+// Weights W[co][ky][kx][ci]; unit (y, x, c) at (y*W + x)*C + c.
+layout(set = 0, binding = 11) readonly buffer Convs { uint convs[]; };
+
+struct ConvInfo { uint H; uint W; uint CIN; uint COUT; uint K; uint mlo; uint mhi; uint masked; };
+
+ConvInfo convInfo() {
+    uint c = pc.layer * 8u;
+    return ConvInfo(convs[c], convs[c + 1u], convs[c + 2u], convs[c + 3u], convs[c + 4u], convs[c + 5u], convs[c + 6u], convs[c + 7u]);
+}
+
+// Does the block see window position `pos` (ky*K + kx)?
+bool convSees(ConvInfo cv, uint pos) {
+    if (cv.masked == 0u) return true;
+    return pos < 32u ? ((cv.mlo >> pos) & 1u) == 1u : ((cv.mhi >> (pos - 32u)) & 1u) == 1u;
 }

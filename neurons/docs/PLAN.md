@@ -347,8 +347,8 @@ A conv layer (`spec.Layer.conv`, `Spec.grid`) puts its units on the
 input's h × w grid with channels per cell; each unit sees only the k × k
 patch around its cell, and every cell uses the same weights. On the
 reference (gradient-checked in f64, also under dropout) and the CPU
-backend (matches the reference; bit-identical at 1, 3, 16 threads); the
-card refuses them for now. Model file version 3; `--blocks 16,16`,
+backend (matches the reference; bit-identical at 1, 3, 16 threads); on
+the card since 2026-11-25 (see "Blocks on the card" below). Model file version 3; `--blocks 16,16`,
 `--block-k`, `--grid HxWxC`, `--layers none`; `Recipe.blocks`;
 `Trained.regrid` plays a block network on another board size.
 
@@ -478,6 +478,132 @@ the set; (2) a wrong part costs what it blocks, and that cost has to be
 counted when the part is taken; (3) on big boxes no single ban helps, so
 the next step is bans of pairs, or a network that sees the parts already
 placed (it now scores every part alone).
+
+### Blocks on the card, block sizes, batch at equal compute (2026-11-25, owner: "test blocks on GPU first, a block size sweep, and batch gradient sweep")
+
+**Blocks on the card.** Three kernels (shaders/nn_conv_forward.comp,
+nn_conv_grad_w.comp, nn_conv_delta.comp) read each layer's geometry
+(H, W, channels in and out, k, the 64-bit mask) from a small `convs`
+buffer, indexed by a `layer` push constant (the push block is now exactly
+the guaranteed 128 bytes). A conv weight is shared by every cell of every
+row, so its gradient is one workgroup of 256 that strides over B·H·W terms
+and adds them in a fixed tree: the same bits every run. Tests: the card's
+gradient against the reference on three conv nets (square 3x3 and 1x1
+into a wall; masked star and lopsided "above" with a softmax per cell; a
+5x5 square with 17 channels), training with two networks with and
+without dropout, and a masked block with nonzero weights outside its mask
+(loaded with `restoreState`; training alone keeps them at zero, so a
+forward kernel that ignored the mask passed every other test).
+Mutation-checked: mask ignored in forward / in the gradient, a delta
+mirrored the wrong way, a reduction that dropped half: each fails.
+
+Speed, `zig build blockspeed -Doptimize=ReleaseFast && zig-out/bin/blockspeed`
+(Life, one generation; ms per step, `placement.perStep`):
+
+| board | blocks | k | batch | knobs | 1 thread | pool (15) | card | card vs pool | card vs 15 jobs x 1 thread |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8x8 | 16 | 3 | 64 | 194 | 0.760 | 0.248 | 0.086 | 2.87x | 0.59x |
+| 16x16 | 16 | 3 | 64 | 194 | 2.943 | 1.327 | 0.272 | 4.88x | 0.72x |
+| 32x32 | 16 | 3 | 64 | 194 | 12.166 | 5.303 | 0.945 | 5.61x | 0.86x |
+| 32x32 | 16 | 3 | 8 | 194 | 1.478 | 1.473 | 0.535 | 2.75x | 0.18x |
+| 32x32 | 16 | 3 | 256 | 194 | 48.007 | 7.245 | 1.679 | 4.32x | 1.91x |
+| 16x16 | 16,16 | 3 | 64 | 2514 | 7.515 | 3.559 | 0.911 | 3.91x | 0.55x |
+| 16x16 | 32,32,32 | 3 | 64 | 18882 | 34.595 | 16.636 | 7.435 | 2.24x | 0.31x |
+| 16x16 | 2 | 3 | 64 | 26 | 1.518 | 0.629 | 0.247 | 2.55x | 0.41x |
+| 16x16 | 16 | 5 | 64 | 450 | 4.027 | 1.806 | 0.311 | 5.81x | 0.86x |
+| 64x64 | 16 | 3 | 64 | 194 | 47.734 | 20.746 | 5.090 | 4.08x | 0.63x |
+
+One job: the card is 2.2-5.8x faster than the whole CPU pool (the pool
+splits a batch's rows, so small batches barely scale on it). Many jobs:
+15 single-thread jobs side by side out-run the card's one-at-a-time in
+every case but batch 256. So a single big job goes to the card, a sweep
+fills every thread and adds the card as one more worker (blocksweep does
+this). Through the CLI, `zneuro challenge life 16 --blocks 8,8 --layers
+none --batch 16 --steps 2000`: card 2.89 s, CPU pool 4.59 s, both every
+board right.
+
+**Block sizes**, `zig-out/bin/blocksweep size` (experiments/blocksweep.zig):
+3x3 patches, ReLU, batch 64, at most 4,000 steps, 3 seeds, 1,000 test
+boards; Life on 16x16, rules on 10x10. Cells right / boards entirely right.
+
+| blocks | channels | knobs (life) | life 16x16 | plus | wind | star r2 | s per run |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 2 | 26 | 0.7933 / 0.000 | 0.8929 / 0.350 | 0.9827 / 0.726 | 0.7137 / 0.000 | 5.1 |
+| 1 | 4 | 50 | **1.0000 / 1.000** | **1.0000 / 1.000** | **1.0000 / 1.000** | 0.7242 / 0.000 | 7.4 |
+| 1 | 8 | 98 | 1.0000 / 1.000 | 1.0000 / 1.000 | 1.0000 / 1.000 | 0.7244 / 0.000 | 7.5 |
+| 1 | 16 | 194 | 0.9958 / 0.684 | 1.0000 / 1.000 | 1.0000 / 1.000 | 0.7228 / 0.000 | 10.4 |
+| 1 | 32 | 386 | 1.0000 / 1.000 | 1.0000 / 1.000 | 1.0000 / 1.000 | 0.7236 / 0.000 | 16.7 |
+| 2 | 2 | 64 | 0.9399 / 0.460 | 0.9527 / 0.667 | 0.9405 / 0.642 | 0.8735 / 0.012 | 8.7 |
+| 2 | 4 | 198 | 1.0000 / 1.000 | 1.0000 / 1.000 | 1.0000 / 1.000 | 0.9492 / 0.495 | 11.5 |
+| 2 | 8 | 682 | 1.0000 / 1.000 | 1.0000 / 1.000 | 1.0000 / 1.000 | **1.0000 / 1.000** | 15.7 |
+| 2 | 16 | 2514 | 1.0000 / 1.000 | 1.0000 / 1.000 | 1.0000 / 1.000 | 1.0000 / 1.000 | 19.4 |
+| 2 | 32 | 9634 | 1.0000 / 1.000 | 1.0000 / 1.000 | 1.0000 / 1.000 | 1.0000 / 1.000 | 93.9 |
+| 3 | 2 | 102 | 0.9318 / 0.015 | 0.9884 / 0.690 | 1.0000 / 1.000 | 0.8655 / 0.008 | 14.4 |
+| 3 | 4 | 346 | 1.0000 / 1.000 | 1.0000 / 1.000 | 1.0000 / 1.000 | 0.9987 / 0.883 | 19.0 |
+| 3 | 8 | 1266 | 1.0000 / 1.000 | 1.0000 / 1.000 | 1.0000 / 1.000 | 1.0000 / 1.000 | 25.3 |
+| 3 | 16 | 4834 | 1.0000 / 1.000 | 1.0000 / 1.000 | 1.0000 / 1.000 | 1.0000 / 1.000 | 36.9 |
+| 3 | 32 | 18882 | 1.0000 / 1.000 | 1.0000 / 1.000 | 1.0000 / 1.000 | 1.0000 / 1.000 | 163.5 |
+
+180 runs, 367 s wall on 14 threads + the card (46 runs on the card).
+
+- Reach decides depth: one 3x3 block cannot learn the reach-2 star at any
+  width (0.72 of cells, no board, 2 to 32 channels alike); two 3x3 blocks
+  (a 5x5 view) learn it exactly from 8 channels. Depth stands in for a
+  bigger patch.
+- Width needed is tiny: Life exactly with one block of 4 channels (50
+  knobs). 2 channels is too few everywhere; past 8, width only costs time
+  (2x32 is 6x slower than 2x8 for the same answer).
+- One block of 16 lost Life on one seed of 3 (0.684 of boards mean), where
+  4, 8 and 32 did not: single runs at this budget can stall, so compare
+  seeds, not one run.
+
+**Batch at equal compute**, `zig-out/bin/blocksweep batch`: blocks 16,16,
+each run may see the same number of boards, checks after the same number
+of boards. At the full 256,000 boards every batch solved every rule (a
+ceiling), so the table is by smaller budgets (216 runs, 110 s):
+
+| batch | 8k boards: life / star r2 (boards right) | 32k boards: life / star r2 | 128k boards: life / star r2 |
+| ---: | ---: | ---: | ---: |
+| 8 | **1.000 / 0.900** | **1.000 / 1.000** | 1.000 / 1.000 |
+| 16 | 0.996 / 0.720 | 1.000 / 1.000 | 1.000 / 1.000 |
+| 32 | 0.779 / 0.286 | 1.000 / 0.992 | 1.000 / 1.000 |
+| 64 | 0.064 / 0.010 | 0.999 / 0.874 | 1.000 / 1.000 |
+| 128 | 0.000 / 0.000 | 0.861 / 0.439 | 1.000 / 0.996 |
+| 256 | 0.000 / 0.000 | 0.123 / 0.022 | 0.999 / 0.948 |
+
+(plus and wind follow the same order, full tables in the tool's output.)
+Per board seen, the smallest batch learns fastest, by far: batch 8 does
+in 8k boards what batch 256 does not in 32k. A board is already
+H·W examples of the same weights (256 cells on 16x16), so even batch 8
+averages 2,048 cell gradients a step; more steps beat a smoother
+gradient. On the CPU the time per board is about the same at every batch;
+on the card small batches waste it (32x32: 0.54 ms for 8 boards against
+1.68 ms for 256), so the card wants a population, or bigger boards, to
+fill it at small batch.
+
+**Walls, the same question**, `zig build gradients -Doptimize=ReleaseFast
+-- equal` (new knob "batch at equal compute": steps = 30,000·64 / batch,
+checks every 100·64 / batch steps), 144 runs, 21 s:
+
+| batch | spirals 3 | spirals 8 | maze 8 | maze 16 | galaxy 2 | galaxy 8 | noisy 3 | smooth 20 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 | 0.9995 | 0.9909 | 0.8847 | 0.5911 | 0.0220 | **0.4541** | 0.2650 | 0.0013 |
+| 16 | 0.9993 | 0.9719 | 0.9020 | 0.5969 | 0.0204 | 0.5326 | 0.2708 | 0.0013 |
+| 32 | 0.9995 | 0.9933 | 0.9089 | 0.6287 | 0.0189 | 0.5566 | 0.1502 | **0.0010** |
+| 64 (base) | 0.9993 | **0.9949** | 0.9250 | 0.6241 | 0.0231 | 0.6110 | 0.1630 | 0.0011 |
+| 128 | **0.9995** | 0.9942 | **0.9273** | **0.6560** | **0.0180** | 0.6137 | **0.1288** | 0.0012 |
+| 256 | 0.9991 | 0.9915 | 0.9100 | 0.6348 | 0.0235 | 0.6121 | 0.1344 | 0.0013 |
+
+(spirals, maze: share right, higher is better; galaxy, noisy, smooth:
+error share, lower is better.) Walls go the other way: batch 128 is best
+on 5 of 8 problems, and small batches hurt noisy rows most (0.265 at 8
+against 0.129 at 128): one row is one example, so a small batch is a
+noisy gradient. Galaxy 8 is the exception (batch 8 best). Early stopping
+ended most of these runs well before the cap (about 2 s per run), so
+"equal compute" is the ceiling, not the time spent. The rule for both:
+what matters is the examples per step, cells for blocks and rows for
+walls. Blocks have hundreds per board, so small batches; walls want
+about 128 rows.
 
 ## What users taught it
 

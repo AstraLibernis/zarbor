@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 AstraLibernis
+//
+// One conv layer's gradient, batch mean. Workgroup (i, co, p): weight
+// [co][ky][kx][ci] of network p, i = (ky*K + kx)*CIN + ci, or the bias of
+// channel co when i == K*K*CIN. A weight is shared by every cell of every
+// row, so one workgroup sums B*H*W terms: each invocation takes a fixed
+// stride of them, then a fixed tree adds the partial sums, so the result
+// is the same every run. Weights outside the mask get zero.
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "nn_common.glsl"
+
+#define WG 256u
+layout(local_size_x = 256) in;
+
+shared float part[WG];
+
+void main() {
+    uint i = gl_WorkGroupID.x;
+    uint co = gl_WorkGroupID.y;
+    uint p = gl_WorkGroupID.z;
+    uint t = gl_LocalInvocationID.x;
+    ConvInfo cv = convInfo();
+    uint kkc = cv.K * cv.K * cv.CIN;
+    bool bias = i == kkc;
+    uint pos = i / cv.CIN;
+    uint ci = i % cv.CIN;
+    int ky = int(pos / cv.K);
+    int kx = int(pos % cv.K);
+    int r = int(cv.K / 2u);
+    bool on = bias || convSees(cv, pos);
+    float s = 0.0;
+    if (on) {
+        uint cells = cv.H * cv.W;
+        uint total = pc.B * cells;
+        for (uint q = t; q < total; q += WG) {
+            uint j = q / cells;
+            uint cell = q % cells;
+            float d = deltas[(p * pc.B + j) * pc.TW + pc.out_off + cell * cv.COUT + co];
+            if (bias) {
+                s += d;
+            } else {
+                int iy = int(cell / cv.W) + ky - r;
+                int ix = int(cell % cv.W) + kx - r;
+                if (iy >= 0 && iy < int(cv.H) && ix >= 0 && ix < int(cv.W)) {
+                    s += d * layerInput(p, j, (uint(iy) * cv.W + uint(ix)) * cv.CIN + ci);
+                }
+            }
+        }
+    }
+    part[t] = s;
+    barrier();
+    for (uint half_n = WG / 2u; half_n > 0u; half_n >>= 1u) {
+        if (t < half_n) part[t] += part[t + half_n];
+        barrier();
+    }
+    if (t != 0u) return;
+    uint base = p * pc.PC;
+    if (bias) {
+        grad[base + pc.b_off + co] = part[0] * pc.inv_b;
+    } else {
+        grad[base + pc.w_off + co * kkc + i] = part[0] * pc.inv_b;
+    }
+}
