@@ -1120,6 +1120,65 @@ What this changes:
 - Unchanged: smooth bends never help pictures; Fourier never helps few
   noisy rows; sigmoid with weight decay 1 collapses (−0.02 explained).
 
+### Do patch shapes help? Shape against sharing, learning, more neurons (2026-11-25, owner: "prove that shaped cells actually help and we shouldnt just have like different nuerons on different weights"; "shapes are just a more convoluted version of that option that manually forgets a portion of data")
+
+`zig build shapeproof -Doptimize=ReleaseFast && zig-out/bin/shapeproof`
+(experiments/shapeproof.zig, 4,080 runs, 174 s): 17 grid rules on 10x10
+boards (the 5 named ones and 12 random neighbourhoods of 3-8 cells in a
+5x5 window, `challenges.randomRule`), 2 to 50 training boards, 5 seeds,
+4,000 steps of 8 boards with nothing held back, 500 test boards. New
+control: **locally connected** blocks (`Conv.shared = false`), the same
+5x5 window with every cell its own weights. History:
+docs/history/shapeproof.tsv.
+
+Boards entirely right, mean over rules and seeds:
+
+| network | 2 | 3 | 5 | 10 | 20 | 50 boards |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| patch, the rule's shape (known) | 0.445 | 0.510 | 0.592 | 0.738 | 0.812 | 0.801 |
+| patch read off a trained 5x5 | 0.002 | 0.011 | 0.142 | 0.366 | 0.635 | 0.793 |
+| square 5x5 | 0.002 | 0.010 | 0.105 | 0.262 | 0.485 | 0.788 |
+| square 5x5 + weight decay 0.1 | 0.004 | 0.025 | 0.174 | 0.356 | 0.533 | 0.783 |
+| square 5x5, 64 channels (4x) | 0.003 | 0.011 | 0.058 | 0.168 | 0.348 | 0.618 |
+| square 3x3 (misses reach-2 cells) | 0.158 | 0.223 | 0.238 | 0.241 | 0.243 | 0.243 |
+| locally connected 5x5 | 0.000 | 0.000 | 0.000 | 0.000 | 0.001 | 0.002 |
+| wall (dense 256) | 0.000 | 0.000 | 0.001 | 0.005 | 0.006 | 0.006 |
+
+Paired (same rule, boards, seed; wins/ties/losses for the first, over all
+board counts; sign test): shared against locally connected **267/243/0**
+(p 8e-81); the rule's shape against the 5x5 366/127/17 (p 2e-86), but at
+50 boards 27/41/17 (p 0.17, no difference); read-off against the 5x5
+121/361/28 (p 6e-15, from 5 boards up); weight decay against plain
+137/339/34 (p 7e-16); **4x the neurons against the 5x5 24/332/154** (p
+2e-24, worse); read-off against 4x neurons 170/313/27.
+
+What it shows:
+
+1. **Sharing is the lever, not the shape.** One set of weights for every
+   cell turns each board into 100 examples of the same rule; with every
+   cell its own weights each cell sees only as many examples as there are
+   boards, and nothing is learned (0.002 at 50 boards). Different neurons
+   on different weights fails completely here.
+2. **The shape is a prior, as the owner said: it trades data for
+   knowledge.** Knowing the rule's shape is worth a lot when boards are few
+   (2 boards: 0.45 against 0.002) and nothing at 50 (0.80 against 0.79).
+   It is manual forgetting; it pays exactly while data is scarce.
+3. **Learning what to ignore gets part of it without knowing the shape.**
+   Read-off (train the 5x5, keep what its weights use, retrain) and weight
+   decay both beat the plain 5x5 from 5 boards up; read-off most (10
+   boards 0.37 against 0.26, 20 boards 0.64 against 0.49). Below 5 boards
+   there is nothing to read off.
+4. **More neurons is the wrong fix**: 4x the channels did worse at every
+   count past 3 boards (more knobs, same data).
+5. A window too small to see the rule caps out (3x3: 0.24 at every count).
+
+Limits: one block layer, fixed training (4,000 steps), 10x10 boards; even
+the known shape tops out at 0.80 at 50 boards (the star and several
+random rules with 6-8 cells are not learned by any network at this
+training length); read-off threshold 0.3 untuned. Next questions the
+history can track: longer training, two blocks, read-off by L1 instead of
+the 0.3 cut.
+
 ## What users taught it
 
 zneuro and the projects that use it improve each other: whatever a user
