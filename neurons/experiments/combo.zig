@@ -33,7 +33,23 @@ const time_change = 0.2;
 const seeds = 3;
 
 const Problem = struct { name: []const u8, challenge: ch.Challenge, family: Family };
-const Family = enum { picture, noisy, smooth, board };
+const Family = enum {
+    picture,
+    noisy,
+    smooth,
+    board,
+    // Exact answers, tested on every input where possible (src/checkable.zig).
+    game,
+    grammar,
+    bits,
+    sort,
+    graph,
+
+    /// Trained on the card, a setting's seeds as one population (blocks).
+    fn onCard(f: Family) bool {
+        return f == .board or f == .graph;
+    }
+};
 
 fn board(kind: ch.Kind, level: u32) ch.Challenge {
     return .{ .kind = kind, .level = level, .test_rows = 1000 };
@@ -47,6 +63,14 @@ const problems = [_]Problem{
     .{ .name = "smooth 20", .challenge = .{ .kind = .smooth, .level = 20 }, .family = .smooth },
     .{ .name = "life 16", .challenge = board(.life, 16), .family = .board },
     .{ .name = "rule star r2", .challenge = board(.rule, 3), .family = .board },
+    .{ .name = "tictactoe winner", .challenge = .{ .kind = .tictactoe, .level = 0, .rows = 3000 }, .family = .game },
+    .{ .name = "tictactoe move", .challenge = .{ .kind = .tictactoe, .level = 1, .rows = 3000 }, .family = .game },
+    .{ .name = "brackets 16", .challenge = .{ .kind = .brackets, .level = 16, .rows = 3000 }, .family = .grammar },
+    .{ .name = "parity 12", .challenge = .{ .kind = .parity, .level = 12, .rows = 3000 }, .family = .bits },
+    .{ .name = "parity 16", .challenge = .{ .kind = .parity, .level = 16, .rows = 3000 }, .family = .bits },
+    .{ .name = "sorting 6", .challenge = .{ .kind = .sorting, .level = 6, .rows = 20000 }, .family = .sort },
+    .{ .name = "connect 8", .challenge = .{ .kind = .connect, .level = 8, .rows = 20000 }, .family = .graph },
+    .{ .name = "regions 8", .challenge = .{ .kind = .connect, .level = 108, .rows = 20000 }, .family = .graph },
 };
 
 const Setting = struct { label: []const u8, recipe: Recipe };
@@ -56,6 +80,8 @@ const two64: []const u32 = &.{ 64, 64 };
 const three128: []const u32 = &.{ 128, 128, 128 };
 const four128: []const u32 = &.{ 128, 128, 128, 128 };
 const one64: []const u32 = &.{64};
+const two256: []const u32 = &.{ 256, 256 };
+const three256: []const u32 = &.{ 256, 256, 256 };
 
 /// The grid of one family, labels stable across runs (they key the history).
 fn settingsOf(arena: std.mem.Allocator, f: Family) ![]Setting {
@@ -99,6 +125,55 @@ fn settingsOf(arena: std.mem.Allocator, f: Family) ![]Setting {
             for (block_opts) |bo| for ([_]usize{ 8, 16, 64 }) |b| {
                 const r: Recipe = .{ .layers = &.{}, .blocks = bo[1], .batch = b, .steps = 4000 * 16 / b, .check_every = @max(1, 100 * 16 / b) };
                 try list.append(arena, .{ .label = try arena.print("blocks {s}, batch {d} (equal compute)", .{ bo[0], b }), .recipe = r });
+            };
+        },
+        .game => {
+            const layer_opts = [_]struct { []const u8, []const u32 }{ .{ "64x2", two64 }, .{ "128x3", three128 }, .{ "256x3", three256 } };
+            for (layer_opts) |lo| for ([_]u8{ 20, 50 }) |pat| for ([_]usize{ 1, 4 }) |ens| {
+                var r = dense;
+                r.layers = lo[1];
+                r.patience = pat;
+                r.ensemble = ens;
+                try list.append(arena, .{ .label = try arena.print("{s}, patience {d}, ensemble {d}", .{ lo[0], pat, ens }), .recipe = r });
+            };
+        },
+        .grammar => {
+            const layer_opts = [_]struct { []const u8, []const u32 }{ .{ "64x2", two64 }, .{ "128x3", three128 } };
+            for (layer_opts) |lo| for ([_]zn.spec.Activation{ .relu, .tanh }) |act| for ([_]u8{ 20, 50 }) |pat| {
+                var r = dense;
+                r.layers = lo[1];
+                r.act = act;
+                r.patience = pat;
+                try list.append(arena, .{ .label = try arena.print("{s}, {t}, patience {d}", .{ lo[0], act, pat }), .recipe = r });
+            };
+        },
+        .bits => {
+            const layer_opts = [_]struct { []const u8, []const u32 }{ .{ "64x2", two64 }, .{ "128x3", three128 }, .{ "256x2", two256 } };
+            for (layer_opts) |lo| for ([_]zn.spec.Activation{ .relu, .tanh }) |act| for ([_]f32{ 0.003, 0.01 }) |lr| {
+                var r = dense;
+                r.layers = lo[1];
+                r.act = act;
+                r.lr = lr;
+                try list.append(arena, .{ .label = try arena.print("{s}, {t}, lr {d}", .{ lo[0], act, lr }), .recipe = r });
+            };
+        },
+        .sort => {
+            const layer_opts = [_]struct { []const u8, []const u32 }{ .{ "64x2", two64 }, .{ "128x3", three128 }, .{ "256x3", three256 } };
+            for (layer_opts) |lo| for ([_]u8{ 20, 50 }) |pat| for ([_]usize{ 64, 256 }) |b| {
+                var r = dense;
+                r.layers = lo[1];
+                r.patience = pat;
+                r.batch = b;
+                try list.append(arena, .{ .label = try arena.print("{s}, patience {d}, batch {d}", .{ lo[0], pat, b }), .recipe = r });
+            };
+        },
+        .graph => {
+            const block_opts = [_]struct { []const u8, []const u32 }{ .{ "16x2", &.{ 16, 16 } }, .{ "16x4", &.{ 16, 16, 16, 16 } }, .{ "16x6", &.{ 16, 16, 16, 16, 16, 16 } }, .{ "32x4", &.{ 32, 32, 32, 32 } } };
+            const heads = [_]struct { []const u8, []const u32 }{ .{ "no dense layer", &.{} }, .{ "dense 64", one64 } };
+            // Batch at equal compute: as many boards as 8,000 steps of 16.
+            for (block_opts) |bo| for (heads) |hd| for ([_]usize{ 16, 64 }) |b| {
+                const r: Recipe = .{ .layers = hd[1], .blocks = bo[1], .batch = b, .steps = 8000 * 16 / b, .check_every = @max(1, 100 * 16 / b) };
+                try list.append(arena, .{ .label = try arena.print("blocks {s}, {s}, batch {d} (equal compute)", .{ bo[0], hd[0], b }), .recipe = r });
             };
         },
     }
@@ -155,30 +230,60 @@ pub fn run(init: std.process.Init, out: *std.Io.Writer, dry: bool) !void {
     // 4.0 s and on the card at 0.21 s): dense problems on the CPU threads
     // (where small walls belong), boards on the card, a setting's seeds as
     // one population (each seed bit-identical to a lone run).
-    const t0 = std.Io.Clock.awake.now(io);
     var cpu_jobs: std.ArrayList(ch.Job) = .empty;
     var cpu_of: std.ArrayList(usize) = .empty;
+    var card_of: std.ArrayList(usize) = .empty;
     for (jobs.items, job_problem.items, 0..) |j, pi, ji| {
-        if (problems[pi].family == .board and dev != null) {
-            var r = j.recipe;
-            r.runs = n_seeds;
-            var tr = try j.set.train(gpa, io, r, .{ .backend = .vk, .device = dev });
-            defer tr.deinit(gpa);
-            for (0..n_seeds) |s| {
-                const m = tr.member(s);
-                const o = &outcomes[ji * n_seeds + s];
-                o.* = .{ .secs = tr.secs, .best_step = m.report.best_step, .on_card = true };
-                o.score = try ch.score(gpa, j.set, &m);
-                o.ok = true;
-            }
-        } else {
+        if (problems[pi].family.onCard() and dev != null) try card_of.append(arena, ji) else {
             try cpu_jobs.append(arena, j);
             try cpu_of.append(arena, ji);
         }
     }
-    const card_s = @as(f64, @floatFromInt(t0.durationTo(std.Io.Clock.awake.now(io)).nanoseconds)) / 1e9;
+    // The card's jobs on a thread of their own while the CPU threads run
+    // theirs (they share nothing but `outcomes`, at different rows).
+    const Card = struct {
+        gpa: std.mem.Allocator,
+        io: std.Io,
+        dev: ?*zn.vulkan.Device,
+        jobs: []const ch.Job,
+        which: []const usize,
+        n_seeds: usize,
+        outcomes: []ch.Outcome,
+        secs: f64 = 0,
+        failed: ?anyerror = null,
+
+        fn work(c: *@This()) void {
+            const t0 = std.Io.Clock.awake.now(c.io);
+            for (c.which) |ji| c.one(ji) catch |err| {
+                c.failed = err;
+                return;
+            };
+            c.secs = @as(f64, @floatFromInt(t0.durationTo(std.Io.Clock.awake.now(c.io)).nanoseconds)) / 1e9;
+        }
+        fn one(c: *@This(), ji: usize) !void {
+            const j = c.jobs[ji];
+            var r = j.recipe;
+            r.runs = c.n_seeds;
+            var tr = try j.set.train(c.gpa, c.io, r, .{ .backend = .vk, .device = c.dev });
+            defer tr.deinit(c.gpa);
+            for (0..c.n_seeds) |s| {
+                const m = tr.member(s);
+                const o = &c.outcomes[ji * c.n_seeds + s];
+                o.* = .{ .secs = tr.secs, .best_step = m.report.best_step, .on_card = true };
+                o.score = try ch.score(c.gpa, j.set, &m);
+                o.ok = true;
+            }
+        }
+    };
+    var card_pass: Card = .{ .gpa = gpa, .io = io, .dev = dev, .jobs = jobs.items, .which = card_of.items, .n_seeds = n_seeds, .outcomes = outcomes };
+    const card_thread = try std.Thread.spawn(.{}, Card.work, .{&card_pass});
     const cpu_out = try arena.alloc(ch.Outcome, cpu_jobs.items.len * n_seeds);
-    const stats = try ch.runMany(gpa, io, cpu_jobs.items, n_seeds, cpu_out, .{ .device = null });
+    // Join the card's thread before any error returns (it writes outcomes).
+    const cpu_result = ch.runMany(gpa, io, cpu_jobs.items, n_seeds, cpu_out, .{ .device = null });
+    card_thread.join();
+    const stats = try cpu_result;
+    if (card_pass.failed) |err| return err;
+    const card_s = card_pass.secs;
     for (cpu_of.items, 0..) |ji, k| @memcpy(outcomes[ji * n_seeds ..][0..n_seeds], cpu_out[k * n_seeds ..][0..n_seeds]);
 
     const rows = try arena.alloc(Row, jobs.items.len);
