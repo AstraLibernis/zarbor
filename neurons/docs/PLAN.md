@@ -954,6 +954,121 @@ The tables themselves did not change: every conclusion above holds
 (seeds now share a task's shuffle, so single seeds move: one block of 16
 on Life went from 0.684 to 0.926 of boards over 3 seeds).
 
+### The card's conv kernels, tiled (2026-11-25, owner: "Speed work stopped at the card's weak spot ... the next step was shared-memory tiling in the conv kernels")
+
+Measured first. `Trainer.profileStep` (vk backend) puts a GPU timestamp
+around every dispatch and returns the time per kernel kind;
+`zig-out/bin/blockspeed profile` prints it for six block nets. Before
+(ms per step):
+
+| board | blocks | batch | forward | delta | gradient | loss | total |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16x16 | 8,8 | 16 | 0.015 | 0.011 | 0.060 | 0.228 | 0.315 |
+| 32x32 | 8,8 | 16 | 0.024 | 0.016 | 0.218 | 0.911 | 1.170 |
+| 16x16 | 32,32,32 | 64 | 0.584 | 0.273 | 8.704 | 0.205 | 9.771 |
+| 16x16 | 64,64 | 64 | 5.415 | 0.443 | 19.603 | 0.168 | 25.636 |
+
+Two causes, neither the one expected:
+
+1. **The loss kernel was one invocation per row**, looping over every
+   softmax group, and a board has one per cell (1,024 on 32x32): at batch
+   16, 16 invocations on the whole card. It was most of a small block
+   net's step. Now one wave per row, a fixed stride of groups each, a
+   fixed tree for the row's loss (deltas do not depend on the order).
+2. **The gradient was one workgroup per weight**, re-reading every delta
+   K·K·CIN times from memory (85-90% of a wide net's step). Now a tiled
+   product (nn_conv_grad_w): 32 channels x 32 columns (window position x
+   input channel, plus the bias) per workgroup, 32 (row, cell) values at a
+   time through shared memory, 2 x 2 sums per invocation. The sum over
+   (row, cell) is cut into slices kept apart, then added in slice order by
+   nn_conv_grad_sum (a 64-invocation workgroup per weight, fixed tree).
+   The slice count depends on the layer and the batch only, never on the
+   population, so a population's networks keep the bits of lone runs. It
+   is computed the same way in GLSL and Zig (`gradTiling` /
+   `GradTiling`; the push block has no room), and a test fails if they
+   disagree.
+
+Then forward and delta were the largest, and got the same tiling (forward:
+(row, cell) x channel over the window's columns; delta: (row, cell) x
+input channel over window position x out channel). Forward's old
+neighbouring invocations read weights K·K·CIN floats apart (7 ms of an 8 ms
+step at 64 channels). Narrow layers keep the old per-output forward and
+delta kernels (`*_narrow`): a 32-wide tile on 8 or 2 channels is mostly
+idle and measured slower (16x16 8,8: 0.13 → 0.17 ms with tiles everywhere).
+The tiled gradient won on every layer measured except the tiniest
+(16x16 8,8 by 0.013 ms), so it runs everywhere. Rule: tiles from 16
+channels (`wide_channels`; delta also needs K·K·COUT ≥ 16 columns).
+Tried and dropped: fewer, longer slices (256 workgroups, 16 steps each)
+were slower everywhere; 512/4 against 1024/2 equal within noise on wide
+nets, slightly slower on small ones (1024/2 kept). The first slice sum
+(one invocation adding S slices in turn) waited on memory and cost as
+much as the product on small layers (0.207 ms on 32x32 8,8; now 0.012).
+
+After (`blockspeed profile`; timestamps serialise dispatches, so these
+totals are higher than real steps; use them for shares):
+
+| board | blocks | batch | forward | delta | gradient (tiles + slices) | loss | total |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16x16 | 8,8 | 16 | 0.014 | 0.011 | 0.031 + 0.006 | 0.012 | 0.075 |
+| 32x32 | 8,8 | 16 | 0.024 | 0.015 | 0.071 + 0.011 | 0.043 | 0.166 |
+| 16x16 | 32,32,32 | 64 | 0.255 | 0.272 | 0.307 + 0.035 | 0.012 | 0.882 |
+| 16x16 | 64,64 | 64 | 0.423 | 0.485 | 0.537 + 0.043 | 0.012 | 1.502 |
+
+Real steps, `zig-out/bin/blockspeed` (`placement.perStep`, ms; the old
+table is in "Blocks on the card" above):
+
+| board | blocks | batch | card before | card after | card vs 15 jobs at once, before → after |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 8x8 | 16 | 64 | 0.086 | 0.024 | 0.99x → 3.53x |
+| 16x16 | 16 | 64 | 0.273 | 0.042 | 1.27x → 8.09x |
+| 32x32 | 16 | 64 | 0.950 | 0.158 | 1.45x → 8.61x |
+| 32x32 | 16 | 8 | 0.744 | 0.059 | 0.23x → 2.89x |
+| 32x32 | 16 | 256 | 1.659 | 0.426 | 3.34x → 14.36x |
+| 16x16 | 16,16 | 64 | 0.913 | 0.208 | 1.05x → 5.00x |
+| 16x16 | 32,32,32 | 64 | 8.378 | 0.515 | **0.58x → 9.43x** |
+| 16x16 | 2 | 64 | 0.247 | 0.031 | 0.68x → 5.45x |
+| 16x16 | 16 (5x5) | 64 | 0.310 | 0.044 | 1.54x → 10.87x |
+| 64x64 | 16 | 64 | 5.096 | 0.501 | 1.09x → 11.23x |
+
+The card now beats the whole CPU running 15 jobs at once on every block
+net measured, small batches included. End to end: the block size sweep
+216-236 s → **72.5 s** (149 of 180 runs on the card); every challenge
+(allchallenges) 22-25 s → 21.9 s, now set by the CPU's dense runs (galaxy,
+17 s each); Life 32x32 on the card 4.7 → 1.9 s per run.
+
+Tests: a wide spec (9x11x3 grid, 33 channels = two channel tiles, a reach-2
+star mask with 18 channels = 451 columns, batch 37 = many slices, a narrow
+1x1 output on wide input) against the reference's gradient and 3 steps of
+training with dropout; the same spec as a population, bit-identical to
+lone runs; the masked-weights test (nonzero weights outside the mask) now
+on the wide spec too and on the gradient itself (Adam's first step keeps
+only a gradient's sign); softmax groups that leave outputs out and more
+groups than a wave. Mutants: mask ignored in tiled forward / delta, the
+Zig slice count off from the GLSL one, the last slice dropped, the bias
+column zeroed, a delta shift mirrored, the loss tree's result misread, the
+forward bias dropped: each caught. Two survive by design: always choosing
+the tiled delta (both correct; a speed choice), and not zeroing the deltas
+of outputs outside every group (fresh buffers read zero on this driver;
+Vulkan does not promise it, so the zeroing stays).
+
+Open: the dense (wall) kernels are still untiled (big walls ≤ 1.5x);
+the walls now set allchallenges' wall time.
+
+### Every score higher-is-better (2026-11-25, owner: "resolve why some of the challenges report errors instead of scores")
+
+galaxy, noisy and smooth reported the error as a share of the variance
+(lower is better) beside shares right (higher is better), so a table read
+as if three challenges were failing. `Score.value` is now higher-is-better
+for every kind: for the regressions the share of the variance explained
+(R² = 1 − error share; 1 perfect, 0 the mean, below 0 worse than the mean);
+`Score.unexplained` keeps the error share, and the capability gate's
+ratio checks ("sigmoid under 0.7x ReLU's error") read it, so their
+thresholds did not move. `zneuro challenge` prints both. matrix, gradients
+and allchallenges now pick "best" and "worst" one way for every problem;
+the matrix's 1% floor for a regression stays 1% of its error. The tables
+above dated up to 2026-11-25 keep their error shares: explained = 1 − the
+number shown.
+
 ## What users taught it
 
 zneuro and the projects that use it improve each other: whatever a user

@@ -307,9 +307,9 @@ pub const challenge_usage =
     \\  `zneuro train` (no DATA, --inputs or --loss) and scored exactly:
     \\  spirals LEVEL arms: share of test points right
     \\  maze LEVEL cells per side: share right, pixel centres right, redrawn exactly?
-    \\  galaxy LEVEL = windings x 2: error as a share of the variance (0 is perfect)
-    \\  noisy LEVEL x 100 rows with noise, 5 inputs: error against the true function
-    \\  smooth LEVEL x 1000 clean rows, 4 inputs: error share
+    \\  galaxy LEVEL = windings x 2: share of the variance explained (1 is perfect)
+    \\  noisy LEVEL x 100 rows with noise, 5 inputs: share of the true function explained
+    \\  smooth LEVEL x 1000 clean rows, 4 inputs: share of the variance explained
     \\  life LEVEL x LEVEL board, next generation: cells right, boards entirely right
     \\       e.g. zneuro challenge life 8 --blocks 16,16 --layers none
     \\  rule LEVEL = 0 square (Life), 1 plus, 2 x, 3 star reach 2, 4 wind; 10x10 boards
@@ -347,7 +347,7 @@ pub fn challenge(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]
     switch (kind) {
         .spirals => try out.print("test: {d:.4} right (chance {d:.4})\n", .{ sc.value, 1 / @as(f64, @floatFromInt(level)) }),
         .maze => try out.print("test: {d:.4} right; pixel centres {d:.4} right; redrawn exactly: {s}\n", .{ sc.value, sc.pixels, if (sc.redrawn) "yes" else "no" }),
-        .galaxy, .noisy, .smooth => try out.print("test: error {d:.4} of the variance\n", .{sc.value}),
+        .galaxy, .noisy, .smooth => try out.print("test: {d:.4} of the variance explained (error {d:.4} of it)\n", .{ sc.value, sc.unexplained }),
         .life, .rule => try out.print("test: {d:.4} of cells right; {d:.4} of boards entirely right\n", .{ sc.value, sc.whole }),
     }
 }

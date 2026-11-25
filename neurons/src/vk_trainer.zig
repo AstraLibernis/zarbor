@@ -13,9 +13,10 @@
 //! ~2 s at which the driver resets the device.
 //!
 //! Dense layers use nn_forward / nn_grad_w / nn_delta; conv layers
-//! ("blocks") nn_conv_forward / nn_conv_grad_w (one workgroup per shared
-//! weight, a fixed reduction tree) / nn_conv_delta, with each layer's
-//! geometry in the `convs` buffer. `evalLoss` scores the `setEvalData` rows
+//! ("blocks") nn_conv_forward / nn_conv_grad_w + nn_conv_grad_sum (a tiled
+//! product in shared memory, its sum over the batch cut into slices that
+//! are added in a fixed order, see `GradTiling`) / nn_conv_delta, with each
+//! layer's geometry in the `convs` buffer. `evalLoss` scores the `setEvalData` rows
 //! with forward and loss only, in a batch of its own, so only one loss per
 //! row comes back.
 
@@ -35,7 +36,10 @@ const spv = struct {
     const adam align(4) = @embedFile("nn_adam.spv").*;
     const conv_forward align(4) = @embedFile("nn_conv_forward.spv").*;
     const conv_grad_w align(4) = @embedFile("nn_conv_grad_w.spv").*;
+    const conv_grad_sum align(4) = @embedFile("nn_conv_grad_sum.spv").*;
     const conv_delta align(4) = @embedFile("nn_conv_delta.spv").*;
+    const conv_forward_narrow align(4) = @embedFile("nn_conv_forward_narrow.spv").*;
+    const conv_delta_narrow align(4) = @embedFile("nn_conv_delta_narrow.spv").*;
 };
 
 /// Mirrors `Push` in shaders/nn_common.glsl.
@@ -81,10 +85,61 @@ comptime {
     std.debug.assert(@sizeOf(Push) <= 128);
 }
 
-const Buf = enum(u8) { params, m, v, grad, x, y, acts, deltas, loss, lr, groups, convs };
+/// The binding of each buffer is its index. `part`: the conv gradient's
+/// partial sums per slice (nn_conv_grad_w).
+const Buf = enum(u8) { params, m, v, grad, x, y, acts, deltas, loss, lr, groups, convs, part };
 
 /// u32 values per layer in the `convs` buffer (shaders/nn_common.glsl ConvInfo).
 const conv_info_len = 8;
+
+/// Conv layers with at least this many out channels run forward in tiles,
+/// and with at least this many input channels the deltas below in tiles
+/// (nn_conv_forward, nn_conv_delta); narrower ones one output per invocation
+/// (*_narrow), as a 32-wide channel tile would sit mostly idle.
+/// The gradient is tiled for every layer (it won on narrow ones too).
+/// Measured with `blockspeed profile` (docs/PLAN.md).
+const wide_channels = 16;
+
+/// How the conv gradient is cut into tiles and slices: `gradTiling` in
+/// shaders/nn_common.glsl, which computes the same from the layer's
+/// geometry and the batch (the push block has no room left).
+const GradTiling = struct {
+    /// Columns: K*K*CIN weights per channel, plus the bias.
+    cols: u32,
+    tiles_m: u32,
+    tiles_n: u32,
+    /// Slices of the sum over (row, cell), each kept apart, then added in order.
+    slices: u32,
+
+    const tile = 32; // GT
+    const step_q = 32; // GQ
+    const target = 1024; // G_TARGET
+    const min_steps = 2; // G_MIN_STEPS
+    const part_max = 524288; // G_PART_MAX
+
+    fn of(h: u32, w: u32, cin: u32, cout: u32, k: u32, batch: u32) GradTiling {
+        const cols = k * k * cin + 1;
+        const tiles_m = (cout + tile - 1) / tile;
+        const tiles_n = (cols + tile - 1) / tile;
+        const chunks = (batch * h * w + step_q - 1) / step_q;
+        var s = @min((target + tiles_m * tiles_n - 1) / (tiles_m * tiles_n), (chunks + min_steps - 1) / min_steps);
+        s = @min(s, @max(1, part_max / (cout * cols)));
+        s = @max(s, 1);
+        const per = (chunks + s - 1) / s;
+        return .{ .cols = cols, .tiles_m = tiles_m, .tiles_n = tiles_n, .slices = (chunks + per - 1) / per };
+    }
+
+    fn ofLayer(s: Spec, l: usize, batch: u32) ?GradTiling {
+        const cv = s.layers[l].conv orelse return null;
+        const g = s.gridIn(l);
+        return of(g.h, g.w, g.c, cv.channels, cv.k, batch);
+    }
+
+    /// Floats of partial sums per network.
+    fn partLen(t: GradTiling, cout: u32) usize {
+        return @as(usize, t.slices) * cout * t.cols;
+    }
+};
 
 /// Conv geometry of every layer, `conv_info_len` per layer (zeros for dense
 /// ones). Caller frees.
@@ -139,8 +194,15 @@ pub const Trainer = struct {
     /// Upper bound on `eval_batch` (tests lower it to make chunks wrap).
     eval_batch_max: usize = 1 << 20,
 
-    const P = enum(u8) { forward, loss, grad_w, delta, adam, conv_forward, conv_grad_w, conv_delta };
+    /// While `profileStep` records: a GPU timestamp before and after every
+    /// dispatch, and which kernel ran.
+    prof: ?struct { ts: gpu.Timestamps, kinds: []P, n: u32 = 0 } = null,
+
+    const P = enum(u8) { forward, loss, grad_w, delta, adam, conv_forward, conv_grad_w, conv_grad_sum, conv_delta, conv_forward_narrow, conv_delta_narrow };
     const n_pipes = std.enums.values(P).len;
+    /// The kernels `profileStep` times, by index.
+    pub const Kernel = P;
+    pub const kernel_count = n_pipes;
 
     /// Network p starts from `spec.initParams(seed + p)` and learns at
     /// `lr[p]`. `dev` is borrowed and must outlive the trainer.
@@ -165,7 +227,7 @@ pub const Trainer = struct {
                 .groups => groups_len * 4,
                 .convs => s.layers.len * conv_info_len * 4,
                 // Sized when data and batch arrive.
-                .x, .y, .acts, .deltas, .loss => 4,
+                .x, .y, .acts, .deltas, .loss, .part => 4,
             };
             t.bufs[i] = try gpu.Buffer.init(ctx, bytes, vulkan.storage, vulkan.device_local, .{});
             made += 1;
@@ -173,7 +235,7 @@ pub const Trainer = struct {
 
         var piped: usize = 0;
         errdefer for (t.pipes[0..piped]) |*p| p.deinit(ctx);
-        const codes = [n_pipes][]align(4) const u8{ &spv.forward, &spv.loss, &spv.grad_w, &spv.delta, &spv.adam, &spv.conv_forward, &spv.conv_grad_w, &spv.conv_delta };
+        const codes = [n_pipes][]align(4) const u8{ &spv.forward, &spv.loss, &spv.grad_w, &spv.delta, &spv.adam, &spv.conv_forward, &spv.conv_grad_w, &spv.conv_grad_sum, &spv.conv_delta, &spv.conv_forward_narrow, &spv.conv_delta_narrow };
         for (codes, 0..) |code, i| {
             t.pipes[i] = try gpu.ComputePipeline.init(ctx, code, n_bufs, @sizeOf(Push));
             piped += 1;
@@ -253,6 +315,12 @@ pub const Trainer = struct {
         try t.resize(.acts, t.pop * batch * tw * 4);
         try t.resize(.deltas, t.pop * batch * tw * 4);
         try t.resize(.loss, t.pop * batch * 4);
+        var part: usize = 0;
+        for (t.spec.layers, 0..) |layer, l| {
+            const g = GradTiling.ofLayer(t.spec, l, @intCast(batch)) orelse continue;
+            part = @max(part, g.partLen(layer.conv.?.channels));
+        }
+        try t.resize(.part, t.pop * part * 4);
         const ctx = &t.dev.ctx;
         const stage = try gpu.Buffer.init(ctx, t.pop * batch * 4, .{ .transfer_dst = true }, vulkan.host_seq, .{ .host_cached = true });
         if (t.loss_stage) |*old| old.deinit(ctx);
@@ -286,7 +354,46 @@ pub const Trainer = struct {
     }
 
     fn dispatch(t: *Trainer, which: P, push: *const Push, groups: [3]u32) void {
-        t.pipes[@backingInt(which)].dispatch(&t.dev.ctx, t.dev.cmds.cmd, push, groups);
+        const ctx = &t.dev.ctx;
+        const cmd = t.dev.cmds.cmd;
+        if (t.prof) |*pr| {
+            std.debug.assert(pr.n < pr.kinds.len);
+            pr.kinds[pr.n] = which;
+            pr.ts.write(ctx, cmd, 2 * pr.n);
+            t.pipes[@backingInt(which)].dispatch(ctx, cmd, push, groups);
+            pr.ts.write(ctx, cmd, 2 * pr.n + 1);
+            pr.n += 1;
+            return;
+        }
+        t.pipes[@backingInt(which)].dispatch(ctx, cmd, push, groups);
+    }
+
+    /// GPU time per step of each kernel (ns, indexed by `Kernel`), the mean
+    /// over `steps` training steps of `batch` rows recorded in one submit.
+    /// The steps are real: parameters move as in `train`.
+    pub fn profileStep(t: *Trainer, steps: usize, batch: usize) ![n_pipes]f64 {
+        std.debug.assert(t.rows > 0 and steps > 0 and t.prof == null);
+        try t.sizeFor(batch);
+        const ctx = &t.dev.ctx;
+        // Forward, delta and grad (two for blocks) per layer, loss, Adam.
+        const per_step = 4 * t.spec.layers.len + 2; // at most
+        const kinds = try t.gpa.alloc(P, per_step * steps);
+        defer t.gpa.free(kinds);
+        var ts = try gpu.Timestamps.init(ctx, @intCast(2 * kinds.len));
+        defer ts.deinit(ctx);
+        t.prof = .{ .ts = ts, .kinds = kinds };
+        defer t.prof = null;
+        try t.dev.cmds.begin(ctx);
+        ts.reset(ctx, t.dev.cmds.cmd);
+        for (0..steps) |_| t.recordStep();
+        try t.dev.cmds.submitAndWait(ctx);
+        var out: [n_pipes]f64 = @splat(0);
+        const pr = &t.prof.?;
+        for (pr.kinds[0..pr.n], 0..) |k, i| {
+            out[@backingInt(k)] += try ts.elapsedNs(ctx, @intCast(2 * i), @intCast(2 * i + 1));
+        }
+        for (&out) |*o| o.* /= @floatFromInt(steps);
+        return out;
     }
 
     fn barrier(t: *Trainer) void {
@@ -317,10 +424,17 @@ pub const Trainer = struct {
             push.out_off = start(s, l);
             push.drop_below = if (l + 1 < s.layers.len) drop_threshold else 0;
             push.layer = @intCast(l);
-            t.dispatch(if (layer.conv != null) .conv_forward else .forward, push, .{ ceil64(layer.width), b, p });
+            if (layer.conv) |cv| {
+                if (cv.channels >= wide_channels) {
+                    // Tiles of (row, cell) by channel (nn_conv_forward.comp).
+                    const q = b * s.gridIn(l).h * s.gridIn(l).w;
+                    t.dispatch(.conv_forward, push, .{ ceilTo(q, GradTiling.tile), ceilTo(cv.channels, GradTiling.tile), p });
+                } else t.dispatch(.conv_forward_narrow, push, .{ ceil64(layer.width), b, p });
+            } else t.dispatch(.forward, push, .{ ceil64(layer.width), b, p });
             t.barrier();
         }
-        t.dispatch(.loss, push, .{ ceil64(b), p, 1 });
+        // One wave per row (nn_loss.comp).
+        t.dispatch(.loss, push, .{ b, p, 1 });
         t.barrier();
     }
 
@@ -433,10 +547,11 @@ pub const Trainer = struct {
             push.in_off = if (l == 0) no_in else start(s, l - 1);
             push.out_off = start(s, l);
             push.layer = @intCast(l);
-            if (layer.conv) |cv| {
-                // One workgroup per weight (and bias) per channel.
-                const kkc = cv.k * cv.k * s.gridIn(l).c;
-                t.dispatch(.conv_grad_w, &push, .{ kkc + 1, cv.channels, p });
+            if (GradTiling.ofLayer(s, l, b)) |g| {
+                // Partial sums per tile and slice, then the slices in order.
+                t.dispatch(.conv_grad_w, &push, .{ g.tiles_n * g.slices, g.tiles_m, p });
+                t.barrier();
+                t.dispatch(.conv_grad_sum, &push, .{ g.cols, layer.conv.?.channels, p });
             } else t.dispatch(.grad_w, &push, .{ ceil64(push.n_in + 1), layer.width, p });
             if (l > 0) {
                 // The two touch different rows of `deltas` (grad_w reads this
@@ -446,7 +561,14 @@ pub const Trainer = struct {
                 push.below_act = @backingInt(s.layers[l - 1].act);
                 // The layer below is hidden, so it was masked.
                 push.drop_below = drop.threshold;
-                t.dispatch(if (layer.conv != null) .conv_delta else .delta, &push, .{ ceil64(push.n_in), b, p });
+                if (layer.conv) |cv| {
+                    const g = s.gridIn(l);
+                    // Wide inputs, and enough columns (K*K*COUT) to fill a tile.
+                    if (g.c >= wide_channels and cv.k * cv.k * cv.channels >= wide_channels) {
+                        // Tiles of (row, cell) by input channel (nn_conv_delta.comp).
+                        t.dispatch(.conv_delta, &push, .{ ceilTo(b * g.h * g.w, GradTiling.tile), ceilTo(g.c, GradTiling.tile), p });
+                    } else t.dispatch(.conv_delta_narrow, &push, .{ ceil64(push.n_in), b, p });
+                } else t.dispatch(.delta, &push, .{ ceil64(push.n_in), b, p });
             }
             t.barrier();
         }
@@ -571,6 +693,11 @@ fn ceil64(n: u32) u32 {
     return (n + 63) / 64;
 }
 
+/// Groups of `size` that cover n.
+fn ceilTo(n: u32, size: u32) u32 {
+    return (n + size - 1) / size;
+}
+
 // ---- tests ----------------------------------------------------------------------
 
 const reference = @import("reference.zig");
@@ -607,9 +734,16 @@ test "the card matches the reference: odd widths, two networks, both losses" {
     defer d.deinit(a);
     const before = gpu.validation_messages.load(.monotonic);
     const groups = [_]spec_mod.Group{ .{ .start = 0, .len = 5 }, .{ .start = 5, .len = 9 } };
+    // Outputs 0, 4 and 40-44 in no group (their deltas are zero); 33 groups:
+    // more than one wave's invocations, so some take two.
+    var gap: [33]spec_mod.Group = undefined;
+    gap[0] = .{ .start = 1, .len = 3 };
+    for (gap[1..], 0..) |*g, i| g.* = .{ .start = @intCast(5 + i), .len = 1 };
+    gap[32] = .{ .start = 37, .len = 3 };
     const specs = [_]Spec{
         .{ .inputs = 13, .layers = &.{ .{ .width = 37, .act = .tanh }, .{ .width = 20, .act = .relu }, .{ .width = 3, .act = .identity } }, .loss = .mse },
         .{ .inputs = 64, .layers = &.{ .{ .width = 48, .act = .relu }, .{ .width = 14, .act = .identity } }, .loss = .{ .softmax_groups = &groups } },
+        .{ .inputs = 10, .layers = &.{ .{ .width = 24, .act = .relu }, .{ .width = 45, .act = .identity } }, .loss = .{ .softmax_groups = &gap } },
     };
     for (specs) |s| {
         var arena: std.heap.ArenaAllocator = .init(a);
@@ -766,40 +900,152 @@ test "a masked block on the card ignores weights outside its mask, even nonzero 
     const a = std.testing.allocator;
     const d = try openDevice(a);
     defer d.deinit(a);
-    const s = conv_specs[1];
+    // A narrow spec (per-output kernels) and a wide one (tiled kernels).
+    for ([_]Spec{ conv_specs[1], wide_spec }) |s| {
+        var arena: std.heap.ArenaAllocator = .init(a);
+        defer arena.deinit();
+        const aa = arena.allocator();
+        const rows = 30;
+        const batch = 17;
+        const data = try makeData(aa, s, rows, 4);
+        // Every weight nonzero, the masked ones included (training keeps them
+        // at zero, so only loaded parameters can show this).
+        const params = try aa.alloc(f32, s.paramCount());
+        var prng: std.Random.DefaultPrng = .init(6);
+        for (params) |*v| v.* = prng.random().float(f32) - 0.5;
+        var ref: reference.Trainer = try .init(a, s, &.{0.01}, 1, .{});
+        defer ref.deinit();
+        @memcpy(ref.params, params);
+        // The reference skips masked positions: zero them for its copy only.
+        for (s.layers, 0..) |layer, li| {
+            const cv = layer.conv.?;
+            const cin = s.gridIn(li).c;
+            const w = ref.params[s.weightOffset(li)..s.biasOffset(li)];
+            for (0..cv.channels) |co| for (0..cv.k) |ky| for (0..cv.k) |kx| {
+                if (!cv.sees(ky, kx)) @memset(w[((co * cv.k + ky) * cv.k + kx) * cin ..][0..cin], 0);
+            };
+        }
+        // The gradient at those parameters on step 0's rows (Adam's first
+        // step keeps only a gradient's sign, so check the gradient itself).
+        const xb = try aa.alloc(f32, batch * s.inputs);
+        const yb = try aa.alloc(f32, batch * s.outputs());
+        reference.fillBatch(s, data.x, data.y, rows, 0, batch, xb, yb);
+        const want = try aa.alloc(f32, s.paramCount());
+        @memset(want, 0);
+        const scratch = try aa.alloc(f32, 2 * s.totalWidth());
+        _ = reference.Math(f32).lossGrad(s, ref.params, xb, yb, batch, want, scratch);
+
+        var card: Trainer = try .init(a, std.testing.io, d, s, &.{0.01}, 1, .{});
+        defer card.deinit();
+        const zeros = try aa.alloc(f32, params.len);
+        @memset(zeros, 0);
+        try card.restoreState(params, zeros, zeros, 0);
+        ref.setData(data.x, data.y, rows);
+        try card.setData(data.x, data.y, rows);
+        var l1: [1]f32 = undefined;
+        var l2: [1]f32 = undefined;
+        try ref.train(1, batch, &l1);
+        try card.train(1, batch, &l2);
+        try expectClose(&l1, &l2, 1e-4);
+        const got = try aa.alloc(f32, s.paramCount());
+        try card.readGrad(got);
+        try expectClose(want, got, 1e-3);
+    }
+}
+
+/// Wide blocks: every tiled path with partial tiles in both directions and
+/// the gradient cut into many slices (33 channels: two channel tiles; a
+/// reach-2 star mask: 25*33 + 1 columns; 9x11 cells x 37 rows: 3,663 q),
+/// a wide layer on narrow input, and a narrow 1x1 output on wide input.
+const wide_g: spec_mod.Grid = .{ .h = 9, .w = 11, .c = 3 };
+const wide_spec: Spec = .{ .inputs = wide_g.size(), .grid = wide_g, .layers = &.{
+    .convOn(wide_g, 33, 3, .relu),
+    .convWith(wide_g, spec_mod.Patch.star.conv(18, 2), .tanh),
+    .convOn(wide_g, 2, 1, .identity),
+}, .loss = .mse };
+
+test "wide blocks on the card: tiles and slices give the reference's gradient and training" {
+    const a = std.testing.allocator;
+    const d = try openDevice(a);
+    defer d.deinit(a);
+    const s = wide_spec;
+    try s.validate();
+    // The sizes this test exists for.
+    const g1 = GradTiling.ofLayer(s, 1, 37).?;
+    try std.testing.expect(g1.tiles_m == 1 and g1.tiles_n > 1 and g1.slices > 1);
+    try std.testing.expect(GradTiling.ofLayer(s, 0, 37).?.tiles_m == 2);
     var arena: std.heap.ArenaAllocator = .init(a);
     defer arena.deinit();
     const aa = arena.allocator();
-    const data = try makeData(aa, s, 30, 4);
-    // Every weight nonzero, the masked ones included (training keeps them
-    // at zero, so only loaded parameters can show this).
-    const params = try aa.alloc(f32, s.paramCount());
-    var prng: std.Random.DefaultPrng = .init(6);
-    for (params) |*v| v.* = prng.random().float(f32) - 0.5;
-    var ref: reference.Trainer = try .init(a, s, &.{0.01}, 1, .{});
-    defer ref.deinit();
-    @memcpy(ref.params, params);
-    // The reference skips masked positions: zero them for its copy only.
-    for (s.layers, 0..) |layer, li| {
-        const cv = layer.conv.?;
-        const cin = s.gridIn(li).c;
-        const w = ref.params[s.weightOffset(li)..s.biasOffset(li)];
-        for (0..cv.channels) |co| for (0..cv.k) |ky| for (0..cv.k) |kx| {
-            if (!cv.sees(ky, kx)) @memset(w[((co * cv.k + ky) * cv.k + kx) * cin ..][0..cin], 0);
-        };
-    }
-    var card: Trainer = try .init(a, std.testing.io, d, s, &.{0.01}, 1, .{});
+    const rows = 50;
+    const batch = 37;
+    const data = try makeData(aa, s, rows, 8);
+
+    var card: Trainer = try .init(a, std.testing.io, d, s, &.{0.01}, 2, .{});
     defer card.deinit();
-    const zeros = try aa.alloc(f32, params.len);
-    @memset(zeros, 0);
-    try card.restoreState(params, zeros, zeros, 0);
-    ref.setData(data.x, data.y, 30);
-    try card.setData(data.x, data.y, 30);
-    var l1: [1]f32 = undefined;
-    var l2: [1]f32 = undefined;
-    try ref.train(1, 17, &l1);
-    try card.train(1, 17, &l2);
+    try card.setData(data.x, data.y, rows);
+    var l: [1]f32 = undefined;
+    try card.train(1, batch, &l);
+    const got = try aa.alloc(f32, s.paramCount());
+    try card.readGrad(got);
+    const params = try aa.alloc(f32, s.paramCount());
+    spec_mod.initParams(s, 2, params);
+    const xb = try aa.alloc(f32, batch * s.inputs);
+    const yb = try aa.alloc(f32, batch * s.outputs());
+    reference.fillBatch(s, data.x, data.y, rows, 0, batch, xb, yb);
+    const want = try aa.alloc(f32, s.paramCount());
+    @memset(want, 0);
+    const scratch = try aa.alloc(f32, 2 * s.totalWidth());
+    _ = reference.Math(f32).lossGrad(s, params, xb, yb, batch, want, scratch);
+    try expectClose(want, got, 1e-3);
+
+    // Three steps with dropout, two networks.
+    const lrs = [_]f32{ 0.01, 0.003 };
+    const cfg: spec_mod.Adam = .{ .dropout = 0.2 };
+    var ref: reference.Trainer = try .init(a, s, &lrs, 5, cfg);
+    defer ref.deinit();
+    var two: Trainer = try .init(a, std.testing.io, d, s, &lrs, 5, cfg);
+    defer two.deinit();
+    ref.setData(data.x, data.y, rows);
+    try two.setData(data.x, data.y, rows);
+    var l1: [2]f32 = undefined;
+    var l2: [2]f32 = undefined;
+    try ref.train(3, batch, &l1);
+    try two.train(3, batch, &l2);
+    const p2 = try aa.alloc(f32, ref.params.len);
+    try two.readParams(p2);
+    try expectClose(ref.params, p2, 1e-3);
     try expectClose(&l1, &l2, 1e-4);
+}
+
+test "on the card, a population of wide blocks trains each network exactly as if it were alone" {
+    const a = std.testing.allocator;
+    const d = try openDevice(a);
+    defer d.deinit(a);
+    const s = wide_spec;
+    var arena: std.heap.ArenaAllocator = .init(a);
+    defer arena.deinit();
+    const aa = arena.allocator();
+    const data = try makeData(aa, s, 40, 3);
+    const lrs = [_]f32{ 0.02, 0.005, 0.01 };
+    var all: Trainer = try .init(a, std.testing.io, d, s, &lrs, 7, .{});
+    defer all.deinit();
+    try all.setData(data.x, data.y, 40);
+    var l3: [3]f32 = undefined;
+    try all.train(4, 23, &l3);
+    const got = try aa.alloc(f32, 3 * s.paramCount());
+    try all.readParams(got);
+    for (lrs, 0..) |lr, p| {
+        var one: Trainer = try .init(a, std.testing.io, d, s, &.{lr}, 7 + p, .{});
+        defer one.deinit();
+        try one.setData(data.x, data.y, 40);
+        var l1: [1]f32 = undefined;
+        try one.train(4, 23, &l1);
+        const want = try aa.alloc(f32, s.paramCount());
+        try one.readParams(want);
+        try std.testing.expectEqualSlices(f32, want, got[p * s.paramCount() ..][0..s.paramCount()]);
+        try std.testing.expectEqual(l1[0], l3[p]);
+    }
 }
 
 test "on the card, a population trains each network exactly as if it were alone" {

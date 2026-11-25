@@ -54,6 +54,10 @@ pub fn main(init: std.process.Init) !void {
         try fill(gpa, io, out, dev, threads);
         return out.flush();
     }
+    if (args.len > 1 and std.mem.eql(u8, args[1], "profile")) {
+        try profile(gpa, io, out, dev);
+        return out.flush();
+    }
 
     try out.print("# Blocks: time per step (ms), Life, one generation\n\n{d} pool threads; card {s}. The last column compares throughput: {d} single-thread jobs measured running at once, against the card running jobs one at a time.\n\n", .{ threads, dev.name(), threads });
     try out.print("| board | blocks | k | batch | knobs | 1 thread | pool | card | card vs pool | card vs {d} jobs at once |\n| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n", .{threads});
@@ -211,5 +215,66 @@ fn fill(gpa: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, dev: *zn.vulkan
             try out.print("\n", .{});
             try out.flush();
         }
+    }
+}
+
+// ---- profile: where the card's step goes -----------------------------------
+
+const profile_cases = [_]Case{
+    .{ .side = 16, .blocks = &.{ 8, 8 }, .batch = 16 },
+    .{ .side = 32, .blocks = &.{ 8, 8 }, .batch = 16 },
+    .{ .side = 16, .blocks = &.{16}, .batch = 64 },
+    .{ .side = 16, .blocks = &.{ 32, 32, 32 }, .batch = 64 },
+    .{ .side = 16, .blocks = &.{ 64, 64 }, .batch = 64 },
+    .{ .side = 32, .blocks = &.{ 32, 32 }, .batch = 16 },
+};
+
+/// GPU time per step of each kernel kind (timestamps around every dispatch),
+/// and the multiply-adds per second the conv kernels reach.
+fn profile(gpa: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, dev: *zn.vulkan.Device) !void {
+    const K = zn.vk_trainer.Trainer.Kernel;
+    try out.print("# Where the card's step goes (ms per step, GPU timestamps)\n\nCard {s}. GMAC/s: the conv multiply-adds of a step (forward, deltas, gradients) over the conv kernels' time.\n\n", .{dev.name()});
+    try out.print("| board | blocks | batch | conv forward | conv delta | conv grad (tiles + slices) | loss | adam | total | conv GMAC/s |\n| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n", .{});
+    for (profile_cases) |c| {
+        var set = try zn.challenges.make(gpa, .{ .kind = .life, .level = c.side, .rows = 512, .test_rows = 1 });
+        defer set.deinit(gpa);
+        const g = set.grid.?;
+        var layers: std.ArrayList(spec.Layer) = .empty;
+        defer layers.deinit(gpa);
+        for (c.blocks) |ch| try layers.append(gpa, .convOn(g, ch, c.k, .relu));
+        try layers.append(gpa, .convOn(g, 2, 1, .identity));
+        const s: spec.Spec = .{ .inputs = g.size(), .grid = g, .layers = layers.items, .loss = set.loss() };
+        try s.validate();
+        var t: zn.Trainer = try .init(gpa, io, s, &.{1e-3}, 1, .{ .backend = .vk, .device = dev });
+        defer t.deinit();
+        try t.setData(set.x, set.y, set.challenge.rows);
+        var l: [1]f32 = undefined;
+        try t.train(20, c.batch, &l); // warm-up: clocks ramp
+        const ns = try t.vk.profileStep(16, c.batch);
+        var total: f64 = 0;
+        for (ns) |v| total += v;
+        // Forward MACs per row; deltas and gradients each cost the same
+        // (the first layer's deltas are not computed).
+        var mac: f64 = 0;
+        var first: f64 = 0;
+        var cin: u32 = g.c;
+        for (layers.items, 0..) |layer, li| {
+            const cv = layer.conv.?;
+            const m: f64 = @floatFromInt(@as(u64, g.h) * g.w * cv.k * cv.k * cin * cv.channels);
+            mac += m;
+            if (li == 0) first = m;
+            cin = cv.channels;
+        }
+        const step_mac = (3 * mac - first) * @as(f64, @floatFromInt(c.batch));
+        const grad_ns = ns[@backingInt(K.conv_grad_w)] + ns[@backingInt(K.conv_grad_sum)];
+        const fwd_ns = ns[@backingInt(K.conv_forward)] + ns[@backingInt(K.conv_forward_narrow)];
+        const delta_ns = ns[@backingInt(K.conv_delta)] + ns[@backingInt(K.conv_delta_narrow)];
+        const conv_ns = fwd_ns + delta_ns + grad_ns;
+        try out.print("| {d}x{d} | {any} | {d} | {d:.3} | {d:.3} | {d:.3} + {d:.3} | {d:.3} | {d:.3} | {d:.3} | {d:.0} |\n", .{
+            c.side,                                c.side,                              c.blocks,                          c.batch,
+            fwd_ns / 1e6, delta_ns / 1e6, ns[@backingInt(K.conv_grad_w)] / 1e6, ns[@backingInt(K.conv_grad_sum)] / 1e6, ns[@backingInt(K.loss)] / 1e6,
+            ns[@backingInt(K.adam)] / 1e6,         total / 1e6,                         step_mac / conv_ns,
+        });
+        try out.flush();
     }
 }

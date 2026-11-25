@@ -75,15 +75,14 @@ pub fn main(init: std.process.Init) !void {
     defer if (dev) |d| d.deinit(gpa);
     const st = try ch.runMany(gpa, init.io, jobs, seeds, outcomes, .{ .device = dev });
 
-    try out.print("# Every challenge through the runner\n\nRecommended setting per kind of data, {d} seeds each, mean (worst seed). Score: share right for spirals; pixel centres right for mazes; error as a share of the variance for galaxy, noisy, smooth (lower is better); for boards, cells right / boards entirely right. Card: seeds that ran on the card.\n\n", .{seeds});
+    try out.print("# Every challenge through the runner\n\nRecommended setting per kind of data, {d} seeds each, mean (worst seed). Score: share right for spirals; pixel centres right for mazes; share of the variance explained for galaxy, noisy, smooth; for boards, cells right / boards entirely right. Card: seeds that ran on the card.\n\n", .{seeds});
     try out.print("| challenge | setting | score | worst seed | best step | s per run | card |\n| --- | --- | ---: | ---: | ---: | ---: | ---: |\n", .{});
     for (items, 0..) |it, i| {
         const os = outcomes[i * seeds ..][0..seeds];
-        const lower = !it.challenge.kind.classifies();
         const boards = it.challenge.kind == .life or it.challenge.kind == .rule;
         var mean: f64 = 0;
         var whole: f64 = 0;
-        var worst: f64 = if (lower) 0 else 1;
+        var worst: f64 = 1;
         var steps: f64 = 0;
         var secs: f64 = 0;
         var card: usize = 0;
@@ -93,7 +92,7 @@ pub fn main(init: std.process.Init) !void {
             ok += 1;
             const v = if (it.challenge.kind == .maze) o.score.pixels else o.score.value;
             mean += v;
-            worst = if (lower) @max(worst, v) else @min(worst, v);
+            worst = @min(worst, v);
             if (boards) whole += o.score.whole;
             steps += @floatFromInt(o.best_step);
             secs += o.secs;

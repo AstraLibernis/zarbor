@@ -1,65 +1,99 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 //
-// One conv layer's gradient, batch mean. Workgroup (i, co, p): weight
-// [co][ky][kx][ci] of network p, i = (ky*K + kx)*CIN + ci, or the bias of
-// channel co when i == K*K*CIN. A weight is shared by every cell of every
-// row, so one workgroup sums B*H*W terms: each invocation takes a fixed
-// stride of them, then a fixed tree adds the partial sums, so the result
-// is the same every run. Weights outside the mask get zero.
+// One conv layer's gradient, first half: partial sums per slice. Workgroup
+// (tile column + tilesN * slice, tile row, p) computes GT x GT outputs
+// (channel co by column n, see gradTiling) over its slice of q = (row,
+// cell): GQ deltas and GQ input windows at a time go through shared memory,
+// and each invocation keeps 2 x 2 outputs in registers, adding its q in
+// order. The partials go to `part`; nn_conv_grad_sum adds the slices in
+// order, so the result is the same every run.
+//
+// It replaced one workgroup per weight, which read every delta K*K*CIN
+// times from memory: 85-90% of a wide block net's step (blockspeed profile).
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #include "nn_common.glsl"
 
-#define WG 256u
 layout(local_size_x = 256) in;
 
-shared float part[WG];
+layout(set = 0, binding = 12) buffer Part { float part[]; };
+
+shared float ds[GQ][GT];      // deltas: q by channel
+shared float is_[GQ][GT + 1u]; // inputs: q by column (padded against bank conflicts)
 
 void main() {
-    uint i = gl_WorkGroupID.x;
-    uint co = gl_WorkGroupID.y;
+    ConvInfo cv = convInfo();
+    GradTiling gt = gradTiling(cv);
+    uint tn = gl_WorkGroupID.x % gt.tilesN;
+    uint sl = gl_WorkGroupID.x / gt.tilesN;
+    uint tm = gl_WorkGroupID.y;
     uint p = gl_WorkGroupID.z;
     uint t = gl_LocalInvocationID.x;
-    ConvInfo cv = convInfo();
-    uint kkc = cv.K * cv.K * cv.CIN;
-    bool bias = i == kkc;
-    uint pos = i / cv.CIN;
-    uint ci = i % cv.CIN;
-    int ky = int(pos / cv.K);
-    int kx = int(pos % cv.K);
+    uint m0 = tm * GT;
+    uint n0 = tn * GT;
+    uint cells = cv.H * cv.W;
+    uint total = pc.B * cells;
+    uint q_begin = sl * gt.L;
+    uint q_end = min(q_begin + gt.L, total);
+    uint kkc = gt.cols - 1u;
     int r = int(cv.K / 2u);
-    bool on = bias || convSees(cv, pos);
-    float s = 0.0;
-    if (on) {
-        uint cells = cv.H * cv.W;
-        uint total = pc.B * cells;
-        for (uint q = t; q < total; q += WG) {
-            uint j = q / cells;
-            uint cell = q % cells;
-            float d = deltas[(p * pc.B + j) * pc.TW + pc.out_off + cell * cv.COUT + co];
-            if (bias) {
-                s += d;
-            } else {
-                int iy = int(cell / cv.W) + ky - r;
-                int ix = int(cell % cv.W) + kx - r;
-                if (iy >= 0 && iy < int(cv.H) && ix >= 0 && ix < int(cv.W)) {
-                    s += d * layerInput(p, j, (uint(iy) * cv.W + uint(ix)) * cv.CIN + ci);
+    // This invocation's outputs: channels m0 + ry + {0, 16}, columns n0 + rx + {0, 16}.
+    uint ry = t / 16u;
+    uint rx = t % 16u;
+    float acc00 = 0.0, acc01 = 0.0, acc10 = 0.0, acc11 = 0.0;
+    for (uint q0 = q_begin; q0 < q_end; q0 += GQ) {
+        for (uint e = t; e < GQ * GT; e += 256u) {
+            uint qq = e / GT;
+            uint c = e % GT;
+            uint q = q0 + qq;
+            // Deltas: q by channel, read along channels.
+            uint co = m0 + c;
+            float d = 0.0;
+            if (q < q_end && co < cv.COUT) {
+                uint j = q / cells;
+                uint cell = q % cells;
+                d = deltas[(p * pc.B + j) * pc.TW + pc.out_off + cell * cv.COUT + co];
+            }
+            ds[qq][c] = d;
+            // Inputs: q by column, read along input channels.
+            uint n = n0 + c;
+            float v = 0.0;
+            if (q < q_end && n < gt.cols) {
+                if (n == kkc) {
+                    v = 1.0;
+                } else {
+                    uint j = q / cells;
+                    uint cell = q % cells;
+                    uint pos = n / cv.CIN;
+                    uint ci = n % cv.CIN;
+                    int iy = int(cell / cv.W) + int(pos / cv.K) - r;
+                    int ix = int(cell % cv.W) + int(pos % cv.K) - r;
+                    if (iy >= 0 && iy < int(cv.H) && ix >= 0 && ix < int(cv.W)) {
+                        v = layerInput(p, j, (uint(iy) * cv.W + uint(ix)) * cv.CIN + ci);
+                    }
                 }
             }
+            is_[qq][c] = v;
         }
-    }
-    part[t] = s;
-    barrier();
-    for (uint half_n = WG / 2u; half_n > 0u; half_n >>= 1u) {
-        if (t < half_n) part[t] += part[t + half_n];
+        barrier();
+        for (uint qq = 0u; qq < GQ; qq++) {
+            float d0 = ds[qq][ry];
+            float d1 = ds[qq][ry + 16u];
+            float i0 = is_[qq][rx];
+            float i1 = is_[qq][rx + 16u];
+            acc00 += d0 * i0;
+            acc01 += d0 * i1;
+            acc10 += d1 * i0;
+            acc11 += d1 * i1;
+        }
         barrier();
     }
-    if (t != 0u) return;
-    uint base = p * pc.PC;
-    if (bias) {
-        grad[base + pc.b_off + co] = part[0] * pc.inv_b;
-    } else {
-        grad[base + pc.w_off + co * kkc + i] = part[0] * pc.inv_b;
-    }
+    uint base = (p * gt.S + sl) * cv.COUT * gt.cols;
+    uint ca = m0 + ry, cb = m0 + ry + 16u;
+    uint na = n0 + rx, nb = n0 + rx + 16u;
+    if (ca < cv.COUT && na < gt.cols) part[base + ca * gt.cols + na] = acc00;
+    if (ca < cv.COUT && nb < gt.cols) part[base + ca * gt.cols + nb] = acc01;
+    if (cb < cv.COUT && na < gt.cols) part[base + cb * gt.cols + na] = acc10;
+    if (cb < cv.COUT && nb < gt.cols) part[base + cb * gt.cols + nb] = acc11;
 }

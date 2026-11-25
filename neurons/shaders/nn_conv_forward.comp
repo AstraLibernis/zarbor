@@ -1,40 +1,86 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 //
-// One conv layer forward. Invocation (u, j, p): unit u = (y*W + x)*COUT + co
-// of row j of network p. Zero padding, stride 1, the patch mask honoured.
+// One conv layer forward. Workgroup (q tile, channel tile, p) computes
+// GT x GT outputs: q = (row j, cell) by out channel co, summed over the
+// columns n = (ky*K + kx)*CIN + ci (see gradTiling) GT at a time through
+// shared memory, each invocation keeping 2 x 2 outputs in registers and
+// adding its columns in order. Zero padding, stride 1; weights outside the
+// patch mask count as zero.
+//
+// It replaced one invocation per output, where neighbouring invocations
+// read weights of different channels (K*K*CIN floats apart): 7 ms of an
+// 8 ms step on 64-channel blocks (blockspeed profile).
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #include "nn_common.glsl"
 
-layout(local_size_x = 64) in;
+layout(local_size_x = 256) in;
+
+shared float is_[GT][GT + 1u]; // inputs: q by column
+shared float ws[GT][GT + 1u];  // weights: channel by column
 
 void main() {
-    uint u = gl_GlobalInvocationID.x;
-    uint j = gl_GlobalInvocationID.y;
-    uint p = gl_GlobalInvocationID.z;
-    if (u >= pc.width || j >= pc.B || p >= pc.P) return;
     ConvInfo cv = convInfo();
-    uint cell = u / cv.COUT;
-    uint co = u % cv.COUT;
-    int y = int(cell / cv.W);
-    int x = int(cell % cv.W);
+    uint p = gl_WorkGroupID.z;
+    uint t = gl_LocalInvocationID.x;
+    uint q0 = gl_WorkGroupID.x * GT;
+    uint c0 = gl_WorkGroupID.y * GT;
+    uint cells = cv.H * cv.W;
+    uint total = pc.B * cells;
+    uint kkc = cv.K * cv.K * cv.CIN;
     int r = int(cv.K / 2u);
-    uint base = p * pc.PC;
-    float z = params[base + pc.b_off + co];
-    uint wrow = base + pc.w_off + co * cv.K * cv.K * cv.CIN;
-    for (uint ky = 0u; ky < cv.K; ky++) {
-        int iy = y + int(ky) - r;
-        if (iy < 0 || iy >= int(cv.H)) continue;
-        for (uint kx = 0u; kx < cv.K; kx++) {
-            int ix = x + int(kx) - r;
-            if (ix < 0 || ix >= int(cv.W) || !convSees(cv, ky * cv.K + kx)) continue;
-            uint wi = wrow + (ky * cv.K + kx) * cv.CIN;
-            uint ii = (uint(iy) * cv.W + uint(ix)) * cv.CIN;
-            for (uint ci = 0u; ci < cv.CIN; ci++) z += params[wi + ci] * layerInput(p, j, ii + ci);
+    uint wbase = p * pc.PC + pc.w_off;
+    uint ry = t / 16u;
+    uint rx = t % 16u;
+    float acc00 = 0.0, acc01 = 0.0, acc10 = 0.0, acc11 = 0.0;
+    for (uint n0 = 0u; n0 < kkc; n0 += GT) {
+        for (uint e = t; e < GT * GT; e += 256u) {
+            uint a = e / GT;
+            uint c = e % GT;
+            uint n = n0 + c;
+            // Inputs: row a of the q tile, column c.
+            uint q = q0 + a;
+            float v = 0.0;
+            if (q < total && n < kkc) {
+                uint j = q / cells;
+                uint cell = q % cells;
+                uint pos = n / cv.CIN;
+                int iy = int(cell / cv.W) + int(pos / cv.K) - r;
+                int ix = int(cell % cv.W) + int(pos % cv.K) - r;
+                if (iy >= 0 && iy < int(cv.H) && ix >= 0 && ix < int(cv.W)) {
+                    v = layerInput(p, j, (uint(iy) * cv.W + uint(ix)) * cv.CIN + n % cv.CIN);
+                }
+            }
+            is_[a][c] = v;
+            // Weights: channel a of the tile, column c.
+            uint co = c0 + a;
+            float w = 0.0;
+            if (co < cv.COUT && n < kkc && convSees(cv, n / cv.CIN)) w = params[wbase + co * kkc + n];
+            ws[a][c] = w;
         }
+        barrier();
+        for (uint c = 0u; c < GT; c++) {
+            float i0 = is_[ry][c];
+            float i1 = is_[ry + 16u][c];
+            float w0 = ws[rx][c];
+            float w1 = ws[rx + 16u][c];
+            acc00 += i0 * w0;
+            acc01 += i0 * w1;
+            acc10 += i1 * w0;
+            acc11 += i1 * w1;
+        }
+        barrier();
     }
-    float o = activate(pc.act, z);
-    if (pc.drop_below != 0u) o = keepUnit(p, j, pc.out_off + u) ? o * pc.drop_scale : 0.0;
-    acts[(p * pc.B + j) * pc.TW + pc.out_off + u] = o;
+    float accs[4] = float[4](acc00, acc01, acc10, acc11);
+    for (uint k = 0u; k < 4u; k++) {
+        uint q = q0 + ry + 16u * (k / 2u);
+        uint co = c0 + rx + 16u * (k % 2u);
+        if (q >= total || co >= cv.COUT) continue;
+        uint j = q / cells;
+        uint u = (q % cells) * cv.COUT + co;
+        float o = activate(pc.act, accs[k] + params[p * pc.PC + pc.b_off + co]);
+        if (pc.drop_below != 0u) o = keepUnit(p, j, pc.out_off + u) ? o * pc.drop_scale : 0.0;
+        acts[(p * pc.B + j) * pc.TW + pc.out_off + u] = o;
+    }
 }

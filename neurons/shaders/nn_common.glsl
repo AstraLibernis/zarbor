@@ -127,3 +127,31 @@ bool convSees(ConvInfo cv, uint pos) {
     if (cv.masked == 0u) return true;
     return pos < 32u ? ((cv.mlo >> pos) & 1u) == 1u : ((cv.mhi >> (pos - 32u)) & 1u) == 1u;
 }
+
+// Conv gradient tiling (nn_conv_grad_w / nn_conv_grad_sum; mirrored by
+// `gradTiling` in src/vk_trainer.zig, keep them in step). The gradient is a
+// product: out channel co (rows) by column n = (ky*K + kx)*CIN + ci, plus
+// n = K*K*CIN for the bias, summed over q = (row j, cell) of the batch.
+// Tiles of GT x GT outputs; the q sum is cut into S slices of L each (a
+// multiple of GQ), each slice's partial sums kept apart, then added in slice
+// order. S depends on the layer and B only, never on P, so a population's
+// networks get the same bits as lone runs.
+const uint GT = 32u;          // tile side (channels x columns)
+const uint GQ = 32u;          // q values per shared-memory step
+const uint G_TARGET = 1024u;  // workgroups a network's layer aims for
+const uint G_MIN_STEPS = 2u;  // shared-memory steps a slice has at least
+const uint G_PART_MAX = 524288u; // floats of partial sums per network and layer
+
+struct GradTiling { uint cols; uint tilesM; uint tilesN; uint S; uint L; };
+
+GradTiling gradTiling(ConvInfo cv) {
+    uint cols = cv.K * cv.K * cv.CIN + 1u;
+    uint tilesM = (cv.COUT + GT - 1u) / GT;
+    uint tilesN = (cols + GT - 1u) / GT;
+    uint chunks = (pc.B * cv.H * cv.W + GQ - 1u) / GQ;
+    uint s = min((G_TARGET + tilesM * tilesN - 1u) / (tilesM * tilesN), (chunks + G_MIN_STEPS - 1u) / G_MIN_STEPS);
+    s = min(s, max(1u, G_PART_MAX / (cv.COUT * cols)));
+    s = max(s, 1u);
+    uint per = (chunks + s - 1u) / s;
+    return GradTiling(cols, tilesM, tilesN, (chunks + per - 1u) / per, per * GQ);
+}

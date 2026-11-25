@@ -14,14 +14,18 @@
 //!   pixels; wall or open at a point. Score: share right; also the share of
 //!   pixel centres right and whether every one is (the maze redrawn).
 //! - galaxy, level = windings × 2: brightness of a bulge plus two
-//!   log-spiral arms. Score: error as a share of the variance (0 is
-//!   perfect, 1 is knowing only the mean).
+//!   log-spiral arms. Score: share of the variance explained (R², 1 is
+//!   perfect, 0 is knowing only the mean, below 0 worse than that).
 //! - noisy, level = training rows / 100: y = sin(2·x0)·x1 + x2² over 5
 //!   inputs (2 unused), noise sd 0.3 on the training rows only. Score:
-//!   error against the true function, as a share of its variance. Tests
-//!   over-learning.
+//!   share of the true function's variance explained. Tests over-learning.
 //! - smooth, level = training rows / 1000: y = x0·x1 + sin(π·x2)·x3, clean.
-//!   Score: error share. Tests how finely training settles.
+//!   Score: share of the variance explained. Tests how finely training
+//!   settles.
+//!
+//! Every score is higher-is-better, 1 at best. For the three regressions
+//! `Score.unexplained` = 1 − score is the error as a share of the variance
+//! (the number the tables in docs/PLAN.md up to 2026-11-25 show).
 //!
 //! - life, level = board side: Conway's Game of Life, one generation on an
 //!   n × n board with dead cells beyond the edge. Input: the board (a grid,
@@ -103,8 +107,8 @@ pub const Kind = enum {
     life,
     rule,
 
-    /// Classification (share right, higher is better) or regression (error
-    /// share, lower is better).
+    /// Classification (scored by share right) or regression (scored by
+    /// share of the variance explained).
     pub fn classifies(k: Kind) bool {
         return k == .spirals or k == .maze or k == .life or k == .rule;
     }
@@ -229,17 +233,17 @@ pub const Set = struct {
 };
 
 pub const Score = struct {
-    /// Share right (spirals, maze), or error share (galaxy).
+    /// Higher is better, 1 at best: share right (spirals, maze, boards), or
+    /// share of the variance explained (galaxy, noisy, smooth).
     value: f64,
+    /// galaxy, noisy, smooth: error as a share of the variance (1 − value);
+    /// ratios of errors ("2x lower") are read here.
+    unexplained: f64 = std.math.nan(f64),
     /// maze: share of pixel centres right, and whether all are.
     pixels: f64 = std.math.nan(f64),
     redrawn: bool = false,
     /// life: share of test boards with every cell right.
     whole: f64 = std.math.nan(f64),
-
-    pub fn higherIsBetter(kind: Kind) bool {
-        return kind.classifies();
-    }
 };
 
 pub fn validate(c: Challenge) error{BadLevel}!void {
@@ -355,7 +359,8 @@ pub fn score(gpa: Allocator, s: *const Set, tr: *const recipe.Trained) !Score {
             err += (o - v) * (o - v);
             vari += (v - mean) * (v - mean);
         }
-        res.value = err / vari;
+        res.unexplained = err / vari;
+        res.value = 1 - res.unexplained;
         return res;
     }
     // Share of choices right (one per group), and of rows with all right.

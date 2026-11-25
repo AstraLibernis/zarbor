@@ -130,3 +130,26 @@ are copied in the call's last submit into a kept staging buffer.
 
 Per-call cost: (812.8 − 237.5) / 500 ≈ 1.15 ms before, (267.8 − 237.5) / 500
 ≈ 0.06 ms after.
+
+## Conv kernels on the card, tiled (2026-11-25)
+
+`zig-out/bin/blockspeed` (ReleaseFast, `placement.perStep`, Life one
+generation, ms per step on the RX 9070 XT; 15 jobs = 15 single-thread CPU
+jobs running at once). Before: one invocation per output (forward, delta),
+one workgroup per weight (gradient), one invocation per row (loss).
+
+| board | blocks | batch | card before | card after | vs 15 jobs before | after |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 8x8 | 16 | 64 | 0.086 | 0.024 | 0.99x | 3.53x |
+| 16x16 | 16 | 64 | 0.273 | 0.042 | 1.27x | 8.09x |
+| 32x32 | 16 | 64 | 0.950 | 0.158 | 1.45x | 8.61x |
+| 32x32 | 16 | 8 | 0.744 | 0.059 | 0.23x | 2.89x |
+| 32x32 | 16 | 256 | 1.659 | 0.426 | 3.34x | 14.36x |
+| 16x16 | 16,16 | 64 | 0.913 | 0.208 | 1.05x | 5.00x |
+| 16x16 | 32,32,32 | 64 | 8.378 | 0.515 | 0.58x | 9.43x |
+| 16x16 | 2 | 64 | 0.247 | 0.031 | 0.68x | 5.45x |
+| 16x16 | 16 (5x5) | 64 | 0.310 | 0.044 | 1.54x | 10.87x |
+| 64x64 | 16 | 64 | 5.096 | 0.501 | 1.09x | 11.23x |
+
+Wall time: `blocksweep size` 216-236 s → 72.5 s; `allchallenges`
+22.8-25 s → 21.9 s. Per-kernel shares: `blockspeed profile` (docs/PLAN.md).

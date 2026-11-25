@@ -186,14 +186,14 @@ pub fn main(init: std.process.Init) !void {
         }
     }.f;
 
-    try out.print("# Gradients: each tool swept against every problem\n\nspirals = share right, maze = pixel centres right (higher is better); galaxy, noisy, smooth = error share (lower). Mean of {d} seeds. Bold: the best value for that problem; (base): the baseline's value.\n", .{seeds});
+    try out.print("# Gradients: each tool swept against every problem\n\nspirals = share right, maze = pixel centres right (higher is better); galaxy, noisy, smooth = share of the variance explained (higher is better everywhere). Mean of {d} seeds. Bold: the best value for that problem; (base): the baseline's value.\n", .{seeds});
     var best: [knobs.len][problems.len]usize = undefined;
     for (knobs, 0..) |k, ki| {
         if (cells[ki][0][0].n == 0) continue;
         for (0..problems.len) |pi| {
             var b: usize = 0;
             for (0..k.values.len) |vi| {
-                const better = if (problems[pi].kind.classifies()) mean(cells[ki][vi][pi]) > mean(cells[ki][b][pi]) else mean(cells[ki][vi][pi]) < mean(cells[ki][b][pi]);
+                const better = mean(cells[ki][vi][pi]) > mean(cells[ki][b][pi]);
                 if (better) b = vi;
             }
             best[ki][pi] = b;

@@ -101,9 +101,11 @@ const Mark = enum { better, worse, same };
 fn compare(p: ch.Challenge, s: Stat, b: Stat) Mark {
     const n: f64 = seeds;
     const spread = 2 * @sqrt((s.sd * s.sd + b.sd * b.sd) / n);
-    const gain = if (p.kind.classifies()) s.mean - b.mean else b.mean - s.mean;
-    // Also ignore changes under 1% of the baseline's value.
-    const floor = 0.01 * @abs(b.mean);
+    const gain = s.mean - b.mean; // every score is higher-is-better
+    // Also ignore changes under 1% of the baseline's value; for a
+    // regression, of its error (1 - explained), as scores near 1 differ
+    // in the error.
+    const floor = 0.01 * @abs(if (p.kind.classifies()) b.mean else 1 - b.mean);
     if (gain > spread and gain > floor) return .better;
     if (-gain > spread and -gain > floor) return .worse;
     return .same;
@@ -147,7 +149,7 @@ pub fn main(init: std.process.Init) !void {
         marks[p][k] = compare(problems[p], stats[p][k], stats[p][0]);
     };
 
-    try out.print("# What helps what\n\nScores: spirals = share right (higher is better); maze = pixel centres right (higher); galaxy, noisy, smooth = error as a share of the variance (lower). Mean of {d} seeds; ++ / -- = better / worse than the baseline beyond twice the combined spread.\n\n| setting |", .{seeds});
+    try out.print("# What helps what\n\nScores: spirals = share right (higher is better); maze = pixel centres right (higher); galaxy, noisy, smooth = share of the variance explained (higher; 1 minus the error share in docs/PLAN.md tables up to 2026-11-25). Mean of {d} seeds; ++ / -- = better / worse than the baseline beyond twice the combined spread.\n\n| setting |", .{seeds});
     for (problems) |p| try out.print(" {t} {d} |", .{ p.kind, p.level });
     try out.print(" s per run |\n| --- |", .{});
     for (problems) |_| try out.print(" ---: |", .{});
@@ -163,7 +165,7 @@ pub fn main(init: std.process.Init) !void {
                 .worse => " --",
                 .same => "",
             };
-            if (problems[p].kind.classifies()) try out.print(" {d:.4}{s} |", .{ s.mean, m }) else try out.print(" {d:.4}{s} |", .{ s.mean, m });
+            try out.print(" {d:.4}{s} |", .{ s.mean, m });
         }
         try out.print(" {d:.1} |\n", .{secs / problems.len});
     }
@@ -186,7 +188,7 @@ pub fn main(init: std.process.Init) !void {
     for (problems, 0..) |p, pi| {
         var best: usize = 0;
         for (0..settings.len) |k| {
-            const better = if (p.kind.classifies()) stats[pi][k].mean > stats[pi][best].mean else stats[pi][k].mean < stats[pi][best].mean;
+            const better = stats[pi][k].mean > stats[pi][best].mean;
             if (better) best = k;
         }
         try out.print("| {t} {d} | {d:.4} | {d:.4} | {s} |\n", .{ p.kind, p.level, stats[pi][0].mean, stats[pi][best].mean, settings[best].name });

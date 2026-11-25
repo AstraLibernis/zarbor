@@ -71,25 +71,25 @@ test "known limit: from raw coordinates a 16x16 maze stays below 80% of pixels (
 
 test "Fourier features: a galaxy winding 4 times within 0.12 of the variance (measured 0.038 at patience 50)" {
     const sc = try run(.{ .kind = .galaxy, .level = 8 }, .{ .layers = deep, .steps = 30_000, .batch = 64, .schedule = .{ .cosine = .{} }, .fourier = 6 });
-    try need(sc.value <= 0.12, "galaxy 8 with Fourier: error {d:.4} of the variance, needs 0.12 or less", .{sc.value});
+    try need(sc.unexplained <= 0.12, "galaxy 8 with Fourier: error {d:.4} of the variance, needs 0.12 or less", .{sc.unexplained});
 }
 
 test "few noisy rows: a smooth bend (sigmoid) beats ReLU (matrix: 0.060 against 0.163 of the variance)" {
     const relu = try run(.{ .kind = .noisy, .level = 3 }, .{ .steps = 30_000, .batch = 64 });
     const sig = try run(.{ .kind = .noisy, .level = 3 }, .{ .steps = 30_000, .batch = 64, .act = .sigmoid });
-    try need(sig.value < 0.7 * relu.value, "noisy 3: sigmoid {d:.4} against ReLU {d:.4}, needs under 0.7x", .{ sig.value, relu.value });
+    try need(sig.unexplained < 0.7 * relu.unexplained, "noisy 3: sigmoid {d:.4} against ReLU {d:.4}, needs under 0.7x", .{ sig.unexplained, relu.unexplained });
 }
 
 test "Fourier features on few noisy rows over-learn: worse than raw inputs (matrix: 1.13 against 0.163)" {
     const raw = try run(.{ .kind = .noisy, .level = 3 }, .{ .steps = 30_000, .batch = 64 });
     const four = try run(.{ .kind = .noisy, .level = 3 }, .{ .steps = 30_000, .batch = 64, .fourier = 6 });
-    try need(four.value > 2 * raw.value, "noisy 3: Fourier {d:.4} against raw {d:.4}, expected over 2x", .{ four.value, raw.value });
+    try need(four.unexplained > 2 * raw.unexplained, "noisy 3: Fourier {d:.4} against raw {d:.4}, expected over 2x", .{ four.unexplained, raw.unexplained });
 }
 
 test "sigmoid with weight decay 1 collapses on few noisy rows (all challenges: 0.65 against 0.06)" {
     const sig = try run(.{ .kind = .noisy, .level = 3 }, .{ .steps = 30_000, .batch = 64, .act = .sigmoid });
     const both = try run(.{ .kind = .noisy, .level = 3 }, .{ .steps = 30_000, .batch = 64, .act = .sigmoid, .optimizer = .{ .weight_decay = 1 } });
-    try need(both.value > 4 * sig.value, "known trap moved (news): sigmoid + decay 1 at {d:.4} against sigmoid {d:.4}", .{ both.value, sig.value });
+    try need(both.unexplained > 4 * sig.unexplained, "known trap moved (news): sigmoid + decay 1 at {d:.4} against sigmoid {d:.4}", .{ both.unexplained, sig.unexplained });
 }
 
 test "blocks: one 3x3 block learns Life on 8x8 boards exactly, and the same weights play it on 32x32" {
@@ -131,5 +131,5 @@ test "patch shape from the data: a 5x5 block trained on the plus rule leans on e
 
 test "known limit: from raw coordinates the 4-winding galaxy stays above 0.25 of the variance (measured 0.34 at patience 50, 0.42-0.61 at 20)" {
     const sc = try run(.{ .kind = .galaxy, .level = 8 }, .{ .layers = deep, .steps = 30_000, .batch = 64, .schedule = .{ .cosine = .{} } });
-    try need(sc.value > 0.25, "known limit moved (news): raw galaxy 8 at {d:.4} of the variance, limit was above 0.25", .{sc.value});
+    try need(sc.unexplained > 0.25, "known limit moved (news): raw galaxy 8 at {d:.4} of the variance, limit was above 0.25", .{sc.unexplained});
 }

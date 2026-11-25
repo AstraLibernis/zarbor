@@ -13,10 +13,10 @@ Numbers: `docs/PLAN.md` for everything measured (N1-N4 timings also in
 `docs/measurements.md`).
 
 ```
-zig build test                 # reference, gradient checks, card against reference (72 tests)
+zig build test                 # reference, gradient checks, card against reference (74 tests)
 zig build capability           # what zneuro can do: 12 real problems trained and scored (ReleaseFast, ~35 s)
 zig build run -- info          # which GPU it would use
-zig build allchallenges -Doptimize=ReleaseFast && zig-out/bin/allchallenges   # every challenge, CPU + card (~25 s)
+zig build allchallenges -Doptimize=ReleaseFast && zig-out/bin/allchallenges   # every challenge, CPU + card (~22 s)
 ```
 
 Passing runs print nothing but their results; a failing capability check
@@ -42,7 +42,7 @@ option (`zig build matrix`, docs/PLAN.md), the kind of data decides:
 | Your data | Try first | Avoid |
 | --- | --- | --- |
 | Fine detail from a few coordinates (pictures, mazes, positions) | `--fourier 3` (to 6), deeper `--layers 128,128,128`, `--schedule cosine`, `--ensemble 4` | `--act tanh/sigmoid/softplus/elu` |
-| Few rows with noise | `--act sigmoid` (or softplus/tanh) with `--ensemble 4`; or ReLU with `--weight-decay 1` | `--fourier`, `--holdout 0`; **never sigmoid with weight decay 1** (together they collapse: 0.65 of the variance against 0.06 for sigmoid alone) |
+| Few rows with noise | `--act sigmoid` (or softplus/tanh) with `--ensemble 4`; or ReLU with `--weight-decay 1` | `--fourier`, `--holdout 0`; **never sigmoid with weight decay 1** (together they collapse: 0.35 of the variance explained against 0.94 for sigmoid alone) |
 | A smooth formula, many clean rows | `--act softplus`, `--fourier 3`, `--ensemble 4` | `--dropout`, `--weight-decay` |
 | Sharp classes (which spiral arm) | the defaults (ReLU, Adam) | smooth bends, `--weight-decay` |
 | A grid where each place follows the same local rule (boards, images, cellular automata) | `--grid HxWxC --blocks 8,8 --layers none` (conv layers: 194 knobs learn Life exactly from 30 boards, and run on any board size); one block per 3x3 of the rule's reach (2 for a reach-2 rule); small batches (`--batch 8` to 16) learn the most per board; `--backend vk` once the step is big (see `--backend`) | walls (dense layers): they fail from 16x16 boards; 2 channels; one 3x3 block for a rule that reaches 2 cells |
@@ -78,7 +78,7 @@ zneuro predict model.zn new.csv          # outputs, or error and share right if 
 | `--keep-last` | off | end at the last step instead of the best checked one |
 | `--no-shuffle` | off | keep the file's order (rows are shuffled by default) |
 | `--ensemble P` | 1 | P networks from different starts, averaged when predicting |
-| `--backend cpu\|vk` | cpu | where to train. The card wants big steps: blocks with batch x board cells past ~100k (e.g. 16x16 boards at batch 512, or several networks at once) run ~5x the whole CPU; one block network at batch 8, or any small wall network, is faster on the CPU (docs/PLAN.md "What fills the card") |
+| `--backend cpu\|vk` | cpu | where to train. Blocks (conv layers) belong on the card: one block network beats the whole CPU running 15 jobs at once from 2.9x (batch 8) to 14x (batch 256), wide blocks included (32,32,32: 9.4x); small wall networks are faster on the CPU (docs/PLAN.md "The card's conv kernels, tiled", "What fills the card") |
 
 ## As a library
 
