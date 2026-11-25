@@ -14,15 +14,42 @@
 //! - galaxy, level = windings × 2: brightness of a bulge plus two
 //!   log-spiral arms. Score: error as a share of the variance (0 is
 //!   perfect, 1 is knowing only the mean).
+//! - noisy, level = training rows / 100: y = sin(2·x0)·x1 + x2² over 5
+//!   inputs (2 unused), noise sd 0.3 on the training rows only. Score:
+//!   error against the true function, as a share of its variance. Tests
+//!   over-learning.
+//! - smooth, level = training rows / 1000: y = x0·x1 + sin(π·x2)·x3, clean.
+//!   Score: error share. Tests how finely training settles.
 //!
-//! All inputs are two coordinates in [-1, 1].
+//! Inputs are in [-1, 1]: two coordinates for the pictures, 5 or 4 for the
+//! regressions.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const spec_mod = @import("spec.zig");
 const recipe = @import("recipe.zig");
 
-pub const Kind = enum { spirals, maze, galaxy };
+pub const Kind = enum {
+    spirals,
+    maze,
+    galaxy,
+    noisy,
+    smooth,
+
+    /// Classification (share right, higher is better) or regression (error
+    /// share, lower is better).
+    pub fn classifies(k: Kind) bool {
+        return k == .spirals or k == .maze;
+    }
+
+    pub fn inputs(k: Kind) u32 {
+        return switch (k) {
+            .spirals, .maze, .galaxy => 2,
+            .noisy => 5,
+            .smooth => 4,
+        };
+    }
+};
 
 pub const Challenge = struct {
     kind: Kind,
@@ -36,7 +63,8 @@ pub const Challenge = struct {
 
 pub const Set = struct {
     challenge: Challenge,
-    /// Two inputs, `outputs` targets, row after row.
+    /// `inputs` wide, `outputs` targets, row after row.
+    inputs: u32,
     x: []f32,
     y: []f32,
     tx: []f32,
@@ -55,7 +83,13 @@ pub const Set = struct {
 
     /// The loss to train with. Points into the set: keep it alive.
     pub fn loss(s: *const Set) spec_mod.Loss {
-        return if (s.challenge.kind == .galaxy) .mse else .{ .softmax_groups = &s.group };
+        return if (s.challenge.kind.classifies()) .{ .softmax_groups = &s.group } else .mse;
+    }
+
+    /// Trains on the set's training rows. The result's loss points into
+    /// the set: keep the set alive while using it. Caller deinits.
+    pub fn train(s: *const Set, gpa: Allocator, io: std.Io, r: recipe.Recipe, where: recipe.Where) !recipe.Trained {
+        return recipe.train(gpa, io, r, s.loss(), s.x, s.y, s.inputs, s.outputs, s.challenge.rows, where);
     }
 };
 
@@ -67,7 +101,7 @@ pub const Score = struct {
     redrawn: bool = false,
 
     pub fn higherIsBetter(kind: Kind) bool {
-        return kind != .galaxy;
+        return kind.classifies();
     }
 };
 
@@ -76,29 +110,39 @@ pub fn validate(c: Challenge) error{BadLevel}!void {
         .spirals => c.level >= 2 and c.level <= 64,
         .maze => c.level >= 1 and c.level <= 256,
         .galaxy => c.level >= 1 and c.level <= 64,
+        .noisy, .smooth => c.level >= 1 and c.level <= 1000,
     };
     if (!ok or c.rows == 0 or c.test_rows == 0) return error.BadLevel;
 }
 
 /// The training and test rows of a challenge. Caller deinits.
-pub fn make(gpa: Allocator, c: Challenge) !Set {
+/// The training and test rows of a challenge. For noisy and smooth the
+/// level sets the training rows (`c.rows` is ignored). Caller deinits.
+pub fn make(gpa: Allocator, c_in: Challenge) !Set {
+    var c = c_in;
+    switch (c.kind) {
+        .noisy => c.rows = 100 * @as(usize, c.level),
+        .smooth => c.rows = 1000 * @as(usize, c.level),
+        else => {},
+    }
     try validate(c);
     var prng: std.Random.DefaultPrng = .init(c.seed);
     const r = prng.random();
     const outs: u32 = switch (c.kind) {
         .spirals => c.level,
         .maze => 2,
-        .galaxy => 1,
+        .galaxy, .noisy, .smooth => 1,
     };
-    const x = try gpa.alloc(f32, c.rows * 2);
+    const xin = c.kind.inputs();
+    const x = try gpa.alloc(f32, c.rows * xin);
     errdefer gpa.free(x);
     const y = try gpa.alloc(f32, c.rows * outs);
     errdefer gpa.free(y);
-    const tx = try gpa.alloc(f32, c.test_rows * 2);
+    const tx = try gpa.alloc(f32, c.test_rows * xin);
     errdefer gpa.free(tx);
     const ty = try gpa.alloc(f32, c.test_rows * outs);
     errdefer gpa.free(ty);
-    var s: Set = .{ .challenge = c, .x = x, .y = y, .tx = tx, .ty = ty, .outputs = outs, .group = .{.{ .start = 0, .len = outs }} };
+    var s: Set = .{ .challenge = c, .inputs = xin, .x = x, .y = y, .tx = tx, .ty = ty, .outputs = outs, .group = .{.{ .start = 0, .len = outs }} };
     if (c.kind == .maze) {
         s.walls = try makeMaze(gpa, c.level, c.seed);
         s.px = 2 * c.level + 1;
@@ -108,7 +152,7 @@ pub fn make(gpa: Allocator, c: Challenge) !Set {
         const xs = if (is_test) tx else x;
         const ys = if (is_test) ty else y;
         for (0..n) |i| {
-            const xr = xs[i * 2 ..][0..2];
+            const xr = xs[i * xin ..][0..xin];
             const yr = ys[i * outs ..][0..outs];
             switch (c.kind) {
                 .spirals => spiralPoint(r, c.level, xr, yr),
@@ -121,6 +165,15 @@ pub fn make(gpa: Allocator, c: Challenge) !Set {
                 .galaxy => {
                     for (xr) |*v| v.* = r.float(f32) * 2 - 1;
                     yr[0] = galaxy(@as(f32, @floatFromInt(c.level)) / 2, xr);
+                },
+                .noisy => {
+                    for (xr) |*v| v.* = r.float(f32) * 2 - 1;
+                    yr[0] = @sin(2 * xr[0]) * xr[1] + xr[2] * xr[2];
+                    if (!is_test) yr[0] += 0.3 * r.floatNorm(f32);
+                },
+                .smooth => {
+                    for (xr) |*v| v.* = r.float(f32) * 2 - 1;
+                    yr[0] = xr[0] * xr[1] + @sin(std.math.pi * xr[2]) * xr[3];
                 },
             }
         }
@@ -136,7 +189,7 @@ pub fn score(gpa: Allocator, s: *const Set, tr: *const recipe.Trained) !Score {
     defer gpa.free(out);
     try tr.predict(gpa, s.tx, c.test_rows, out);
     var res: Score = .{ .value = 0 };
-    if (c.kind == .galaxy) {
+    if (!c.kind.classifies()) {
         var mean: f64 = 0;
         for (s.ty) |v| mean += v;
         mean /= @floatFromInt(c.test_rows);

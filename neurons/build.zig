@@ -48,6 +48,13 @@ pub fn build(b: *std.Build) void {
     const run_shapes = b.addRunArtifact(shapes);
     run_shapes.addPassthruArgs();
     b.step("shapes", "Harder pictures: spirals with more arms, mazes, a galaxy").dependOn(&run_shapes.step);
+    const matrix = b.addExecutable(.{ .name = "matrix", .root_module = b.createModule(.{
+        .root_source_file = b.path("experiments/matrix.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "zneuro", .module = mod }},
+    }) });
+    b.step("matrix", "What helps what: every challenge against every option").dependOn(&b.addRunArtifact(matrix).step);
     const goebel = b.addExecutable(.{ .name = "goebel", .root_module = b.createModule(.{
         .root_source_file = b.path("experiments/goebel.zig"),
         .target = target,

@@ -83,7 +83,7 @@ const Job = struct {
         const set = &job.sets[i / (settings.len * seeds)];
         var r = settings[(i / seeds) % settings.len].recipe;
         r.seed = 100 + i % seeds;
-        var tr = try zn.recipe.train(gpa, job.io, r, set.loss(), set.x, set.y, 2, set.outputs, set.challenge.rows, .{});
+        var tr = try set.train(gpa, job.io, r, .{});
         defer tr.deinit(gpa);
         return .{ .score = try ch.score(gpa, set, &tr), .secs = tr.secs };
     }

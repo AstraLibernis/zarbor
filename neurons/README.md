@@ -26,7 +26,17 @@ zneuro challenge galaxy 8 --fourier 6 --layers 128,128,128 --schedule cosine  # 
 ```
 
 Every `zneuro train` option works here too: try a setting on a challenge
-first, then use it on your own data. The capability gate
+first, then use it on your own data. Measured over every challenge and
+option (`zig build matrix`, docs/PLAN.md), the kind of data decides:
+
+| Your data | Try first | Avoid |
+| --- | --- | --- |
+| Fine detail from a few coordinates (pictures, mazes, positions) | `--fourier 3` (to 6), deeper `--layers 128,128,128`, `--schedule cosine`, `--ensemble 4` | `--act tanh/sigmoid/softplus/elu` |
+| Few rows with noise | `--act sigmoid` (or softplus/tanh), `--ensemble 4`, `--weight-decay 1` | `--fourier`, `--holdout 0` |
+| A smooth formula, many clean rows | `--act softplus`, `--fourier 3`, `--ensemble 4` | `--dropout`, `--weight-decay` |
+| Sharp classes (which spiral arm) | the defaults (ReLU, Adam) | smooth bends, `--weight-decay` |
+
+Dropout, momentum, a larger learning rate and short patience helped nowhere. The capability gate
 (`src/capability.zig`) holds the measured abilities and the known limits.
 A change that loses an ability fails it; one that moves a limit is news for
 docs/PLAN.md.

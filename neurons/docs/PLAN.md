@@ -209,6 +209,65 @@ the rest, and a greedy builder cannot undo it. The won packings pass
 inside a search (beam or backtracking over its ranking) with the exact
 overlap check as the verifier.
 
+### What helps what: every problem against every option (2026-11-24, owner: "run all our items to see how optimizing helps different issues")
+
+`zig build matrix -Doptimize=ReleaseFast` (experiments/matrix.zig): 8
+challenges (an easy and a hard picture of each kind, plus the noisy and
+smooth regressions, now `challenges` kinds) against 21 single changes from
+the baseline (ReLU 64,64, Adam, lr 0.003, batch 64, at most 30,000 steps,
+patience 20), 3 seeds: 528 runs in 147 s. Scores: spirals share right,
+maze pixel centres right (higher is better); galaxy, noisy, smooth error as
+a share of the variance (lower). ++ / -- = beyond twice the combined spread.
+
+| setting | spirals 3 | spirals 8 | maze 8 | maze 16 | galaxy 2 | galaxy 8 | noisy 3 | smooth 20 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| baseline | 0.9993 | 0.9949 | 0.9250 | 0.6241 | 0.0231 | 0.6110 | 0.1630 | 0.0011 |
+| tanh | 0.3591 -- | 0.1423 -- | 0.7163 -- | 0.5378 -- | 0.0383 -- | 0.6135 | 0.0801 ++ | 0.0005 ++ |
+| leaky_relu | 0.9991 | 0.9959 | 0.9400 | 0.6370 | 0.0268 | 0.6084 | 0.1321 | 0.0015 |
+| sigmoid | 0.8743 -- | 0.4447 -- | 0.6644 -- | 0.5350 -- | 0.1680 -- | 0.6157 | **0.0603 ++** | 0.0005 ++ |
+| softplus | 0.9093 -- | 0.3929 -- | 0.6978 -- | 0.5595 -- | 0.1942 -- | 0.6103 | 0.0721 ++ | **0.0004 ++** |
+| elu | 0.4597 -- | 0.1573 -- | 0.7232 -- | 0.5418 -- | 0.2427 -- | 0.6376 -- | 0.0776 ++ | 0.0009 |
+| deeper 128x3 | 0.9993 | 0.9981 | 0.9781 ++ | 0.6648 ++ | 0.0126 ++ | 0.6061 | 0.1722 | 0.0013 |
+| 256x4 | 0.9991 | 0.9983 | 0.9885 ++ | 0.7000 ++ | 0.0129 ++ | 0.6134 | 0.1455 | 0.0013 |
+| lr 0.001 | 0.9993 | 0.9447 -- | 0.8973 -- | 0.5672 | 0.0186 | 0.6138 | 0.1348 | 0.0012 |
+| lr 0.01 | 0.9987 | 0.8113 | 0.8028 -- | 0.5901 -- | 0.0333 -- | 0.6089 | 0.1283 | 0.0019 -- |
+| momentum, lr 0.03 | 0.9983 | 0.9287 -- | 0.7855 -- | 0.5451 -- | 0.0505 -- | 0.6069 | 0.1352 | 0.0030 -- |
+| cosine | 0.9995 | 0.9981 | 0.9366 | 0.6449 ++ | 0.0125 ++ | 0.6115 | 0.1539 | 0.0011 |
+| step x0.5 / 5000 | 0.9995 | 0.9829 -- | 0.9158 | 0.6302 | 0.0150 | 0.5987 | 0.1630 | 0.0009 |
+| weight decay 0.1 | 0.9963 | 0.7716 -- | 0.7878 -- | 0.5448 -- | 0.0583 -- | 0.6117 | 0.1321 | 0.0015 -- |
+| weight decay 1 | 0.4771 -- | 0.1678 -- | 0.5652 -- | 0.5298 -- | 0.4141 -- | 0.6520 -- | 0.0933 | 0.0258 -- |
+| dropout 0.1 | 0.9991 | 0.5957 -- | 0.9112 | 0.6263 | 0.0390 -- | 0.5979 | 0.1161 | 0.0101 -- |
+| no early stopping | 0.9989 | 0.9849 | 0.9331 | 0.6547 ++ | 0.0150 ++ | 0.5266 ++ | 0.2933 -- | 0.0009 |
+| patience 3 (old default) | 0.9977 | 0.9747 -- | 0.7393 -- | 0.5222 -- | 0.0941 | 0.6360 -- | 0.1630 | 0.0042 -- |
+| fourier 3 | 0.9992 | 0.9985 | **1.0000 ++** | **0.9991 ++** | **0.0063 ++** | 0.1197 ++ | 0.6125 -- | 0.0007 ++ |
+| fourier 6 | 0.9998 | 0.9985 | 1.0000 ++ | 0.9899 ++ | 0.0090 ++ | 0.1140 ++ | 1.1293 -- | 0.0012 |
+| ensemble of 4 | 0.9992 | 0.9965 | 0.9619 ++ | 0.6455 ++ | 0.0159 ++ | 0.5624 | 0.0932 | 0.0007 |
+| fourier 6 + 128x3 + cosine | 0.9994 | 0.9990 | 1.0000 ++ | 0.9976 ++ | 0.0074 ++ | **0.0644 ++** | 1.0116 -- | 0.0014 |
+
+What helps, by kind of problem:
+
+- **Fine detail from a few coordinates (mazes, galaxies):** Fourier features
+  are the big lever (16×16 maze 62% → 99.9% of pixels with 3 bands; galaxy
+  of 4 windings 0.61 → 0.06 with the mix). Then capacity (deeper or wider),
+  an ensemble, the cosine schedule, and on the galaxy not stopping early.
+  Every smooth bend (tanh, sigmoid, softplus, ELU) hurts: tanh and ELU fail
+  the spirals outright (three arms 0.36 and 0.46 against chance 0.33).
+- **Few noisy rows:** smooth bends are the big lever (sigmoid 0.163 → 0.060,
+  2.7× lower), then an ensemble (0.093) and strong weight decay (0.093).
+  Fourier features are a disaster (0.61 to 1.13, worse than predicting the
+  mean): they let 300 noisy rows be fitted exactly. Not stopping early
+  doubles the error.
+- **A smooth clean formula with plenty of rows:** smooth bends (softplus
+  0.0011 → 0.0004), then 3 Fourier bands and an ensemble.
+- **Never helped here:** weight decay 0.1 and 1 (except noisy), dropout,
+  momentum, lr 0.01, patience 3, the step schedule. Leaky ReLU equals ReLU.
+
+So no option is good everywhere; the kind of data decides. Fourier and
+smooth bends, the two biggest levers, each ruin the other kind of problem.
+That is what `zneuro challenge` is for: try the option on the challenge
+nearest your data first. Two of these lessons are now gate checks (sigmoid
+beats ReLU on few noisy rows; Fourier over-learns them).
+
 ### What the experiments left in the library (2026-11-24, owner: "these need to be tests on how the nn is made and tools available ... a learning point or usable on other similar items")
 
 | Tool | Where | What it is for | Learned from |

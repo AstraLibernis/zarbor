@@ -28,7 +28,7 @@ fn run(c: ch.Challenge, r: zn.recipe.Recipe) !ch.Score {
     defer set.deinit(a);
     const pool = try zn.cpu.Pool.init(a, 0);
     defer pool.deinit();
-    var tr = try zn.recipe.train(a, std.testing.io, r, set.loss(), set.x, set.y, 2, set.outputs, c.rows, .{ .pool = pool });
+    var tr = try set.train(a, std.testing.io, r, .{ .pool = pool });
     defer tr.deinit(a);
     const sc = try ch.score(a, &set, &tr);
     std.debug.print("  {t} {d}: {d:.4}", .{ c.kind, c.level, sc.value });
@@ -65,6 +65,18 @@ test "known limit: from raw coordinates a 16x16 maze stays below 80% of pixels (
 test "Fourier features: a galaxy winding 4 times within 0.12 of the variance (measured 0.064-0.087)" {
     const sc = try run(.{ .kind = .galaxy, .level = 8 }, .{ .layers = deep, .steps = 30_000, .batch = 64, .schedule = .{ .cosine = .{} }, .fourier = 6 });
     try std.testing.expect(sc.value <= 0.12);
+}
+
+test "few noisy rows: a smooth bend (sigmoid) beats ReLU (matrix: 0.060 against 0.163 of the variance)" {
+    const relu = try run(.{ .kind = .noisy, .level = 3 }, .{ .steps = 30_000, .batch = 64 });
+    const sig = try run(.{ .kind = .noisy, .level = 3 }, .{ .steps = 30_000, .batch = 64, .act = .sigmoid });
+    try std.testing.expect(sig.value < 0.7 * relu.value);
+}
+
+test "Fourier features on few noisy rows over-learn: worse than raw inputs (matrix: 1.13 against 0.163)" {
+    const raw = try run(.{ .kind = .noisy, .level = 3 }, .{ .steps = 30_000, .batch = 64 });
+    const four = try run(.{ .kind = .noisy, .level = 3 }, .{ .steps = 30_000, .batch = 64, .fourier = 6 });
+    try std.testing.expect(four.value > 2 * raw.value);
 }
 
 test "known limit: from raw coordinates the 4-winding galaxy stays above 0.25 of the variance (measured 0.42-0.61)" {

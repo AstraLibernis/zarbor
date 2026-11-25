@@ -279,13 +279,15 @@ pub fn train(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]cons
 }
 
 pub const challenge_usage =
-    \\usage: zneuro challenge spirals|maze|galaxy LEVEL [--rows N] [train options]
+    \\usage: zneuro challenge spirals|maze|galaxy|noisy|smooth LEVEL [--rows N] [train options]
     \\  a problem with a known answer, trained with the same options as
     \\  `zneuro train` (no DATA, --inputs or --loss) and scored exactly:
     \\  spirals LEVEL arms: share of test points right
     \\  maze LEVEL cells per side: share right, pixel centres right, redrawn exactly?
     \\  galaxy LEVEL = windings x 2: error as a share of the variance (0 is perfect)
-    \\  --rows N               training rows (default 20000; 5000 test rows)
+    \\  noisy LEVEL x 100 rows with noise, 5 inputs: error against the true function
+    \\  smooth LEVEL x 1000 clean rows, 4 inputs: error share
+    \\  --rows N               training rows for the pictures (default 20000; 5000 test rows)
     \\  e.g. zneuro challenge maze 16 --fourier 6 --layers 128,128,128 --schedule cosine
     \\
 ;
@@ -310,15 +312,15 @@ pub fn challenge(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]
     defer set.deinit(gpa);
     var place: Place = try .open(gpa, o.backend);
     defer place.close(gpa);
-    var tr = try zneuro.recipe.train(gpa, io, o.recipe, set.loss(), set.x, set.y, 2, set.outputs, c.rows, place.where());
+    var tr = try set.train(gpa, io, o.recipe, place.where());
     defer tr.deinit(gpa);
     const sc = try zneuro.challenges.score(gpa, &set, &tr);
-    try out.print("{t} {d}: {d} training rows, inputs 2 ({d} after encoding), on the {t}\n", .{ kind, level, c.rows, tr.spec.inputs, o.backend });
+    try out.print("{t} {d}: {d} training rows, inputs {d} ({d} after encoding), on the {t}\n", .{ kind, level, set.challenge.rows, set.inputs, tr.spec.inputs, o.backend });
     try printRun(out, &tr, o.recipe.keep_best);
     switch (kind) {
         .spirals => try out.print("test: {d:.4} right (chance {d:.4})\n", .{ sc.value, 1 / @as(f64, @floatFromInt(level)) }),
         .maze => try out.print("test: {d:.4} right; pixel centres {d:.4} right; redrawn exactly: {s}\n", .{ sc.value, sc.pixels, if (sc.redrawn) "yes" else "no" }),
-        .galaxy => try out.print("test: error {d:.4} of the variance\n", .{sc.value}),
+        .galaxy, .noisy, .smooth => try out.print("test: error {d:.4} of the variance\n", .{sc.value}),
     }
 }
 
