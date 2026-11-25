@@ -81,7 +81,8 @@ const zneuro = b.dependency("zneuro", .{ .target = target, .optimize = optimize 
 | The whole training path in one call: encode, build, fit, keep what predicting needs | `recipe.train` (`Recipe`, `Trained`) | every problem: what `zneuro train` and `challenge` use |
 | Input encoding: scaled inputs plus Fourier bands, kept in the model | `data.Encoding` | fine detail from few inputs (pictures, mazes, positions) |
 | Problems with known answers and exact scores, as ladders | `challenges` | trying a setting; the capability gate |
-| Build a whole from parts the network scored, with your exact fit check: greedy or beam | `assemble.greedy`, `assemble.beam` | packings, placements, anything built piece by piece |
+| Build a whole from parts the network scored, with your exact fit check: greedy or repair | `assemble.greedy`, `assemble.repair` | packings, placements, anything built piece by piece |
+| Blocks (conv layers) with any patch shape; read which neighbourhood a trained block uses | `spec.Patch`, `Conv.mask`, `conv.weightMap`, `conv.maskFrom` | grids: train a big square block, read its map, keep that shape |
 | Train with shuffling, a held-back part, early stopping, best point kept | `fit.fit` | every problem |
 | Shuffle, split, augment by index maps (symmetries), replay window of rounds | `data` | preparing data; loops that make their own data |
 | Snapshot and restore the whole trainer (both backends) | `Trainer.snapshot`, `save`, `restore` | keeping the best point; refusing a worse network (ratchet) |
