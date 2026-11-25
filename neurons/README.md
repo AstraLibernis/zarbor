@@ -37,14 +37,17 @@ Kinds: spirals, maze, galaxy, noisy, smooth, life, rule (`src/challenges.zig`).
 
 Every `zneuro train` option works here too: try a setting on a challenge
 first, then use it on your own data. Measured over every challenge and
-option (`zig build matrix`, docs/PLAN.md), the kind of data decides:
+option (`zig build matrix`, docs/PLAN.md), the kind of data decides. "Fast"
+and "best" come from the speed x accuracy fronts of `gradients combo`
+(settings combined, seconds per run measured on CPU threads all busy, at
+`--batch 64 --steps 30000`; history in docs/history/gradients-combo.tsv):
 
-| Your data | Try first | Avoid |
-| --- | --- | --- |
-| Fine detail from a few coordinates (pictures, mazes, positions) | `--fourier 3` (to 6), deeper `--layers 128,128,128`, `--schedule cosine`, `--ensemble 4` | `--act tanh/sigmoid/softplus/elu` |
-| Few rows with noise | `--act sigmoid` (or softplus/tanh) with `--ensemble 4`; or ReLU with `--weight-decay 1` | `--fourier`, `--holdout 0`; **never sigmoid with weight decay 1** (together they collapse: 0.35 of the variance explained against 0.94 for sigmoid alone) |
-| A smooth formula, many clean rows | `--act softplus`, `--fourier 3`, `--ensemble 4` | `--dropout`, `--weight-decay` |
-| Sharp classes (which spiral arm) | the defaults (ReLU, Adam) | smooth bends, `--weight-decay` |
+| Your data | Fast and near-best | Best (slower) | Avoid |
+| --- | --- | --- | --- |
+| Fine detail from a few coordinates (pictures, mazes, positions) | `--fourier 3 --schedule cosine` on the default 64,64 (maze 16: 0.9994 in 2.4 s) | `--fourier 3 --layers 128,128,128,128 --schedule cosine --patience 50` (galaxy 8: 0.9859 in 26 s) | `--act tanh/sigmoid/softplus/elu` |
+| Few rows with noise | `--act softplus --layers 64` (0.9525 in 1.1 s); or ReLU with `--weight-decay 1` (0.945 in 0.44 s) | `--act sigmoid --ensemble 4 --layers 64` (0.9548 in 3.6 s) | `--fourier`, `--holdout 0`; **never sigmoid or softplus with weight decay 1** (sigmoid: −0.02 of the variance explained against 0.95) |
+| A smooth formula, many clean rows | the defaults (ReLU, one net: 0.9991 in 2.1 s) | `--act softplus --fourier 3 --ensemble 4` (0.9999 in 27 s) | `--dropout`, `--weight-decay` |
+| Sharp classes (which spiral arm) | `--fourier 3` on the defaults (8 arms: 0.9995 in 3.7 s, defaults 0.9961) | the same with `--patience 50` (0.9997 in 5.1 s) | smooth bends, `--weight-decay` |
 | A grid where each place follows the same local rule (boards, images, cellular automata) | `--grid HxWxC --blocks 8,8 --layers none` (conv layers: 194 knobs learn Life exactly from 30 boards, and run on any board size); one block per 3x3 of the rule's reach (2 for a reach-2 rule); small batches (`--batch 8` to 16) learn the most per board; `--backend vk` once the step is big (see `--backend`) | walls (dense layers): they fail from 16x16 boards; 2 channels; one 3x3 block for a rule that reaches 2 cells |
 
 Dropout, momentum, a larger learning rate and short patience helped nowhere. The capability gate

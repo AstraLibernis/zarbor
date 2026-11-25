@@ -1069,6 +1069,57 @@ the matrix's 1% floor for a regression stays 1% of its error. The tables
 above dated up to 2026-11-25 keep their error shares: explained = 1 − the
 number shown.
 
+### Speed x accuracy: settings combined, with a history (2026-11-25, owner: "map whats best so we have findings on what is best for the combination of speed x accuracy ... it should save so we can see a history of improvements or losses")
+
+`zig build gradients -Doptimize=ReleaseFast && zig-out/bin/gradients combo`
+(experiments/combo.zig): per kind of data a grid of its strongest settings
+combined (130 settings x problems, 3 seeds, 390 runs, ~3.7 min), score
+against seconds per run, and each problem's Pareto front. Times compare
+because each problem runs on one device: dense problems on CPU threads
+(the runner, all busy at once), boards on the card (a setting's seeds as
+one population). Every run appends to `docs/history/gradients-combo.tsv`
+(date, commit, dirty) and prints what moved since the last run of each
+setting (score beyond twice the seeds' spread; time by over 20%) and each
+problem's trend. `combo dry` (1 seed, 1/20 of the steps, 15 s) checks the
+grid and saves nothing. Repeatability, measured: two runs of the same
+code gave identical scores for every setting and times within ~10%.
+
+**It found a bug first.** The first run had every CPU ensemble of 4 doing
+worse than one network (smooth: 0.46 against 0.9996), with identical
+scores at patience 20 and 50. Cause: `@min(32, rows)` has type u6 and
+`@min(64, n)` u7, so the CPU's held-back scoring computed 4 x 32 tasks in
+u7, which wrapped to 0 in ReleaseFast: every held-back loss read 0, and
+early stopping kept step 100 (since 609b7f5; fixed in 5946866, tests now
+run 3, 4 and 8 networks). That run's history was discarded.
+
+The fronts (5946866). For each problem: the fastest setting that is
+close to the best, and the best:
+
+| problem | fast and near-best | best | the README guide's setting before |
+| --- | --- | --- | --- |
+| spirals 8 | fourier 3, 64x2: 0.9995 in 3.7 s | fourier 3, 64x2, patience 50: 0.9997 in 5.1 s | defaults: 0.9961 |
+| maze 16 | fourier 3, 64x2, cosine: 0.9994 in 2.4 s | 128x4, cosine, patience 50: 1.0000 in 13.6 s | fourier 3, 128x3, cosine: 0.9991 in ~11 s |
+| galaxy 8 | fourier 3, 128x3, cosine: 0.9832 in 18 s | 128x4, cosine, patience 50: 0.9859 in 25.7 s | fourier 3, 128x3, cosine (on the front) |
+| noisy 3 | softplus, one net, depth 1: 0.9525 in 1.1 s (ReLU + decay 1: 0.945 in 0.44 s) | sigmoid, ensemble 4, depth 1: 0.9548 in 3.6 s | sigmoid, ensemble 4 (the best, 3x the time) |
+| smooth 20 | ReLU, one net: 0.9991 in 2.1 s | softplus, fourier 3, ensemble 4: 0.9999 in 27 s | the best, 13x the time for error 0.0009 → 0.0001 |
+| life 16 | blocks 4,4, batch 16 or 8,8, batch 64: every cell in 0.58 s | (same) | blocks 8,8, batch 16 |
+| rule star r2 | blocks 8,8, batch 64: 0.9964 in 0.37 s | blocks 8,8, batch 16: 1.0000 in 0.48 s | blocks 8,8, batch 16 (the best) |
+
+What this changes:
+
+- **Fourier 3 helps sharp classes too** (spirals 8: 0.9961 → 0.9995 at the
+  same time); the guide had it for fine detail only.
+- **The guide's picture setting was 5x slower than needed on the maze**:
+  64x2 with Fourier 3 and cosine matches 128x3.
+- **Ensembles are the slowest way to the last digits**: on smooth and
+  noisy they top the front, but cost 3-13x for small gains; one softplus
+  net is near-best on both.
+- **Batch for blocks at equal compute**: 16-64 won here, where the block
+  size sweep (8x8 Life, 3 seeds) had 8 best. Both stand as measured; the
+  history will show which holds as problems grow.
+- Unchanged: smooth bends never help pictures; Fourier never helps few
+  noisy rows; sigmoid with weight decay 1 collapses (−0.02 explained).
+
 ## What users taught it
 
 zneuro and the projects that use it improve each other: whatever a user
