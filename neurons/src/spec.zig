@@ -77,6 +77,11 @@ pub const Conv = struct {
     /// (null: all of them, the square). Weights outside the mask are kept
     /// at zero and get no gradient. See `Patch` for named shapes.
     mask: ?u64 = null,
+    /// True: one set of weights used at every cell (a block). False:
+    /// locally connected, the same window but every cell its own weights
+    /// [cell][co][ky][kx][ci] and biases [cell][co] (the control that tells
+    /// sharing from shape). Reference and CPU only: the card refuses it.
+    shared: bool = true,
 
     pub fn sees(cv: Conv, ky: usize, kx: usize) bool {
         const m = cv.mask orelse return true;
@@ -184,14 +189,22 @@ pub const Spec = struct {
     /// Weights of layer `l`.
     pub fn weightCount(s: Spec, l: usize) usize {
         const layer = s.layers[l];
-        if (layer.conv) |cv| return @as(usize, cv.k) * cv.k * s.gridIn(l).c * cv.channels;
+        if (layer.conv) |cv| return @as(usize, cv.k) * cv.k * s.gridIn(l).c * cv.channels * s.convCopies(l);
         return @as(usize, s.fanIn(l)) * layer.width;
     }
 
-    /// Biases of layer `l`: one per unit, or one per channel for conv.
+    /// Biases of layer `l`: one per unit, or one per channel for conv
+    /// (per cell when unshared).
     pub fn biasCount(s: Spec, l: usize) usize {
         const layer = s.layers[l];
-        return if (layer.conv) |cv| cv.channels else layer.width;
+        return if (layer.conv) |cv| cv.channels * s.convCopies(l) else layer.width;
+    }
+
+    /// Copies of conv layer `l`'s weights: 1 shared, one per cell unshared.
+    pub fn convCopies(s: Spec, l: usize) usize {
+        const cv = s.layers[l].conv.?;
+        const g = s.gridIn(l);
+        return if (cv.shared) 1 else @as(usize, g.h) * g.w;
     }
 
     /// Where layer `l`'s weights start in one network's parameter block; its
@@ -387,8 +400,10 @@ pub fn initParams(s: Spec, seed: u64, out: []f32) void {
         // Weights outside a conv mask start (and stay) at zero.
         if (layer.conv) |cv| if (cv.mask != null) {
             const cin = s.gridIn(l).c;
-            for (0..cv.channels) |co| for (0..cv.k) |ky| for (0..cv.k) |kx| {
-                if (!cv.sees(ky, kx)) @memset(w[((co * cv.k + ky) * cv.k + kx) * cin ..][0..cin], 0);
+            const per = cv.channels * cv.k * cv.k * cin;
+            // Every cell's copy when unshared.
+            for (0..s.convCopies(l)) |copy| for (0..cv.channels) |co| for (0..cv.k) |ky| for (0..cv.k) |kx| {
+                if (!cv.sees(ky, kx)) @memset(w[copy * per + ((co * cv.k + ky) * cv.k + kx) * cin ..][0..cin], 0);
             };
         };
         @memset(out[s.biasOffset(l)..][0..s.biasCount(l)], 0);
@@ -427,4 +442,18 @@ test "initialisation is deterministic and within its limits" {
     for (a[s.biasOffset(0)..s.weightOffset(1)]) |x| try std.testing.expectEqual(@as(f32, 0), x);
     initParams(s, 43, &b);
     try std.testing.expect(!std.mem.eql(f32, &a, &b));
+}
+
+test "an unshared masked block: every cell's copy starts with its masked weights at zero" {
+    const g: Grid = .{ .h = 3, .w = 4, .c = 2 };
+    const cv: Conv = .{ .channels = 3, .k = 3, .mask = Patch.plus.mask(1), .shared = false };
+    const s: Spec = .{ .inputs = g.size(), .grid = g, .layers = &.{.convWith(g, cv, .relu)}, .loss = .mse };
+    var params: [12 * (9 * 2 * 3 + 3)]f32 = undefined;
+    try std.testing.expectEqual(params.len, s.paramCount());
+    initParams(s, 5, &params);
+    const per = 9 * 2 * 3;
+    for (0..12) |copy| for (0..3) |co| for (0..3) |ky| for (0..3) |kx| for (0..2) |ci| {
+        const v = params[copy * per + ((co * 3 + ky) * 3 + kx) * 2 + ci];
+        if (cv.sees(ky, kx)) try std.testing.expect(v != 0) else try std.testing.expectEqual(0, v);
+    };
 }

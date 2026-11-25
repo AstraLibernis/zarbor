@@ -204,10 +204,18 @@ pub const Trainer = struct {
     pub const Kernel = P;
     pub const kernel_count = n_pipes;
 
+    /// Whether the card can train `s`: not unshared (locally connected)
+    /// conv layers, which only the reference and the CPU have.
+    pub fn supports(s: Spec) bool {
+        for (s.layers) |l| if (l.conv) |cv| if (!cv.shared) return false;
+        return true;
+    }
+
     /// Network p starts from `spec.initParams(seed + p)` and learns at
     /// `lr[p]`. `dev` is borrowed and must outlive the trainer.
     pub fn init(gpa: Allocator, io: std.Io, dev: *vulkan.Device, s: Spec, lr: []const f32, seed: u64, cfg: spec_mod.Adam) !Trainer {
         try s.validate();
+        if (!supports(s)) return error.NotOnCard;
         try cfg.check();
         const ctx = &dev.ctx;
         const pc = s.paramCount();
@@ -894,6 +902,17 @@ test "blocks on the card train like the reference: two networks, with and withou
         try expectClose(&l1, &l2, 1e-4);
     };
     try std.testing.expectEqual(before, gpu.validation_messages.load(.monotonic));
+}
+
+test "the card refuses locally connected (unshared) blocks" {
+    const a = std.testing.allocator;
+    const d = try openDevice(a);
+    defer d.deinit(a);
+    const g: spec_mod.Grid = .{ .h = 3, .w = 3, .c = 1 };
+    const s: Spec = .{ .inputs = g.size(), .grid = g, .layers = &.{ .convWith(g, .{ .channels = 2, .k = 3, .shared = false }, .relu), .convOn(g, 1, 1, .identity) }, .loss = .mse };
+    try std.testing.expect(!Trainer.supports(s));
+    try std.testing.expectError(error.NotOnCard, Trainer.init(a, std.testing.io, d, s, &.{0.01}, 1, .{}));
+    try std.testing.expect(Trainer.supports(conv_specs[0]));
 }
 
 test "a masked block on the card ignores weights outside its mask, even nonzero ones" {

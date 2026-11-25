@@ -434,6 +434,18 @@ test "gradients match finite differences: conv layers (3x3 and 1x1, odd grid), t
     }, .loss = .mse };
     try s3.validate();
     try gradCheck(s3, 5);
+    // Locally connected (every cell its own weights), masked, then shared.
+    var local = spec_mod.Patch.plus.conv(3, 1);
+    local.shared = false;
+    const s4: Spec = .{ .inputs = g.size(), .grid = g, .layers = &.{
+        .{ .width = g.h * g.w * 3, .act = .tanh, .conv = local },
+        .convOn(g, 2, 1, .identity),
+    }, .loss = .mse };
+    try s4.validate();
+    // 20 cells x (the whole 3x3 window x 2 in x 3 out + 3 biases), then
+    // the shared 1x1 (3 x 2 + 2); masked positions are stored as zeros.
+    try std.testing.expectEqual(20 * (9 * 2 * 3 + 3) + (3 * 2 + 2), s4.paramCount());
+    try gradCheck(s4, 6);
 }
 
 fn cellGroups(comptime cells: u32) [cells]spec_mod.Group {

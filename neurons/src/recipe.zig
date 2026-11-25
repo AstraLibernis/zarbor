@@ -65,6 +65,9 @@ pub const Recipe = struct {
     /// Any mask over the block_k x block_k window instead of a named shape
     /// (e.g. one read off a trained block with conv.maskFrom).
     block_mask: ?u64 = null,
+    /// False: every block locally connected (each cell its own weights,
+    /// `spec.Conv.shared`); CPU only.
+    block_shared: bool = true,
 };
 
 pub const Where = struct {
@@ -173,6 +176,7 @@ pub fn specFor(gpa: Allocator, r: Recipe, loss: spec_mod.Loss, n_in: u32, n_out:
     for (r.blocks, 0..) |ch, i| {
         var cv = r.block_patch.conv(ch, r.block_k / 2);
         if (r.block_mask) |m| cv.mask = m;
+        cv.shared = r.block_shared;
         layers[i] = .convWith(r.grid.?, cv, r.act);
     }
     for (r.layers, r.blocks.len..) |w, i| layers[i] = .{ .width = w, .act = r.act };

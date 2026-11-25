@@ -107,7 +107,13 @@ pub fn key(gpa: Allocator, s: Spec, pop: usize, batch: usize) ![]u8 {
     var w: std.Io.Writer.Allocating = .init(gpa);
     errdefer w.deinit();
     try w.writer.print("{d}", .{s.inputs});
-    for (s.layers) |l| try w.writer.print("-{d}{s}", .{ l.width, @tagName(l.act)[0..1] });
+    for (s.layers) |l| {
+        try w.writer.print("-{d}{s}", .{ l.width, @tagName(l.act)[0..1] });
+        // A block's cost and where it can run depend on its window, mask
+        // and sharing, not its width alone (3x3 and 5x5 blocks of the same
+        // width once shared one trial; unshared ones cannot run on the card).
+        if (l.conv) |cv| try w.writer.print("c{d}k{d}m{x}{s}", .{ cv.channels, cv.k, cv.mask orelse 0, if (cv.shared) "" else "u" });
+    }
     switch (s.loss) {
         .mse => try w.writer.writeAll("|mse"),
         .softmax_groups => |g| try w.writer.print("|sm{d}", .{g.len}),

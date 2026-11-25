@@ -486,6 +486,11 @@ test "matches the reference: odd widths, partial chunks, both losses" {
         // Conv blocks on a 5x6 grid of 2 channels, then a wall; a batch of
         // two chunks, the second partial.
         .{ .spec = .{ .inputs = conv_grid.size(), .grid = conv_grid, .layers = &.{ .convOn(conv_grid, 4, 3, .relu), .convOn(conv_grid, 3, 1, .tanh), .{ .width = 3, .act = .identity } }, .loss = .mse }, .rows = 30, .batch = 23, .steps = 3 },
+        // Locally connected (every cell its own weights), masked, under a shared 1x1.
+        .{ .spec = .{ .inputs = conv_grid.size(), .grid = conv_grid, .layers = &.{
+            .convWith(conv_grid, .{ .channels = 3, .k = 3, .mask = spec_mod.Patch.x.mask(1), .shared = false }, .relu),
+            .convOn(conv_grid, 2, 1, .identity),
+        }, .loss = .mse }, .rows = 30, .batch = 23, .steps = 3 },
     };
     for (cases) |cs| {
         var arena: std.heap.ArenaAllocator = .init(a);
@@ -505,8 +510,8 @@ test "matches the reference: odd widths, partial chunks, both losses" {
         try expectClose(ref.params, fast.params, 1e-3);
         try expectClose(&l1, &l2, 1e-4);
         // Predictions agree too.
-        var p1: [5 * 14]f32 = undefined;
-        var p2: [5 * 14]f32 = undefined;
+        var p1: [5 * 60]f32 = undefined;
+        var p2: [5 * 60]f32 = undefined;
         const k = 5 * cs.spec.outputs();
         ref.predict(1, d.x[0 .. 5 * cs.spec.inputs], 5, p1[0..k]);
         fast.predict(1, d.x[0 .. 5 * cs.spec.inputs], 5, p2[0..k]);

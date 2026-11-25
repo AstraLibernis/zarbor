@@ -70,8 +70,20 @@ fn scatterAdd(comptime T: type, g: Grid, cv: Conv, y: usize, x: usize, patch: []
     };
 }
 
+/// Where cell `cell`'s weights start in the layer's weights: 0 for a shared
+/// block (every cell uses the same); for an unshared one (locally
+/// connected, `Conv.shared` false) each cell has its own [co][ky][kx][ci].
+fn cellW(g: Grid, cv: Conv, cell: usize) usize {
+    return if (cv.shared) 0 else cell * cv.channels * cv.k * cv.k * g.c;
+}
+/// Where cell `cell`'s biases start (one per channel, per cell if unshared).
+fn cellB(cv: Conv, cell: usize) usize {
+    return if (cv.shared) 0 else cell * cv.channels;
+}
+
 /// Pre-activations: `z[(y·w + x)·channels + c] = b[c] + Σ W[c][ky][kx][ci] ·
-/// in[(y + ky - r, x + kx - r, ci)]`, r = k / 2, zero outside the grid.
+/// in[(y + ky - r, x + kx - r, ci)]`, r = k / 2, zero outside the grid (W
+/// and b those of cell (y, x) when the layer is unshared).
 pub fn forward(comptime T: type, g: Grid, cv: Conv, w: []const T, b: []const T, in: []const T, z: []T) void {
     const plen = cv.k * cv.k * g.c;
     if (plen <= max_patch) {
@@ -79,8 +91,11 @@ pub fn forward(comptime T: type, g: Grid, cv: Conv, w: []const T, b: []const T, 
         const patch = buf[0..plen];
         for (0..g.h) |y| for (0..g.w) |x| {
             gather(T, g, cv, y, x, in, patch);
-            const zo = z[(y * g.w + x) * cv.channels ..][0..cv.channels];
-            for (zo, 0..) |*o, co| o.* = b[co] + vdot(T, w[co * plen ..][0..plen], patch);
+            const cell = y * g.w + x;
+            const wc = w[cellW(g, cv, cell)..];
+            const bc = b[cellB(cv, cell)..];
+            const zo = z[cell * cv.channels ..][0..cv.channels];
+            for (zo, 0..) |*o, co| o.* = bc[co] + vdot(T, wc[co * plen ..][0..plen], patch);
         };
         return;
     }
@@ -94,7 +109,8 @@ fn forwardPlain(comptime T: type, g: Grid, cv: Conv, w: []const T, b: []const T,
     const r: i64 = k / 2;
     const ci_n = g.c;
     for (0..g.h) |y| for (0..g.w) |x| for (0..cv.channels) |co| {
-        var sum: T = b[co];
+        const cell = y * g.w + x;
+        var sum: T = b[cellB(cv, cell) + co];
         for (0..k) |ky| {
             const yy = @as(i64, @intCast(y)) + @as(i64, @intCast(ky)) - r;
             if (yy < 0 or yy >= g.h) continue;
@@ -102,7 +118,7 @@ fn forwardPlain(comptime T: type, g: Grid, cv: Conv, w: []const T, b: []const T,
                 const xx = @as(i64, @intCast(x)) + @as(i64, @intCast(kx)) - r;
                 if (xx < 0 or xx >= g.w or !cv.sees(ky, kx)) continue;
                 const bi = (@as(usize, @intCast(yy)) * g.w + @as(usize, @intCast(xx))) * ci_n;
-                const bw = ((co * k + ky) * k + kx) * ci_n;
+                const bw = cellW(g, cv, cell) + ((co * k + ky) * k + kx) * ci_n;
                 for (0..ci_n) |ci| sum += w[bw + ci] * in[bi + ci];
             }
         }
@@ -125,11 +141,14 @@ pub fn backward(comptime T: type, g: Grid, cv: Conv, w: []const T, in: []const T
         for (0..g.h) |y| for (0..g.w) |x| {
             gather(T, g, cv, y, x, in, patch);
             if (d_in != null) @memset(dpatch, 0);
-            const dc = d[(y * g.w + x) * cv.channels ..][0..cv.channels];
+            const cell = y * g.w + x;
+            const wo = cellW(g, cv, cell);
+            const bo = cellB(cv, cell);
+            const dc = d[cell * cv.channels ..][0..cv.channels];
             for (dc, 0..) |dv, co| {
-                gb[co] += scale * dv;
-                vaxpy(T, gw[co * plen ..][0..plen], scale * dv, patch);
-                if (d_in != null) vaxpy(T, dpatch, dv, w[co * plen ..][0..plen]);
+                gb[bo + co] += scale * dv;
+                vaxpy(T, gw[wo + co * plen ..][0..plen], scale * dv, patch);
+                if (d_in != null) vaxpy(T, dpatch, dv, w[wo + co * plen ..][0..plen]);
             }
             if (d_in) |di| scatterAdd(T, g, cv, y, x, dpatch, di);
         };
@@ -144,8 +163,9 @@ fn backwardPlain(comptime T: type, g: Grid, cv: Conv, w: []const T, in: []const 
     const ci_n = g.c;
     if (d_in) |di| @memset(di[0..g.size()], 0);
     for (0..g.h) |y| for (0..g.w) |x| for (0..cv.channels) |co| {
-        const dv = d[(y * g.w + x) * cv.channels + co];
-        gb[co] += scale * dv;
+        const cell = y * g.w + x;
+        const dv = d[cell * cv.channels + co];
+        gb[cellB(cv, cell) + co] += scale * dv;
         for (0..k) |ky| {
             const yy = @as(i64, @intCast(y)) + @as(i64, @intCast(ky)) - r;
             if (yy < 0 or yy >= g.h) continue;
@@ -153,7 +173,7 @@ fn backwardPlain(comptime T: type, g: Grid, cv: Conv, w: []const T, in: []const 
                 const xx = @as(i64, @intCast(x)) + @as(i64, @intCast(kx)) - r;
                 if (xx < 0 or xx >= g.w or !cv.sees(ky, kx)) continue;
                 const bi = (@as(usize, @intCast(yy)) * g.w + @as(usize, @intCast(xx))) * ci_n;
-                const bw = ((co * k + ky) * k + kx) * ci_n;
+                const bw = cellW(g, cv, cell) + ((co * k + ky) * k + kx) * ci_n;
                 for (0..ci_n) |ci| gw[bw + ci] += scale * dv * in[bi + ci];
                 if (d_in) |di| for (0..ci_n) |ci| {
                     di[bi + ci] += w[bw + ci] * dv;
@@ -174,10 +194,13 @@ pub fn weightMap(gpa: std.mem.Allocator, s: spec.Spec, params: []const f32, l: u
     const w = params[s.weightOffset(l)..s.biasOffset(l)];
     const map = try gpa.alloc(f64, kk);
     @memset(map, 0);
-    for (0..cv.channels) |co| for (0..kk) |p| for (0..cin) |ci| {
-        map[p] += @abs(w[(co * kk + p) * cin + ci]);
+    // Unshared: every cell's copy counts.
+    const copies = s.convCopies(l);
+    const per = cv.channels * kk * cin;
+    for (0..copies) |copy| for (0..cv.channels) |co| for (0..kk) |p| for (0..cin) |ci| {
+        map[p] += @abs(w[copy * per + (co * kk + p) * cin + ci]);
     };
-    for (map) |*m| m.* /= @floatFromInt(cv.channels * cin);
+    for (map) |*m| m.* /= @floatFromInt(copies * cv.channels * cin);
     return map;
 }
 
@@ -226,11 +249,15 @@ test "the fast path (gathered patches, vector dots) equals the plain loops" {
             spec.Patch.plus.conv(3, 1),
             spec.Patch.star.conv(2, 2),
             spec.Patch.above.conv(4, 1),
+            // Locally connected: every cell its own weights.
+            .{ .channels = 4, .k = 3, .shared = false },
+            .{ .channels = 2, .k = 5, .mask = spec.Patch.star.mask(2), .shared = false },
         }) |cv| {
             const plen = cv.k * cv.k * g.c;
-            const w = try a.alloc(f64, plen * cv.channels);
+            const copies: usize = if (cv.shared) 1 else g.h * g.w;
+            const w = try a.alloc(f64, plen * cv.channels * copies);
             defer a.free(w);
-            const b = try a.alloc(f64, cv.channels);
+            const b = try a.alloc(f64, cv.channels * copies);
             defer a.free(b);
             const in = try a.alloc(f64, g.size());
             defer a.free(in);
@@ -249,16 +276,17 @@ test "the fast path (gathered patches, vector dots) equals the plain loops" {
             defer a.free(gw1);
             const gw2 = try a.alloc(f64, w.len);
             defer a.free(gw2);
-            var gb1: [4]f64 = @splat(0);
-            var gb2: [4]f64 = @splat(0);
-            @memset(gw1, 0);
-            @memset(gw2, 0);
+            const gb1 = try a.alloc(f64, b.len);
+            defer a.free(gb1);
+            const gb2 = try a.alloc(f64, b.len);
+            defer a.free(gb2);
+            for ([_][]f64{ gw1, gw2, gb1, gb2 }) |s| @memset(s, 0);
             const di1 = try a.alloc(f64, g.size());
             defer a.free(di1);
             const di2 = try a.alloc(f64, g.size());
             defer a.free(di2);
-            backward(f64, g, cv, w, in, d, 0.5, gw1, &gb1, di1);
-            backwardPlain(f64, g, cv, w, in, d, 0.5, gw2, &gb2, di2);
+            backward(f64, g, cv, w, in, d, 0.5, gw1, gb1, di1);
+            backwardPlain(f64, g, cv, w, in, d, 0.5, gw2, gb2, di2);
             for (gw1, gw2) |p, q| try std.testing.expectApproxEqAbs(q, p, 1e-12);
             for (gb1, gb2) |p, q| try std.testing.expectApproxEqAbs(q, p, 1e-12);
             for (di1, di2) |p, q| try std.testing.expectApproxEqAbs(q, p, 1e-12);
@@ -312,4 +340,88 @@ test "a 3x3 conv of ones counts the live neighbours (and itself)" {
     var z: [9]f32 = undefined;
     forward(f32, g, cv, &w, &b, &in, &z);
     try std.testing.expectEqualSlices(f32, &.{ 2, 2, 1, 2, 3, 2, 1, 2, 2 }, &z);
+}
+
+test "unshared with every cell's copy equal is the shared block; its gradients sum to the shared one" {
+    const a = std.testing.allocator;
+    var prng: std.Random.DefaultPrng = .init(9);
+    const r = prng.random();
+    const g: Grid = .{ .h = 4, .w = 5, .c = 3 };
+    const cells = g.h * g.w;
+    const sh: Conv = .{ .channels = 2, .k = 3, .mask = spec.Patch.plus.mask(1) };
+    var un = sh;
+    un.shared = false;
+    const plen = sh.k * sh.k * g.c;
+    const w = try a.alloc(f64, plen * sh.channels);
+    defer a.free(w);
+    const b = try a.alloc(f64, sh.channels);
+    defer a.free(b);
+    const in = try a.alloc(f64, g.size());
+    defer a.free(in);
+    const d = try a.alloc(f64, cells * sh.channels);
+    defer a.free(d);
+    for ([_][]f64{ w, b, in, d }) |s| for (s) |*v| {
+        v.* = r.float(f64) * 2 - 1;
+    };
+    // Every cell's copy the same.
+    const wu = try a.alloc(f64, w.len * cells);
+    defer a.free(wu);
+    const bu = try a.alloc(f64, b.len * cells);
+    defer a.free(bu);
+    for (0..cells) |c| {
+        @memcpy(wu[c * w.len ..][0..w.len], w);
+        @memcpy(bu[c * b.len ..][0..b.len], b);
+    }
+    const z1 = try a.alloc(f64, d.len);
+    defer a.free(z1);
+    const z2 = try a.alloc(f64, d.len);
+    defer a.free(z2);
+    forward(f64, g, sh, w, b, in, z1);
+    forward(f64, g, un, wu, bu, in, z2);
+    for (z1, z2) |p, q| try std.testing.expectApproxEqAbs(p, q, 1e-12);
+
+    const gw = try a.alloc(f64, w.len);
+    defer a.free(gw);
+    const gb = try a.alloc(f64, b.len);
+    defer a.free(gb);
+    const gwu = try a.alloc(f64, wu.len);
+    defer a.free(gwu);
+    const gbu = try a.alloc(f64, bu.len);
+    defer a.free(gbu);
+    for ([_][]f64{ gw, gb, gwu, gbu }) |s| @memset(s, 0);
+    const di1 = try a.alloc(f64, g.size());
+    defer a.free(di1);
+    const di2 = try a.alloc(f64, g.size());
+    defer a.free(di2);
+    backward(f64, g, sh, w, in, d, 1, gw, gb, di1);
+    backward(f64, g, un, wu, in, d, 1, gwu, gbu, di2);
+    for (di1, di2) |p, q| try std.testing.expectApproxEqAbs(p, q, 1e-12);
+    for (gw, 0..) |want, i| {
+        var sum: f64 = 0;
+        for (0..cells) |c| sum += gwu[c * w.len + i];
+        try std.testing.expectApproxEqAbs(want, sum, 1e-12);
+    }
+    for (gb, 0..) |want, i| {
+        var sum: f64 = 0;
+        for (0..cells) |c| sum += gbu[c * b.len + i];
+        try std.testing.expectApproxEqAbs(want, sum, 1e-12);
+    }
+    // And a copy really is a cell's own: changing one cell's weights moves
+    // that cell's outputs only.
+    wu[7 * w.len] += 1;
+    forward(f64, g, un, wu, bu, in, z2);
+    for (0..cells) |c| for (0..sh.channels) |co| {
+        const i = c * sh.channels + co;
+        if (c == 7 and co == 0) continue;
+        try std.testing.expectApproxEqAbs(z1[i], z2[i], 1e-12);
+    };
+    // The changed weight is cell 7's first (corner, masked for the plus):
+    // move a seen one, the centre, and cell 7 must move.
+    wu[7 * w.len] -= 1;
+    const centre = (1 * sh.k + 1) * g.c;
+    wu[7 * w.len + centre] += 1;
+    bu[7 * b.len + 1] += 0.5;
+    forward(f64, g, un, wu, bu, in, z2);
+    try std.testing.expect(@abs(z2[7 * sh.channels] - z1[7 * sh.channels]) > 1e-6 or in[7] == 0);
+    try std.testing.expectApproxEqAbs(z1[7 * sh.channels + 1] + 0.5, z2[7 * sh.channels + 1], 1e-12);
 }

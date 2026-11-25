@@ -28,6 +28,7 @@ const spec_mod = @import("spec.zig");
 const recipe = @import("recipe.zig");
 const cpu = @import("cpu.zig");
 const vulkan = @import("vulkan.zig");
+const vk_trainer = @import("vk_trainer.zig");
 const trainer = @import("trainer.zig");
 const placement = @import("placement.zig");
 
@@ -256,6 +257,8 @@ const Shared = struct {
         while (i > 0) {
             i -= 1;
             const ti = sh.cpu_list[i];
+            // A task the card cannot train has no card time (NaN).
+            if (std.math.isNan(sh.state[ti].card_ns)) continue;
             if (sh.left(ti) > 0) return sh.take(ti, sh.cardCount(ti));
         }
         return null;
@@ -715,6 +718,8 @@ fn trialAll(gpa: Allocator, io: std.Io, tasks: []const Task, shapes: []Shape, th
 
         fn cardWork(c: *@This()) void {
             for (c.shapes, 0..) |*sh, i| {
+                // Left at NaN: never planned, stolen or raced on the card.
+                if (!vk_trainer.Trainer.supports(sh.spec)) continue;
                 const warm = if (i == 0) placement.card_warm_ns else 0;
                 const on_card: trainer.Options = .{ .backend = .vk, .device = c.opts.device };
                 sh.card_ns = c.time(sh, on_card, sh.card_pop, warm) catch blk: {
@@ -975,4 +980,43 @@ fn check(a: Allocator, tasks: []const Task, out: anytype, st: Stats, dev: ?*vulk
     if (dev != null) try std.testing.expect(on_card > 0 and st.card_groups > 0);
     // Without a card every run is on the CPU.
     if (dev == null) try std.testing.expectEqual(0, on_card);
+}
+
+test "tasks the card cannot train (unshared blocks) all run on CPU threads, even with backups forced" {
+    const a = std.testing.allocator;
+    const dev: ?*vulkan.Device = vulkan.Device.init(a) catch null;
+    defer if (dev) |d| d.deinit(a);
+    if (dev == null) return error.SkipZigTest;
+    const g: spec_mod.Grid = .{ .h = 4, .w = 4, .c = 1 };
+    const rows = 40;
+    var x: [rows * 16]f32 = undefined;
+    var y: [rows * 16]f32 = undefined;
+    var prng: std.Random.DefaultPrng = .init(8);
+    for (&x) |*v| v.* = @floatFromInt(prng.random().uintLessThan(u8, 2));
+    for (&y, x) |*v, u| v.* = 1 - u;
+    var tasks: [3]Task = undefined;
+    const Out = struct {
+        seen: [3][3]std.atomic.Value(u32) = @splat(@splat(.init(0))),
+        card: [3][3]bool = @splat(@splat(false)),
+        fn done(ptr: *anyopaque, ti: usize, si: usize, _: *const recipe.Trained, on_card: bool) void {
+            const o: *@This() = @ptrCast(@alignCast(ptr));
+            o.card[ti][si] = on_card;
+            _ = o.seen[ti][si].fetchAdd(1, .monotonic);
+        }
+    };
+    // Mixed (task 1 unshared), then every task unshared: then whatever the
+    // card steals or races is a task it cannot train.
+    for ([_]bool{ false, true }) |all_local| for ([_]bool{ true, false }) |card_plan| {
+        for (&tasks, 0..) |*t, i| {
+            const r: recipe.Recipe = .{ .layers = &.{}, .blocks = &.{4}, .grid = g, .block_shared = !all_local and i != 1, .steps = 200, .batch = 8, .check_every = 50, .seed = 3 * i };
+            t.* = .{ .recipe = r, .loss = .mse, .raw = &x, .y = &y, .n_in = 16, .n_out = 16, .rows = rows, .seeds = 3 };
+        }
+        var out: Out = .{};
+        const st = try run(a, std.testing.io, &tasks, &out, Out.done, .{ .threads = 1, .device = dev, .backup_gain = std.math.inf(f64), .card_plan = card_plan });
+        try std.testing.expectEqual(0, st.failed);
+        for (0..3) |ti| for (0..3) |si| {
+            try std.testing.expectEqual(1, out.seen[ti][si].load(.monotonic));
+            if (all_local or ti == 1) try std.testing.expect(!out.card[ti][si]);
+        };
+    };
 }
