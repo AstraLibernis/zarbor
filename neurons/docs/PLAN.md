@@ -1179,6 +1179,50 @@ training length); read-off threshold 0.3 untuned. Next questions the
 history can track: longer training, two blocks, read-off by L1 instead of
 the 0.3 cut.
 
+### Shapes against dropout, one challenge from 1 to 200 boards (2026-11-25, owner: "complex training challenges that range from low data to lots of data but the same challenge and type of data. So we can directly and definitely compare shapes vs dropout")
+
+`zig-out/bin/shapeproof dropout` (5,355 runs, 542 s): the same 17 grid
+rules on 10x10 boards, 1 to 200 training boards, 5 seeds, 12,000 steps of
+8 boards (3x the shapes mode, so the most data reaches the top: the plain
+5x5 solves 74 of 85 runs at 200 boards). History:
+docs/history/shapeproof-dropout.tsv. Boards entirely right, mean:
+
+| network | 1 | 3 | 5 | 10 | 20 | 50 | 100 | 200 boards |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| square 5x5 | 0.003 | 0.011 | 0.124 | 0.307 | 0.519 | 0.891 | 0.972 | 0.956 |
+| + dropout 0.1 | 0.003 | 0.053 | 0.228 | 0.423 | 0.533 | 0.782 | 0.827 | 0.822 |
+| + dropout 0.3 | 0.004 | 0.019 | 0.264 | 0.409 | 0.478 | 0.596 | 0.656 | 0.641 |
+| + dropout 0.5 | 0.002 | 0.013 | 0.159 | 0.373 | 0.456 | 0.525 | 0.526 | 0.533 |
+| the rule's shape | 0.225 | 0.528 | 0.592 | 0.772 | 0.876 | 0.883 | 0.893 | 0.902 |
+| the read-off shape | 0.003 | 0.016 | 0.157 | 0.406 | 0.683 | 0.848 | 0.877 | 0.840 |
+| the rule's shape + dropout 0.3 | 0.283 | 0.429 | 0.484 | 0.537 | 0.532 | 0.540 | 0.530 | 0.544 |
+
+Paired over all counts (wins/ties/losses for the first): the rule's shape
+against dropout 0.3 **482/271/12** (p 1e-125, ahead at every count);
+dropout against none 159/482/124 (0.1), 117/469/179 (0.3), 83/477/205
+(0.5): ahead from 3 to 20 boards, behind from 50 up (0.3 at 100 boards:
+0/37/48); the shape with dropout against the shape alone 50/369/346;
+the read-off shape against dropout 0.3 206/476/83 (dropout ahead at 5
+boards, read-off from 20 up).
+
+1. **Shapes and dropout are different tools, and the shape wins at every
+   data size.** A shape removes inputs that do not matter, the same ones
+   always; dropout removes random hidden units each step and keeps them
+   all for prediction. With 1 board the shape solves 14 of 85 runs,
+   dropout none.
+2. **Dropout helps only in the scarce middle (3-20 boards) and costs
+   precision with plenty of data**: past 50 boards every dropout rate
+   plateaus below no dropout (0.3: 0.64 against 0.96 at 200 boards).
+   Exact whole boards need every cell right; the noise dropout trains
+   with keeps it short of that at this training length.
+3. **Together they are worse than the shape alone** (except at 1 board).
+4. **Open: with lots of data the known shape loses on some rules.** At
+   200 boards the plain 5x5 is ahead on random rules 0, 4 and 10 (0.998
+   against 0.52, 0.79 against 0.53, 1.00 against 0.66) and behind on 3 and
+   6. The masked network seems to get stuck where the full square's extra
+   weights let training find a way; not tested yet (more seeds, more
+   steps, a different start).
+
 ## What users taught it
 
 zneuro and the projects that use it improve each other: whatever a user
