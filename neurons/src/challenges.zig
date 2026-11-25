@@ -48,6 +48,7 @@ const spec_mod = @import("spec.zig");
 const recipe = @import("recipe.zig");
 const runner = @import("runner.zig");
 const conv = @import("conv.zig");
+const checkable = @import("checkable.zig");
 
 /// One setting on one challenge, for `runMany`.
 pub const Job = struct {
@@ -120,11 +121,20 @@ pub const Kind = enum {
     smooth,
     life,
     rule,
+    // Exact answers, checked on every input where possible (checkable.zig).
+    tictactoe,
+    brackets,
+    connect,
+    parity,
+    sorting,
 
     /// Classification (scored by share right) or regression (scored by
     /// share of the variance explained).
     pub fn classifies(k: Kind) bool {
-        return k == .spirals or k == .maze or k == .life or k == .rule;
+        return switch (k) {
+            .galaxy, .noisy, .smooth => false,
+            else => true,
+        };
     }
 };
 
@@ -250,6 +260,7 @@ pub fn inputsOf(c: Challenge) u32 {
         .smooth => 4,
         .life => c.level * c.level,
         .rule => rule_side * rule_side,
+        .tictactoe, .brackets, .connect, .parity, .sorting => checkable.inputsOf(c),
     };
 }
 
@@ -325,14 +336,20 @@ pub fn validate(c: Challenge) error{BadLevel}!void {
         .noisy, .smooth => c.level >= 1 and c.level <= 1000,
         .life => c.level >= 3 and c.level <= 64,
         .rule => c.level < rules.len or (c.level >= random_rules and c.level < random_rules + random_rule_count),
+        .tictactoe, .brackets, .connect, .parity, .sorting => checkable.validLevel(c),
     };
     if (!ok or c.rows == 0 or c.test_rows == 0) return error.BadLevel;
 }
 
-/// The training and test rows of a challenge. Caller deinits.
 /// The training and test rows of a challenge. For noisy and smooth the
-/// level sets the training rows (`c.rows` is ignored). Caller deinits.
+/// level sets the training rows (`c.rows` is ignored); checkable kinds
+/// test every input where they can (`c.test_rows` then ignored). Caller
+/// deinits.
 pub fn make(gpa: Allocator, c_in: Challenge) !Set {
+    if (checkable.handles(c_in.kind)) {
+        try validate(c_in);
+        return checkable.make(gpa, c_in);
+    }
     var c = c_in;
     switch (c.kind) {
         .noisy => c.rows = 100 * @as(usize, c.level),
@@ -348,6 +365,7 @@ pub fn make(gpa: Allocator, c_in: Challenge) !Set {
         .galaxy, .noisy, .smooth => 1,
         .life => 2 * c.level * c.level,
         .rule => 2 * rule_side * rule_side,
+        .tictactoe, .brackets, .connect, .parity, .sorting => unreachable, // checkable.make
     };
     const xin = inputsOf(c);
     const side: u32 = if (c.kind == .rule) rule_side else c.level;
@@ -406,6 +424,7 @@ pub fn make(gpa: Allocator, c_in: Challenge) !Set {
                     for (xr) |*v| v.* = if (r.float(f32) < density) 1 else 0;
                     if (c.kind == .life) lifeStep(c.level, xr, yr) else ruleStep(ruleOf(c.level), side, xr, yr);
                 },
+                .tictactoe, .brackets, .connect, .parity, .sorting => unreachable, // checkable.make
             }
         }
     }
@@ -419,6 +438,7 @@ pub fn score(gpa: Allocator, s: *const Set, tr: *const recipe.Trained) !Score {
     const out = try gpa.alloc(f32, c.test_rows * s.outputs);
     defer gpa.free(out);
     try tr.predict(gpa, s.tx, c.test_rows, out);
+    if (checkable.handles(c.kind)) return checkable.score(s, out);
     var res: Score = .{ .value = 0 };
     if (!c.kind.classifies()) {
         var mean: f64 = 0;

@@ -133,3 +133,8 @@ test "known limit: from raw coordinates the 4-winding galaxy stays above 0.25 of
     const sc = try run(.{ .kind = .galaxy, .level = 8 }, .{ .layers = deep, .steps = 30_000, .batch = 64, .schedule = .{ .cosine = .{} } });
     try need(sc.unexplained > 0.25, "known limit moved (news): raw galaxy 8 at {d:.4} of the variance, limit was above 0.25", .{sc.unexplained});
 }
+
+test "exact answers: brackets of length 12 judged right on every one of the 4,096 strings (trained on 3,000 draws)" {
+    const sc = try run(.{ .kind = .brackets, .level = 12, .rows = 3000 }, .{ .steps = 30_000, .batch = 64 });
+    try need(sc.whole == 1, "brackets 12: {d:.4} of all strings right, needs every one", .{sc.whole});
+}

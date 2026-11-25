@@ -302,7 +302,7 @@ pub fn train(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]cons
 }
 
 pub const challenge_usage =
-    \\usage: zneuro challenge spirals|maze|galaxy|noisy|smooth|life|rule LEVEL [--rows N] [train options]
+    \\usage: zneuro challenge spirals|maze|galaxy|noisy|smooth|life|rule|tictactoe|brackets|connect|parity|sorting LEVEL [--rows N] [train options]
     \\  a problem with a known answer, trained with the same options as
     \\  `zneuro train` (no DATA, --inputs or --loss) and scored exactly:
     \\  spirals LEVEL arms: share of test points right
@@ -313,6 +313,13 @@ pub const challenge_usage =
     \\  life LEVEL x LEVEL board, next generation: cells right, boards entirely right
     \\       e.g. zneuro challenge life 8 --blocks 16,16 --layers none
     \\  rule LEVEL = 0 square (Life), 1 plus, 2 x, 3 star reach 2, 4 wind; 10x10 boards
+    \\       100-199: random neighbourhoods in a 5x5 window
+    \\  exact answers, tested on every input where the space allows:
+    \\  tictactoe 0: who wins with perfect play (all 5,478 positions); 1: a best move (4,520)
+    \\  brackets L: is a string of L brackets balanced (all 2^L strings)
+    \\  connect N: are two marked cells joined on an NxN grid; 100+N: how many open regions
+    \\  parity N: is the number of ones in N bits odd (all 2^N)
+    \\  sorting K: the rank of each of K numbers (every ordering)
     \\       e.g. zneuro challenge rule 3 --blocks 8,8 --layers none --batch 16
     \\  --rows N               training rows for the pictures (default 20000; 5000 test rows)
     \\  e.g. zneuro challenge maze 16 --fourier 6 --layers 128,128,128 --schedule cosine
@@ -349,6 +356,8 @@ pub fn challenge(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]
         .maze => try out.print("test: {d:.4} right; pixel centres {d:.4} right; redrawn exactly: {s}\n", .{ sc.value, sc.pixels, if (sc.redrawn) "yes" else "no" }),
         .galaxy, .noisy, .smooth => try out.print("test: {d:.4} of the variance explained (error {d:.4} of it)\n", .{ sc.value, sc.unexplained }),
         .life, .rule => try out.print("test: {d:.4} of cells right; {d:.4} of boards entirely right\n", .{ sc.value, sc.whole }),
+        .sorting => try out.print("test (every ordering): {d:.4} of items ranked right; {d:.4} of lists entirely right\n", .{ sc.value, sc.whole }),
+        .tictactoe, .brackets, .connect, .parity => try out.print("test ({d} rows{s}): {d:.4} right, balanced over the classes; {d:.4} of rows right\n", .{ set.challenge.test_rows, if (kind == .connect) "" else ", every input", sc.value, sc.whole }),
     }
 }
 

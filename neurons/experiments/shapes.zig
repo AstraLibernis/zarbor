@@ -121,7 +121,7 @@ pub fn main(init: std.process.Init) !void {
             .galaxy => "share of the variance explained (1 is perfect), by windings x 2",
             // This experiment ladders the three pictures only (`problems`);
             // the other kinds have their own tools (matrix, blocksweep, patches).
-            .noisy, .smooth, .life, .rule => unreachable,
+            .noisy, .smooth, .life, .rule, .tictactoe, .brackets, .connect, .parity, .sorting => unreachable,
         };
         try out.print("\n## {t}: {s}\n\n| setting |", .{ kind, what });
         for (problems[pi..end]) |p| try out.print(" {d} |", .{p.level});

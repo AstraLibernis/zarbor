@@ -14,7 +14,7 @@ Numbers: `docs/PLAN.md` for everything measured (N1-N4 timings also in
 
 ```
 zig build test                 # reference, gradient checks, card against reference, experiment logic (82+ tests)
-zig build capability           # what zneuro can do: 12 real problems trained and scored (ReleaseFast, ~35 s)
+zig build capability           # what zneuro can do: 13 real problems trained and scored (ReleaseFast, ~35 s)
 zig build run -- info          # which GPU it would use
 zig build allchallenges -Doptimize=ReleaseFast && zig-out/bin/allchallenges   # every challenge, 3 settings each, CPU + card (~70 s)
 ```
@@ -46,6 +46,9 @@ zneuro challenge maze 16 --fourier 6 --layers 128,128,128 --schedule cosine   # 
 zneuro challenge galaxy 8 --fourier 6 --layers 128,128,128 --schedule cosine  # 4 windings
 zneuro challenge life 16 --blocks 8,8 --layers none --batch 16 --backend vk    # Game of Life, every board right
 zneuro challenge rule 3 --blocks 8,8 --layers none --batch 16                  # a reach-2 star rule (rules: square, plus, x, star, wind)
+zneuro challenge brackets 12 --rows 3000         # balanced or not: right on every one of the 4,096 strings
+zneuro challenge tictactoe 1 --rows 3000 --layers 128,128,128   # a best move, tested on all 4,520 positions
+zneuro challenge connect 8 --blocks 16,16,16,16 --layers 64 --batch 16 --steps 8000 --backend vk   # are two cells joined
 ```
 
 Kinds: spirals, maze, galaxy, noisy, smooth, life, rule (`src/challenges.zig`).
@@ -108,7 +111,7 @@ const zneuro = b.dependency("zneuro", .{ .target = target, .optimize = optimize 
 | --- | --- | --- |
 | The whole training path in one call: encode, build, fit, keep what predicting needs | `recipe.train` (`Recipe`, `Trained`) | every problem: what `zneuro train` and `challenge` use |
 | Input encoding: scaled inputs plus Fourier bands, kept in the model | `data.Encoding` | fine detail from few inputs (pictures, mazes, positions) |
-| Problems with known answers and exact scores, as ladders (spirals, maze, galaxy, noisy, smooth, life, rule) | `challenges` | trying a setting; the capability gate |
+| Problems with known answers and exact scores, as ladders (spirals, maze, galaxy, noisy, smooth, life, rule); games, grammar, graphs and algorithms tested on every input (tictactoe, brackets, connect, parity, sorting) | `challenges`, `checkable` | trying a setting; the capability gate |
 | Many settings x seeds on every CPU thread and the card at once: placed by trial, planned for the finish, idle card races slow CPU runs | `runner.run`, `challenges.runMany` (`Job`, `Outcome`) | sweeps and experiments (all of `experiments/` use it) |
 | Several independent runs as one population (each stops and keeps its best on its own; run p equals a lone run with seed + p) | `Recipe.runs`, `shuffle_seed`, `Trained.member`; `fit` `independent` | filling the card with seeds instead of a bigger batch |
 | Score rows where the trainer runs (card: its own big batch; CPU: the pool) | `Trainer.setEvalData`, `evalLoss` | held-back checks, final losses |

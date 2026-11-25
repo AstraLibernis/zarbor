@@ -1260,6 +1260,44 @@ score moved**, 1 faster and 1 slower (noise): today's library changes
 (tiled kernels, the ensemble fix, locally connected blocks, the placement
 key) changed no accuracy.
 
+### Challenges with exact answers, checked on every input (2026-11-25, owner: "various challenges that can be doublechecked to prove correctness. Stuff thats not just a shape or math"; chose all four kinds)
+
+src/checkable.zig, five new challenge kinds. Each has an exact oracle,
+tested against a second oracle written a different way, and where the
+space allows the test rows are every possible input, so a full score is a
+proof on that domain:
+
+| kind | question | test rows | oracle, and its check |
+| --- | --- | --- | --- |
+| tictactoe 0 / 1 | who wins with perfect play / a best move (any optimal one) | all 5,478 / 4,520 positions | memoised minimax; plain search on every position, and the known counts (958 finished: 626 X, 316 O, 16 drawn) |
+| brackets L | is a string of L brackets balanced | all 2^L strings | depth counter; a stack, and the Catalan numbers up to length 16 |
+| connect N / 100+N | are two marked cells joined / how many open regions | 5,000 drawn boards | breadth-first search, flood fill; union-find |
+| parity N | is the number of ones odd | all 2^N | popcount; folding by xor |
+| sorting K | each of K numbers' rank | every one of the K! orderings | counting smaller values; a sort |
+
+Scores are balanced over the true classes (always answering "unbalanced"
+scores 0.5 on brackets, not 0.98); tic-tac-toe moves count any optimal
+move; sorting counts items and whole lists. Mutants (7: a wrong win line,
+a bracket counter that allows negative depth, parity on the wrong bit,
+ranks counting ties, a diagonal step in the search, plain instead of
+balanced scoring, every move optimal) all caught.
+
+First measurements (`zneuro challenge`, CPU, one seed):
+
+| challenge | plain 64,64 | the earlier findings applied | |
+| --- | ---: | ---: | --- |
+| brackets 12 (3,000 drawn) | **1.0000 of every string** | | proven for length 12; a gate check |
+| tictactoe 0 (3,000 drawn) | 0.923 of positions | 0.930 (128x3, patience 50) | |
+| tictactoe 1 | 0.952 | 0.960 (128x3) | |
+| sorting 6 | 0.908 of lists | 0.958 (128x3) | |
+| parity 12 (3,000 drawn) | 0.898 | 0.848 (128x3: worse) | the classic hard one |
+| connect 8 | 0.698 | **0.932** (blocks 16x4, then 64) | global: needs stacked shared blocks |
+| connect 108 (regions) | 0.326 balanced | **0.917** (blocks 16x4, then 64) | |
+
+Next: put them through `gradients combo`-style sweeps and the
+allchallenges passes, and find what solves parity, tic-tac-toe and
+connect exactly.
+
 ## What users taught it
 
 zneuro and the projects that use it improve each other: whatever a user
