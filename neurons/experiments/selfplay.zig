@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! Self-play on tic-tac-toe, round after round, until a ceiling, graded by
-//! an exact oracle the network never sees.
+//! Self-play on tic-tac-toe, round after round, until a ceiling, judged on
+//! two numbers at once (like speed x accuracy).
 //!
 //! A value network learns how good a position is for X (+1 X wins, 0 a
 //! draw, -1 O wins). Each round it plays `games` games against itself: X
@@ -13,16 +13,21 @@
 //! training goes on from the current weights (fit, early stopping on a
 //! held-back tenth, best point kept). Training uses only game results.
 //!
-//! After every round the oracle (checkable.Tree, minimax over every
-//! position) grades the network: the share of the 4,520 positions where
-//! its greedy move is optimal, the share of the 5,478 where its value
-//! names the right winner, and how many of `match` games it loses to a
-//! perfect player, as X and as O (a solved network loses none). Rounds
-//! stop when the best-move share has not improved by `min_gain` for
-//! `patience` rounds, or at `max_rounds`. Every round goes to
-//! docs/history/selfplay.tsv.
+//! Each round is judged on:
+//!   optimal   the share of the 4,520 positions where the network's greedy
+//!             move is optimal (the oracle, checkable.Tree, minimax)
+//!   win rate  points against a random player, `match` games as X and as
+//!             O (win 1, draw 1/2, loss 0): does it punish mistakes?
+//! and their product. Also reported: losses to a perfect player (a solved
+//! network loses none) and the share of positions whose winner the value
+//! names. Rounds stop when the product has not improved by `min_gain` for
+//! `patience` rounds, or at `max_rounds`. `ratchet`: a round whose product
+//! falls is undone (the trainer goes back to the best round's weights;
+//! the round's games stay in the window). The ratchet uses the oracle's
+//! "optimal", so it lets the oracle steer training; without an oracle one
+//! would ratchet on the win rate alone.
 //!
-//!   zig build selfplay -Doptimize=ReleaseFast && zig-out/bin/selfplay [window N] [games N] [explore F] [lambda F] [dry]
+//!   zig build selfplay -Doptimize=ReleaseFast && zig-out/bin/selfplay [window N] [games N] [explore F] [lambda F] [ratchet] [dry]
 
 const std = @import("std");
 const zn = @import("zneuro");
@@ -30,16 +35,17 @@ const ck = zn.checkable;
 const history = @import("history.zig");
 
 const history_dir = "docs/history";
-const history_path = "docs/history/selfplay.tsv";
-const header = "date\tcommit\tdirty\tconfig\tround\tpositions_kept\tmoves_right\twinner_right\tlosses_as_x\tlosses_as_o\tsecs\n";
+const history_path = "docs/history/selfplay-two.tsv";
+const header = "date\tcommit\tdirty\tconfig\tround\tpositions_kept\toptimal\twin_rate\tproduct\tkept\twinner_right\tlosses_as_x\tlosses_as_o\tsecs\n";
 
 const Cfg = struct {
     games: usize = 500,
     window: usize = 10,
     explore: f32 = 0.2,
     lambda: f32 = 1,
-    max_rounds: usize = 40,
-    patience: usize = 4,
+    ratchet: bool = false,
+    max_rounds: usize = 60,
+    patience: usize = 6,
     min_gain: f64 = 0.001,
     steps: usize = 3000,
     match: usize = 200,
@@ -114,31 +120,59 @@ fn selfGame(gpa: std.mem.Allocator, n: *Net, r: std.Random, explore: f32, xs: *s
     try lens.append(gpa, steps);
 }
 
-/// A game of the network (greedy) against a perfect player who picks at
-/// random among optimal moves. True when the network loses.
-fn loses(n: *Net, tree: *const ck.Tree, r: std.Random, net_is_x: bool) bool {
+const Player = union(enum) {
+    net: *Net,
+    /// Picks at random among optimal moves.
+    perfect: *const ck.Tree,
+    random,
+
+    fn move(p: Player, b: ck.Board, r: std.Random) usize {
+        var pick: [9]usize = undefined;
+        var k: usize = 0;
+        switch (p) {
+            .net => |n| return n.choose(b, null, 0),
+            .perfect => |t| for (0..9) |i| if (t.optimal(b, i)) {
+                pick[k] = i;
+                k += 1;
+            },
+            .random => for (0..9) |i| if (b[i] == 0) {
+                pick[k] = i;
+                k += 1;
+            },
+        }
+        return pick[r.uintLessThan(usize, k)];
+    }
+};
+
+/// One game; X's points (win 1, draw 1/2, loss 0).
+fn play(x: Player, o: Player, r: std.Random) f64 {
     var b: ck.Board = @splat(0);
     while (!ck.gameOver(b)) {
-        const x = ck.xToMove(b);
-        const m = if (x == net_is_x) n.choose(b, null, 0) else blk: {
-            var opt: [9]usize = undefined;
-            var k: usize = 0;
-            for (0..9) |i| if (tree.optimal(b, i)) {
-                opt[k] = i;
-                k += 1;
-            };
-            break :blk opt[r.uintLessThan(usize, k)];
-        };
-        b[m] = if (x) 1 else 2;
+        const xm = ck.xToMove(b);
+        const m = if (xm) x.move(b, r) else o.move(b, r);
+        b[m] = if (xm) 1 else 2;
     }
-    const w = ck.winner(b);
-    return (net_is_x and w == 2) or (!net_is_x and w == 1);
+    return switch (ck.winner(b)) {
+        1 => 1,
+        2 => 0,
+        else => 0.5,
+    };
 }
 
-const Grade = struct { moves: f64, winner: f64, losses_x: usize, losses_o: usize };
+/// Mean points of `p` against the random player, `games` as X and as O.
+fn winRate(p: Player, r: std.Random, games: usize) f64 {
+    var pts: f64 = 0;
+    for (0..games) |_| {
+        pts += play(p, .random, r);
+        pts += 1 - play(.random, p, r);
+    }
+    return pts / @as(f64, @floatFromInt(2 * games));
+}
+
+const Grade = struct { optimal: f64, win_rate: f64, winner: f64, losses_x: usize, losses_o: usize };
 
 fn grade(n: *Net, tree: *const ck.Tree, r: std.Random, match: usize) Grade {
-    var moves_ok: usize = 0;
+    var ok: usize = 0;
     var moves_n: usize = 0;
     var win_ok: usize = 0;
     for (tree.positions.items) |b| {
@@ -148,21 +182,24 @@ fn grade(n: *Net, tree: *const ck.Tree, r: std.Random, match: usize) Grade {
         win_ok += @intFromBool(said == tree.valueOf(b));
         if (ck.gameOver(b)) continue;
         moves_n += 1;
-        moves_ok += @intFromBool(tree.optimal(b, n.choose(b, null, 0)));
+        ok += @intFromBool(tree.optimal(b, n.choose(b, null, 0)));
     }
     var lx: usize = 0;
     var lo: usize = 0;
     for (0..match) |_| {
-        lx += @intFromBool(loses(n, tree, r, true));
-        lo += @intFromBool(loses(n, tree, r, false));
+        lx += @intFromBool(play(.{ .net = n }, .{ .perfect = tree }, r) == 0);
+        lo += @intFromBool(play(.{ .perfect = tree }, .{ .net = n }, r) == 1);
     }
     return .{
-        .moves = @as(f64, @floatFromInt(moves_ok)) / @as(f64, @floatFromInt(moves_n)),
+        .optimal = @as(f64, @floatFromInt(ok)) / @as(f64, @floatFromInt(moves_n)),
+        .win_rate = winRate(.{ .net = n }, r, match),
         .winner = @as(f64, @floatFromInt(win_ok)) / @as(f64, @floatFromInt(tree.positions.items.len)),
         .losses_x = lx,
         .losses_o = lo,
     };
 }
+
+const Round = struct { round: usize, g: Grade, kept: bool };
 
 pub fn main(init: std.process.Init) !void {
     const gpa = std.heap.smp_allocator;
@@ -182,6 +219,10 @@ pub fn main(init: std.process.Init) !void {
             dry = true;
             continue;
         }
+        if (std.mem.eql(u8, a, "ratchet")) {
+            cfg.ratchet = true;
+            continue;
+        }
         if (ai + 1 >= args.len) return usage(out);
         const v = args[ai + 1];
         ai += 1;
@@ -194,7 +235,7 @@ pub fn main(init: std.process.Init) !void {
         cfg.steps = 300;
         cfg.match = 20;
     }
-    const config = try arena.print("window {d}, games {d}, explore {d}, lambda {d}", .{ cfg.window, cfg.games, cfg.explore, cfg.lambda });
+    const config = try arena.print("window {d}, games {d}, explore {d}, lambda {d}{s}", .{ cfg.window, cfg.games, cfg.explore, cfg.lambda, if (cfg.ratchet) ", ratchet" else "" });
 
     const tree = try ck.Tree.build(gpa);
     defer tree.deinit(gpa);
@@ -212,17 +253,21 @@ pub fn main(init: std.process.Init) !void {
     const r = prng.random();
     // The trainer borrows the rows it trains on (CPU): keep the last
     // assembled rows until the next fit has replaced them.
-    var kept: ?zn.data.Rows = null;
-    defer if (kept) |*k| k.deinit(gpa);
+    var kept_rows: ?zn.data.Rows = null;
+    defer if (kept_rows) |*k| k.deinit(gpa);
 
-    try out.print("# Self-play on tic-tac-toe ({s})\n\nTraining sees only game results; the oracle grades every round on every position. moves: share of the 4,520 positions given an optimal move; winner: share of the 5,478 whose winner the value names; losses: of {d} games against a perfect player, as X / as O.\n\n| round | positions kept | moves | winner | losses as X | losses as O | s |\n| ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n", .{ config, cfg.match });
+    const perfect_rate = winRate(.{ .perfect = tree }, r, 2000);
+    try out.print("# Self-play on tic-tac-toe, two stats ({s})\n\nTraining sees only game results. optimal: share of the 4,520 positions given an optimal move (the oracle); win rate: points against a random player, {d} games as X and as O (a perfect player that picks any optimal move scores {d:.3}); product: optimal x win rate. Also: the share of the 5,478 positions whose winner the value names, and losses to a perfect player in {d} games as X / as O.\n\n| round | positions kept | optimal | win rate | product | | winner | losses as X | losses as O | s |\n| ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |\n", .{ config, cfg.match, perfect_rate, cfg.match });
     const g0 = grade(&net, tree, r, cfg.match);
-    try out.print("| 0 (untrained) | 0 | {d:.4} | {d:.4} | {d} | {d} | |\n", .{ g0.moves, g0.winner, g0.losses_x, g0.losses_o });
+    try out.print("| 0 (untrained) | 0 | {d:.4} | {d:.4} | {d:.4} | | {d:.4} | {d} | {d} | |\n", .{ g0.optimal, g0.win_rate, g0.optimal * g0.win_rate, g0.winner, g0.losses_x, g0.losses_o });
     try out.flush();
 
     const stamp = try history.stampNow(arena, io);
     var lines: std.Io.Writer.Allocating = .init(arena);
-    var best_moves = g0.moves;
+    var rounds: std.ArrayList(Round) = .empty;
+    var best = g0.optimal * g0.win_rate;
+    var best_state = try t.snapshot(gpa);
+    defer best_state.deinit(gpa);
     var since_best: usize = 0;
     var round: usize = 0;
     var solved_at: ?usize = null;
@@ -244,9 +289,8 @@ pub fn main(init: std.process.Init) !void {
         const next = try gpa.alloc(f32, rows);
         defer gpa.free(next);
         for (0..rows) |i| {
-            var b: ck.Board = undefined;
-            // Decode the next row's board for its value (unused at lambda 1).
             if (cfg.lambda < 1 and i + 1 < rows) {
+                var b: ck.Board = undefined;
                 const nx = xs.items[(i + 1) * 19 ..][0..19];
                 for (0..9) |c| b[c] = if (nx[c] == 1) 1 else if (nx[9 + c] == 1) 2 else 0;
                 next[i] = net.value(b);
@@ -259,23 +303,45 @@ pub fn main(init: std.process.Init) !void {
         // Train on the window, from the current weights.
         const all = try replay.assemble(gpa);
         _ = try zn.fit.fit(gpa, &t, all.x, all.y, all.rows, .{ .steps = cfg.steps, .batch = 64, .holdout = 0.1, .patience = 20, .seed = round });
-        if (kept) |*k| k.deinit(gpa);
-        kept = all;
+        if (kept_rows) |*k| k.deinit(gpa);
+        kept_rows = all;
         try t.readParams(net.params);
         const g = grade(&net, tree, r, cfg.match);
-        const secs = @as(f64, @floatFromInt(t0.durationTo(std.Io.Clock.awake.now(io)).nanoseconds)) / 1e9;
-        try out.print("| {d} | {d} | {d:.4} | {d:.4} | {d} | {d} | {d:.1} |\n", .{ round, replay.count(), g.moves, g.winner, g.losses_x, g.losses_o, secs });
-        try out.flush();
-        try lines.writer.print("{s}\t{s}\t{s}\t{s}\t{d}\t{d}\t{d:.6}\t{d:.6}\t{d}\t{d}\t{d:.2}\n", .{ stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no", config, round, replay.count(), g.moves, g.winner, g.losses_x, g.losses_o, secs });
-        if (solved_at == null and g.losses_x == 0 and g.losses_o == 0) solved_at = round;
-        if (g.moves > best_moves + cfg.min_gain) {
-            best_moves = g.moves;
+        const product = g.optimal * g.win_rate;
+        // Better: the new best. Worse with the ratchet: undo the round.
+        var kept = true;
+        if (product > best + cfg.min_gain) {
+            best = product;
             since_best = 0;
-        } else since_best += 1;
+            try t.save(&best_state);
+        } else {
+            since_best += 1;
+            if (cfg.ratchet and product < best) {
+                try t.restore(&best_state);
+                try t.readParams(net.params);
+                kept = false;
+            }
+        }
+        const secs = @as(f64, @floatFromInt(t0.durationTo(std.Io.Clock.awake.now(io)).nanoseconds)) / 1e9;
+        try out.print("| {d} | {d} | {d:.4} | {d:.4} | {d:.4} | {s} | {d:.4} | {d} | {d} | {d:.1} |\n", .{ round, replay.count(), g.optimal, g.win_rate, product, if (kept) "" else "undone", g.winner, g.losses_x, g.losses_o, secs });
+        try out.flush();
+        try lines.writer.print("{s}\t{s}\t{s}\t{s}\t{d}\t{d}\t{d:.6}\t{d:.6}\t{d:.6}\t{s}\t{d:.6}\t{d}\t{d}\t{d:.2}\n", .{ stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no", config, round, replay.count(), g.optimal, g.win_rate, product, if (kept) "yes" else "no", g.winner, g.losses_x, g.losses_o, secs });
+        try rounds.append(arena, .{ .round = round, .g = g, .kept = kept });
+        if (solved_at == null and g.losses_x == 0 and g.losses_o == 0) solved_at = round;
     }
     const total = @as(f64, @floatFromInt(t_all.durationTo(std.Io.Clock.awake.now(io)).nanoseconds)) / 1e9;
-    try out.print("\n{d} rounds in {d:.1} s; best moves {d:.4}; ", .{ round, total, best_moves });
-    if (solved_at) |sa| try out.print("first round with no loss to the perfect player: {d}.\n", .{sa}) else try out.print("it still lost to the perfect player.\n", .{});
+
+    // The front over rounds: no other round is at least as good on both.
+    try out.print("\n## The front over rounds (optimal x win rate)\n\n| round | optimal | win rate | losses as X / as O |\n| ---: | ---: | ---: | --- |\n", .{});
+    for (rounds.items) |a| {
+        var dominated = false;
+        for (rounds.items) |b| {
+            if (b.g.optimal >= a.g.optimal and b.g.win_rate >= a.g.win_rate and (b.g.optimal > a.g.optimal or b.g.win_rate > a.g.win_rate)) dominated = true;
+        }
+        if (!dominated) try out.print("| {d} | {d:.4} | {d:.4} | {d} / {d} |\n", .{ a.round, a.g.optimal, a.g.win_rate, a.g.losses_x, a.g.losses_o });
+    }
+    try out.print("\n{d} rounds in {d:.1} s; best product {d:.4}; ", .{ round, total, best });
+    if (solved_at) |sa| try out.print("first round with no loss to the perfect player: {d}.\n", .{sa}) else try out.print("it lost to the perfect player in every round.\n", .{});
     if (dry) {
         try out.print("Dry run: nothing saved.\n", .{});
         return out.flush();
@@ -287,7 +353,7 @@ pub fn main(init: std.process.Init) !void {
 }
 
 fn usage(out: *std.Io.Writer) !void {
-    try out.print("usage: selfplay [window N] [games N] [explore F] [lambda F] [dry]\n", .{});
+    try out.print("usage: selfplay [window N] [games N] [explore F] [lambda F] [ratchet] [dry]\n", .{});
     try out.flush();
 }
 
