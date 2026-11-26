@@ -575,20 +575,30 @@ const CardRace = struct {
     }
 };
 
-/// Trains every seed of every task; `done` gets each result. Returns what
-/// ran where and how long it took.
-pub fn run(gpa: Allocator, io: std.Io, tasks: []const Task, ctx: *anyopaque, done: Done, opts: Options) !Stats {
-    var stats: Stats = .{};
+/// One task's measured speed, as the runner plans with it: a CPU thread's
+/// ns per step of one network with every thread busy, and the card's ns
+/// per step of what it trains at once (NaN: no card, or one it cannot
+/// train), and of one network of it (NaN: not timed).
+pub const Timing = struct { cpu_ns: f64, card_ns: f64, card1_ns: f64 };
+
+/// Times every task's shape as `run` does before it plans (each shape once,
+/// the CPU trials on every thread at once, the card's beside them), and
+/// trains nothing. For learning and checking a cost model.
+pub fn timeShapes(gpa: Allocator, io: std.Io, tasks: []const Task, opts: Options, out: []Timing) !void {
+    std.debug.assert(out.len == tasks.len);
     const state = try gpa.alloc(TaskState, tasks.len);
     defer gpa.free(state);
     @memset(state, .{});
-
     const cores: u32 = @intCast(std.Thread.getCpuCount() catch 2);
     const threads = opts.threads orelse @max(1, cores - 1 - @intFromBool(opts.device != null));
+    _ = try trials(gpa, io, tasks, opts, threads, state);
+    for (state, out) |st, *o| o.* = .{ .cpu_ns = st.cpu_ns, .card_ns = st.card_ns, .card1_ns = st.card1_ns };
+}
 
-    // Trials, before any run starts. Shapes repeat across tasks (settings
-    // that change no layer, seeds), so each is measured once.
-    const t0 = std.Io.Clock.awake.now(io);
+/// Trials, before any run starts: each task's speed into `state`. Shapes
+/// repeat across tasks (settings that change no layer, seeds), so each is
+/// measured once. Returns the number of distinct shapes.
+fn trials(gpa: Allocator, io: std.Io, tasks: []const Task, opts: Options, threads: u32, state: []TaskState) !usize {
     var shapes: std.ArrayList(Shape) = .empty;
     defer {
         for (shapes.items) |*sh| sh.deinit(gpa);
@@ -618,9 +628,28 @@ pub fn run(gpa: Allocator, io: std.Io, tasks: []const Task, ctx: *anyopaque, don
         so.* = shapes.items.len - 1;
     }
     try trialAll(gpa, io, tasks, shapes.items, threads, opts);
-    for (state, shape_of) |*st, si| st.* = .{ .cpu_ns = shapes.items[si].cpu_ns, .card_ns = shapes.items[si].card_ns, .card1_ns = shapes.items[si].card1_ns };
+    for (state, shape_of) |*st, si| {
+        st.cpu_ns = shapes.items[si].cpu_ns;
+        st.card_ns = shapes.items[si].card_ns;
+        st.card1_ns = shapes.items[si].card1_ns;
+    }
+    return shapes.items.len;
+}
+
+/// Trains every seed of every task; `done` gets each result. Returns what
+/// ran where and how long it took.
+pub fn run(gpa: Allocator, io: std.Io, tasks: []const Task, ctx: *anyopaque, done: Done, opts: Options) !Stats {
+    var stats: Stats = .{};
+    const state = try gpa.alloc(TaskState, tasks.len);
+    defer gpa.free(state);
+    @memset(state, .{});
+
+    const cores: u32 = @intCast(std.Thread.getCpuCount() catch 2);
+    const threads = opts.threads orelse @max(1, cores - 1 - @intFromBool(opts.device != null));
+
+    const t0 = std.Io.Clock.awake.now(io);
+    stats.shapes = try trials(gpa, io, tasks, opts, threads, state);
     stats.trial_s = secondsSince(io, t0);
-    stats.shapes = shapes.items.len;
 
     var card_list: std.ArrayList(usize) = .empty;
     defer card_list.deinit(gpa);
