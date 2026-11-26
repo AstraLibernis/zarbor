@@ -162,6 +162,37 @@ fn collect(gpa: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, out: *s
     try out.print("Timed {d} shapes in {d:.1} s ({d} kept); appended to {s} (commit {s}{s}).\n", .{ n, secs, kept, data_path, stamp.commit, if (stamp.dirty) ", with uncommitted changes" else "" });
 }
 
+/// How repeatable are the trials? The same N shapes timed twice: the
+/// spread between the two is the floor no cost model can go below.
+fn repeat(gpa: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, n: usize) !void {
+    const dev: ?*zn.vulkan.Device = zn.vulkan.Device.init(gpa) catch null;
+    defer if (dev) |d| d.deinit(gpa);
+    var prng: std.Random.DefaultPrng = .init(99);
+    const r = prng.random();
+    const tasks = try arena.alloc(zn.runner.Task, n);
+    for (tasks) |*t| t.* = try randomTask(arena, r);
+    const a = try arena.alloc(zn.runner.Timing, n);
+    const b = try arena.alloc(zn.runner.Timing, n);
+    try zn.runner.timeShapes(gpa, io, tasks, .{ .device = dev }, a);
+    try zn.runner.timeShapes(gpa, io, tasks, .{ .device = dev }, b);
+    const pc = try arena.alloc(f64, n);
+    const tc = try arena.alloc(f64, n);
+    const pk = try arena.alloc(f64, n);
+    const tk = try arena.alloc(f64, n);
+    var flips: usize = 0;
+    for (a, b, tasks, 0..) |x, y, t, i| {
+        pc[i] = @log(x.cpu_ns);
+        tc[i] = @log(y.cpu_ns);
+        pk[i] = @log(x.card_ns);
+        tk[i] = @log(y.card_ns);
+        const cards: f64 = @floatFromInt(t.seeds);
+        flips += @intFromBool((x.card_ns < x.cpu_ns * cards) != (y.card_ns < y.cpu_ns * cards));
+    }
+    const sc = try stats(arena, pc, tc);
+    const sk = try stats(arena, pk, tk);
+    try out.print("# The same {d} shapes timed twice\n\n| | CPU thread | card |\n| --- | ---: | ---: |\n| median difference | {d:.0}% | {d:.0}% |\n| within 25% / within 2x | {d:.2} / {d:.2} | {d:.2} / {d:.2} |\n\nThe faster device changed between the two timings for {d} of {d} shapes.\n", .{ n, 100 * sc.median_err, 100 * sk.median_err, sc.within25, sc.within2x, sk.within25, sk.within2x, flips, n });
+}
+
 // ---- fit -----------------------------------------------------------------------
 
 const Row = struct { f: [n_features]f32, cpu: f64, card: f64 };
@@ -350,7 +381,9 @@ pub fn main(init: std.process.Init) !void {
         try collect(gpa, arena, io, out, try std.fmt.parseInt(usize, args[2], 10));
     } else if (args.len >= 2 and std.mem.eql(u8, args[1], "fit")) {
         try fit(gpa, arena, io, out);
-    } else try out.print("usage: placecost collect N | fit\n", .{});
+    } else if (args.len >= 3 and std.mem.eql(u8, args[1], "repeat")) {
+        try repeat(gpa, arena, io, out, try std.fmt.parseInt(usize, args[2], 10));
+    } else try out.print("usage: placecost collect N | fit | repeat N\n", .{});
     try out.flush();
 }
 
