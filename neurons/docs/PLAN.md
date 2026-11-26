@@ -1338,6 +1338,51 @@ History check: the 130 earlier settings kept every score; 17 card-trained
 board settings got 30-60% slower because the card now runs beside the
 CPU pass (its host work competes), a change of method, not of the code.
 
+### Self-play rounds on tic-tac-toe (2026-11-25/26, owner: "self play or self recursive replays, like 10 rounds (or however many get it to a ceiling)"; then "Not just one stat but 2. Optimal x Win rate")
+
+`zig-out/bin/selfplay` (experiments/selfplay.zig): a value network (128x3)
+trained only on game results, 500 self-play games a round (20% random
+moves), labels = the final result (lambda 1), a replay window of rounds,
+training from the current weights. After each round the oracle grades
+every position and a perfect player plays it. Histories:
+docs/history/selfplay.tsv (one stat), selfplay-two.tsv (two).
+
+One stat (stop when the share of optimal moves stops rising):
+
+| window | rounds | optimal | winner named | losses to perfect, as O (of 200) |
+| --- | ---: | ---: | ---: | --- |
+| 1 round | 24 | 0.898 | 0.69 | 120-185 |
+| **10 rounds** | 33 | **0.979** | **0.86** | 3-23 at the end |
+| 40 (all) | 40 | 0.969 | 0.84 | 70-120 |
+
+Self-play reached the supervised result (0.982 from 3,000 oracle-labelled
+positions) from game results alone; 10 rounds of replay beat 1 (forgets)
+and all (old bad games), as zweave found.
+
+Two stats (owner's idea): **optimal** (the oracle) x **win rate** against
+a random player (win 1, draw 1/2, 200 games each side), the product
+deciding the stop and, optionally, a ratchet that undoes a round whose
+product falls:
+
+| run | rounds | optimal | win rate | product | losses as O |
+| --- | ---: | ---: | ---: | ---: | --- |
+| two stats | 42 | **0.984** | **0.978** | **0.960** | 28 |
+| two stats + ratchet | 19 | 0.952 | 0.951 | 0.885 | 118+ |
+
+1. **The second number kept training going where the first had
+   plateaued** (42 rounds against 33; optimal 0.979 → 0.984), because win
+   rate kept rising while optimal stalled.
+2. **The win rate passed a perfect player's** (0.978 against 0.937 for one
+   that picks any optimal move): an optimal move is not the move most
+   likely to beat a weak player, and the network learned the difference.
+   The two numbers measure different things; the front over rounds shows
+   the trade (round 36: optimal 0.984, win 0.976; round 40: 0.978, 0.978).
+3. **The ratchet hurt.** Each number is measured on a few hundred games
+   (about +-0.02), so a round that is really better can measure worse and
+   be undone; progress needs to pass through those dips. A ratchet needs a
+   margin past the measuring noise, or many more grading games.
+4. Still not solved: no round got through 200 games as O without a loss.
+
 ## What users taught it
 
 zneuro and the projects that use it improve each other: whatever a user
