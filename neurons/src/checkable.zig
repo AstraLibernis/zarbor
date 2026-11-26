@@ -182,7 +182,7 @@ pub const Tree = struct {
     }
 };
 
-fn encodeBoard(b: Board, out: []f32) void {
+pub fn encodeBoard(b: Board, out: []f32) void {
     for (b, 0..) |v, i| {
         out[i] = if (v == 1) 1 else 0;
         out[9 + i] = if (v == 2) 1 else 0;
@@ -190,7 +190,7 @@ fn encodeBoard(b: Board, out: []f32) void {
     out[18] = if (xToMove(b)) 1 else 0;
 }
 
-fn gameOver(b: Board) bool {
+pub fn gameOver(b: Board) bool {
     return winner(b) != 0 or full(b);
 }
 

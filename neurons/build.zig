@@ -101,6 +101,13 @@ pub fn build(b: *std.Build) void {
         .imports = &.{.{ .name = "zneuro", .module = mod }},
     }) });
     b.step("shapeproof", "Build: do patch shapes help? (run zig-out/bin/shapeproof [dry])").dependOn(&b.addInstallArtifact(shapeproof, .{}).step);
+    const selfplay = b.addExecutable(.{ .name = "selfplay", .root_module = b.createModule(.{
+        .root_source_file = b.path("experiments/selfplay.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "zneuro", .module = mod }},
+    }) });
+    b.step("selfplay", "Build: self-play rounds on tic-tac-toe, graded by the oracle (run zig-out/bin/selfplay [window N] [games N] [explore F] [lambda F] [dry])").dependOn(&b.addInstallArtifact(selfplay, .{}).step);
     const gradients = b.addExecutable(.{ .name = "gradients", .root_module = b.createModule(.{
         .root_source_file = b.path("experiments/gradients.zig"),
         .target = target,
@@ -121,7 +128,7 @@ pub fn build(b: *std.Build) void {
     // Every experiment compiled and installed, none run: checks that an API
     // change left none of them broken.
     const all_experiments = b.step("experiments", "Build every experiment without running any (zig-out/bin)");
-    for ([_]*std.Build.Step.Compile{ l4, shapes, matrix, blocks, patches, blockspeed, blocksweep, allchallenges, gradients, goebel, shapeproof }) |e| {
+    for ([_]*std.Build.Step.Compile{ l4, shapes, matrix, blocks, patches, blockspeed, blocksweep, allchallenges, gradients, goebel, shapeproof, selfplay }) |e| {
         all_experiments.dependOn(&b.addInstallArtifact(e, .{}).step);
     }
 
