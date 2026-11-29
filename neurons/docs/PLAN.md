@@ -1377,11 +1377,27 @@ product falls:
    likely to beat a weak player, and the network learned the difference.
    The two numbers measure different things; the front over rounds shows
    the trade (round 36: optimal 0.984, win 0.976; round 40: 0.978, 0.978).
-3. **The ratchet hurt.** Each number is measured on a few hundred games
+3. **The ratchet hurt** (one seed; see finding 5). Each number is measured on a few hundred games
    (about +-0.02), so a round that is really better can measure worse and
    be undone; progress needs to pass through those dips. A ratchet needs a
    margin past the measuring noise, or many more grading games.
 4. Still not solved: no round got through 200 games as O without a loss.
+
+**Three seeds (2026-11-29).** The runs above were one seed (games from
+7, weights from 1); `selfplay` now runs `seeds` of them (default 3; seed
+0 reproduces the rows above exactly). Best product per seed:
+
+| run | seed 0 | seed 1 | seed 2 | mean | median |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| two stats | 0.960 (42 rounds) | 0.915 (23) | 0.941 (29) | 0.939 | 0.941 |
+| two stats + ratchet | 0.885 (19) | **0.952** (54) | 0.937 (27) | 0.925 | 0.937 |
+
+5. **Finding 3 was one seed.** Over three, the ranges overlap (0.915-0.960
+   against 0.885-0.952); the ratchet is not shown to hurt, nor to help.
+   The seed moves the best product by up to 0.07, more than the ratchet
+   did. And the one run that stopped losing to a perfect player (round 48,
+   200 games each side) was a ratchet run (seed 1), so finding 4 holds for
+   five of the six runs.
 
 ## What users taught it
 

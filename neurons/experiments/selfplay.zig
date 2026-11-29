@@ -27,7 +27,12 @@
 //! "optimal", so it lets the oracle steer training; without an oracle one
 //! would ratchet on the win rate alone.
 //!
-//!   zig build selfplay -Doptimize=ReleaseFast && zig-out/bin/selfplay [window N] [games N] [explore F] [lambda F] [ratchet] [dry]
+//! Each of `seeds` runs (default 3) plays its own games from its own
+//! starting weights (seed s: games from 7 + s, weights from 1 + s; seed 0
+//! is the single run recorded before 2026-11-29), and the summary gives
+//! the spread of the best product over them.
+//!
+//!   zig build selfplay && zig-out/bin/selfplay [window N] [games N] [explore F] [lambda F] [seeds N] [ratchet] [dry]
 
 const std = @import("std");
 const zn = @import("zneuro");
@@ -35,7 +40,9 @@ const ck = zn.checkable;
 const history = @import("history.zig");
 
 const history_path = "docs/history/selfplay-two.tsv";
-const header = "date\tcommit\tdirty\tconfig\tround\tpositions_kept\toptimal\twin_rate\tproduct\tkept\twinner_right\tlosses_as_x\tlosses_as_o\tsecs\n";
+const header = "date\tcommit\tdirty\tconfig\tround\tpositions_kept\toptimal\twin_rate\tproduct\tkept\twinner_right\tlosses_as_x\tlosses_as_o\tsecs\tseed\n";
+/// The header before `seed`: those runs were seed 0.
+const header_v1 = "date\tcommit\tdirty\tconfig\tround\tpositions_kept\toptimal\twin_rate\tproduct\tkept\twinner_right\tlosses_as_x\tlosses_as_o\tsecs\n";
 
 const Cfg = struct {
     games: usize = 500,
@@ -48,6 +55,7 @@ const Cfg = struct {
     min_gain: f64 = 0.001,
     steps: usize = 3000,
     match: usize = 200,
+    seeds: usize = 3,
 };
 
 const layers = [_]zn.spec.Layer{ .{ .width = 128, .act = .relu }, .{ .width = 128, .act = .relu }, .{ .width = 128, .act = .relu }, .{ .width = 1, .act = .identity } };
@@ -225,30 +233,68 @@ pub fn main(init: std.process.Init) !void {
         if (ai + 1 >= args.len) return usage(out);
         const v = args[ai + 1];
         ai += 1;
-        if (std.mem.eql(u8, a, "window")) cfg.window = try std.fmt.parseInt(usize, v, 10) else if (std.mem.eql(u8, a, "games")) cfg.games = try std.fmt.parseInt(usize, v, 10) else if (std.mem.eql(u8, a, "explore")) cfg.explore = try std.fmt.parseFloat(f32, v) else if (std.mem.eql(u8, a, "lambda")) cfg.lambda = try std.fmt.parseFloat(f32, v) else return usage(out);
+        if (std.mem.eql(u8, a, "seeds")) cfg.seeds = try std.fmt.parseInt(usize, v, 10) else if (std.mem.eql(u8, a, "window")) cfg.window = try std.fmt.parseInt(usize, v, 10) else if (std.mem.eql(u8, a, "games")) cfg.games = try std.fmt.parseInt(usize, v, 10) else if (std.mem.eql(u8, a, "explore")) cfg.explore = try std.fmt.parseFloat(f32, v) else if (std.mem.eql(u8, a, "lambda")) cfg.lambda = try std.fmt.parseFloat(f32, v) else return usage(out);
     }
-    if (cfg.window == 0 or cfg.games == 0 or !(cfg.explore >= 0 and cfg.explore <= 1) or !(cfg.lambda >= 0 and cfg.lambda <= 1)) return usage(out);
+    if (cfg.seeds == 0 or cfg.window == 0 or cfg.games == 0 or !(cfg.explore >= 0 and cfg.explore <= 1) or !(cfg.lambda >= 0 and cfg.lambda <= 1)) return usage(out);
     if (dry) {
         cfg.max_rounds = 3;
         cfg.games = @min(cfg.games, 100);
         cfg.steps = 300;
         cfg.match = 20;
+        cfg.seeds = @min(cfg.seeds, 2);
     }
     const config = try arena.print("window {d}, games {d}, explore {d}, lambda {d}{s}", .{ cfg.window, cfg.games, cfg.explore, cfg.lambda, if (cfg.ratchet) ", ratchet" else "" });
 
     const tree = try ck.Tree.build(gpa);
     defer tree.deinit(gpa);
     const cores = try std.Thread.getCpuCount();
-    const pool = try zn.cpu.Pool.init(gpa, @intCast(@max(1, cores - 1)));
+    const pool = try zn.cpu.Pool.init(gpa, @intCast(@max(1, cores -| 1)));
     defer pool.deinit();
-    var t: zn.Trainer = try .init(gpa, io, spec, &.{0.003}, 1, .{ .backend = .cpu, .pool = pool });
+    const stamp = try history.stampNow(arena, io);
+    var lines: std.Io.Writer.Allocating = .init(arena);
+    const results = try arena.alloc(Result, cfg.seeds);
+    for (results, 0..) |*res, seed| res.* = try runSeed(gpa, arena, io, out, tree, pool, cfg, config, seed, stamp, &lines.writer);
+
+    var bests = try arena.alloc(f64, cfg.seeds);
+    try out.print("\n## Over {d} seeds\n\n| seed | rounds | best product | first round with no loss to perfect play | s |\n| ---: | ---: | ---: | ---: | ---: |\n", .{cfg.seeds});
+    for (results, 0..) |res, seed| {
+        bests[seed] = res.best;
+        try out.print("| {d} | {d} | {d:.4} | ", .{ seed, res.rounds, res.best });
+        if (res.solved_at) |sa| try out.print("{d}", .{sa}) else try out.print("never", .{});
+        try out.print(" | {d:.1} |\n", .{res.secs});
+    }
+    var lo: f64 = std.math.inf(f64);
+    var hi: f64 = -std.math.inf(f64);
+    var sum: f64 = 0;
+    for (bests) |b| {
+        lo = @min(lo, b);
+        hi = @max(hi, b);
+        sum += b;
+    }
+    const mean = sum / @as(f64, @floatFromInt(bests.len));
+    try out.print("\nBest product: mean {d:.4}, median {d:.4}, range {d:.4} to {d:.4}.\n", .{ mean, history.median(bests), lo, hi });
+    if (dry) {
+        try out.print("Dry run: nothing saved.\n", .{});
+        return out.flush();
+    }
+    const old = try history.upgrade(arena, try history.read(arena, io, history_path), header_v1, header, "\t0");
+    try history.write(io, history_path, header, old, lines.written());
+    try out.print("Saved {d} seeds to {s} ({s}, commit {s}{s}).\n", .{ cfg.seeds, history_path, stamp.date, stamp.commit, if (stamp.dirty) ", with uncommitted changes" else "" });
+    try out.flush();
+}
+
+const Result = struct { rounds: usize, best: f64, solved_at: ?usize, secs: f64 };
+
+/// One self-play run from `seed`: its table to `out`, its rounds to `lines`.
+fn runSeed(gpa: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, tree: *const ck.Tree, pool: *zn.cpu.Pool, cfg: Cfg, config: []const u8, seed: usize, stamp: history.Stamp, lines: *std.Io.Writer) !Result {
+    var t: zn.Trainer = try .init(gpa, io, spec, &.{0.003}, 1 + seed, .{ .backend = .cpu, .pool = pool });
     defer t.deinit();
     var net: Net = .{ .params = try arena.alloc(f32, spec.paramCount()), .acts = try arena.alloc(f32, spec.totalWidth()) };
     try t.readParams(net.params);
 
     var replay: zn.data.Replay = .init(cfg.window, 19, 1);
     defer replay.deinit(gpa);
-    var prng: std.Random.DefaultPrng = .init(7);
+    var prng: std.Random.DefaultPrng = .init(7 + seed);
     const r = prng.random();
     // The trainer borrows the rows it trains on (CPU): keep the last
     // assembled rows until the next fit has replaced them.
@@ -256,13 +302,11 @@ pub fn main(init: std.process.Init) !void {
     defer if (kept_rows) |*k| k.deinit(gpa);
 
     const perfect_rate = winRate(.{ .perfect = tree }, r, 2000);
-    try out.print("# Self-play on tic-tac-toe, two stats ({s})\n\nTraining sees only game results. optimal: share of the 4,520 positions given an optimal move (the oracle); win rate: points against a random player, {d} games as X and as O (a perfect player that picks any optimal move scores {d:.3}); product: optimal x win rate. Also: the share of the 5,478 positions whose winner the value names, and losses to a perfect player in {d} games as X / as O.\n\n| round | positions kept | optimal | win rate | product | | winner | losses as X | losses as O | s |\n| ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |\n", .{ config, cfg.match, perfect_rate, cfg.match });
+    try out.print("# Self-play on tic-tac-toe, two stats ({s}; seed {d})\n\nTraining sees only game results. optimal: share of the 4,520 positions given an optimal move (the oracle); win rate: points against a random player, {d} games as X and as O (a perfect player that picks any optimal move scores {d:.3}); product: optimal x win rate. Also: the share of the 5,478 positions whose winner the value names, and losses to a perfect player in {d} games as X / as O.\n\n| round | positions kept | optimal | win rate | product | | winner | losses as X | losses as O | s |\n| ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |\n", .{ config, seed, cfg.match, perfect_rate, cfg.match });
     const g0 = grade(&net, tree, r, cfg.match);
     try out.print("| 0 (untrained) | 0 | {d:.4} | {d:.4} | {d:.4} | | {d:.4} | {d} | {d} | |\n", .{ g0.optimal, g0.win_rate, g0.optimal * g0.win_rate, g0.winner, g0.losses_x, g0.losses_o });
     try out.flush();
 
-    const stamp = try history.stampNow(arena, io);
-    var lines: std.Io.Writer.Allocating = .init(arena);
     var rounds: std.ArrayList(Round) = .empty;
     var best = g0.optimal * g0.win_rate;
     var best_state = try t.snapshot(gpa);
@@ -324,7 +368,7 @@ pub fn main(init: std.process.Init) !void {
         const secs = @as(f64, @floatFromInt(t0.durationTo(std.Io.Clock.awake.now(io)).nanoseconds)) / 1e9;
         try out.print("| {d} | {d} | {d:.4} | {d:.4} | {d:.4} | {s} | {d:.4} | {d} | {d} | {d:.1} |\n", .{ round, replay.count(), g.optimal, g.win_rate, product, if (kept) "" else "undone", g.winner, g.losses_x, g.losses_o, secs });
         try out.flush();
-        try lines.writer.print("{s}\t{s}\t{s}\t{s}\t{d}\t{d}\t{d:.6}\t{d:.6}\t{d:.6}\t{s}\t{d:.6}\t{d}\t{d}\t{d:.2}\n", .{ stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no", config, round, replay.count(), g.optimal, g.win_rate, product, if (kept) "yes" else "no", g.winner, g.losses_x, g.losses_o, secs });
+        try lines.print("{s}\t{s}\t{s}\t{s}\t{d}\t{d}\t{d:.6}\t{d:.6}\t{d:.6}\t{s}\t{d:.6}\t{d}\t{d}\t{d:.2}\t{d}\n", .{ stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no", config, round, replay.count(), g.optimal, g.win_rate, product, if (kept) "yes" else "no", g.winner, g.losses_x, g.losses_o, secs, seed });
         try rounds.append(arena, .{ .round = round, .g = g, .kept = kept });
         if (solved_at == null and g.losses_x == 0 and g.losses_o == 0) solved_at = round;
     }
@@ -341,19 +385,14 @@ pub fn main(init: std.process.Init) !void {
     }
     try out.print("\n{d} rounds in {d:.1} s; best product {d:.4}; ", .{ round, total, best });
     if (solved_at) |sa| try out.print("first round with no loss to the perfect player: {d}.\n", .{sa}) else try out.print("it lost to the perfect player in every round.\n", .{});
-    if (dry) {
-        try out.print("Dry run: nothing saved.\n", .{});
-        return out.flush();
-    }
-    const old = try history.read(arena, io, history_path);
-    try history.write(io, history_path, header, old, lines.written());
-    try out.print("Saved {d} rounds to {s} ({s}, commit {s}{s}).\n", .{ round, history_path, stamp.date, stamp.commit, if (stamp.dirty) ", with uncommitted changes" else "" });
     try out.flush();
+    return .{ .rounds = round, .best = best, .solved_at = solved_at, .secs = total };
 }
 
 fn usage(out: *std.Io.Writer) !void {
-    try out.print("usage: selfplay [window N] [games N] [explore F] [lambda F] [ratchet] [dry]\n", .{});
+    try out.print("usage: selfplay [window N] [games N] [explore F] [lambda F] [seeds N] [ratchet] [dry]\n", .{});
     try out.flush();
+    std.process.exit(2);
 }
 
 test {

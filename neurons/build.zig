@@ -92,7 +92,7 @@ const experiments = [_]struct { name: []const u8, what: []const u8, args: []cons
     .{ .name = "shapeproof", .what = "do patch shapes help?", .args = "[dropout] [dry]" },
     .{ .name = "blocksweep", .what = "block size and batch sweeps", .args = "[size|batch] [plain|cpu]" },
     .{ .name = "blockspeed", .what = "time per step of blocks: one thread, the pool, the card", .args = "[fill | profile]" },
-    .{ .name = "selfplay", .what = "self-play rounds on tic-tac-toe, graded by the oracle", .args = "[window N] [games N] [explore F] [lambda F] [ratchet] [dry]" },
+    .{ .name = "selfplay", .what = "self-play rounds on tic-tac-toe, graded by the oracle", .args = "[window N] [games N] [explore F] [lambda F] [seeds N] [ratchet] [dry]" },
     .{ .name = "placecost", .what = "a learned cost model for placement", .args = "collect N | repeat N | fit" },
     .{ .name = "goebel", .what = "the Goebel strip packing from scored parts", .args = "[OUT.csv | formula OUT.csv]" },
 };
