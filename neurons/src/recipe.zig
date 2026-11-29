@@ -198,7 +198,7 @@ pub fn specFor(gpa: Allocator, r: Recipe, loss: spec_mod.Loss, n_in: u32, n_out:
 /// inputs and targets are copied (the caller's stay as they are).
 pub fn train(gpa: Allocator, io: std.Io, r: Recipe, loss: spec_mod.Loss, raw: []const f32, y: []const f32, n_in: u32, n_out: u32, rows: usize, where: Where) !Trained {
     std.debug.assert(raw.len >= rows * n_in and y.len >= rows * n_out);
-    if (r.ensemble == 0 or r.runs == 0 or r.steps == 0) return error.BadValue;
+    if (r.ensemble == 0 or r.runs == 0 or r.steps == 0 or !(r.holdout >= 0 and r.holdout < 1)) return error.BadValue;
     // Written so NaN fails (a NaN rate trained to NaN and saved the model).
     if (!(r.lr > 0 and std.math.isFinite(r.lr))) return error.BadValue;
     try r.optimizer.check();
@@ -206,12 +206,23 @@ pub fn train(gpa: Allocator, io: std.Io, r: Recipe, loss: spec_mod.Loss, raw: []
     const nets = @max(r.ensemble, r.runs);
     // Fourier bands would scatter a grid's cells: one or the other.
     if (r.grid != null and r.fourier > 0) return error.FourierOnGrid;
-    var enc = try data.Encoding.fit(gpa, n_in, r.fourier, raw, rows);
-    errdefer enc.deinit(gpa);
-    const x = try enc.applyAll(gpa, raw, rows);
-    errdefer gpa.free(x);
+    // Shuffled and split here, not in fit, so the Fourier ranges come from
+    // the training part only (they were measured on every row, the
+    // held-back ones included). The same seed and generator as fit's
+    // shuffle: the rows land in the same order as before.
+    const raw_s = try gpa.dupe(f32, raw[0 .. rows * n_in]);
+    defer gpa.free(raw_s);
     const ys = try gpa.dupe(f32, y[0 .. rows * n_out]);
     errdefer gpa.free(ys);
+    if (r.shuffle) {
+        var prng: std.Random.DefaultPrng = .init(r.shuffle_seed orelse r.seed);
+        data.shuffle(prng.random(), raw_s, ys, n_in, n_out, rows);
+    }
+    const part = data.split(raw_s, ys, n_in, n_out, rows, r.holdout);
+    var enc = try data.Encoding.fit(gpa, n_in, r.fourier, part.train_x, part.train_rows);
+    errdefer enc.deinit(gpa);
+    const x = try enc.applyAll(gpa, raw_s, rows);
+    errdefer gpa.free(x);
     const s = try specFor(gpa, r, loss, n_in, n_out);
     const layers = @constCast(s.layers);
     errdefer gpa.free(layers);
@@ -227,8 +238,7 @@ pub fn train(gpa: Allocator, io: std.Io, r: Recipe, loss: spec_mod.Loss, raw: []
     const rep = try fit_mod.fit(gpa, &t, x, ys, rows, .{
         .steps = r.steps,
         .batch = r.batch,
-        .shuffle = r.shuffle,
-        .seed = r.shuffle_seed orelse r.seed,
+        .shuffle = false, // done above
         .holdout = r.holdout,
         .check_every = r.check_every,
         .patience = r.patience,
