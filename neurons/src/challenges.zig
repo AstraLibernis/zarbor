@@ -59,6 +59,8 @@ pub const Job = struct {
     /// Read the first block's patch off each trained seed (conv.weightMap,
     /// then conv.maskFrom at this share of the largest) into `Outcome.mask`.
     read_mask: ?f64 = null,
+    /// Where its seeds train (runner.Task.on).
+    on: runner.Pin = .auto,
 };
 
 /// One finished seed of a `runMany` job.
@@ -84,7 +86,7 @@ pub fn runMany(gpa: Allocator, io: std.Io, jobs: []const Job, seeds: usize, out:
     for (tasks, jobs) |*t, j| {
         var r = j.recipe;
         if (r.grid == null) r.grid = j.set.grid;
-        t.* = .{ .recipe = r, .loss = j.set.loss(), .raw = j.set.x, .y = j.set.y, .n_in = j.set.inputs, .n_out = j.set.outputs, .rows = j.set.challenge.rows, .seeds = seeds };
+        t.* = .{ .recipe = r, .loss = j.set.loss(), .raw = j.set.x, .y = j.set.y, .n_in = j.set.inputs, .n_out = j.set.outputs, .rows = j.set.challenge.rows, .seeds = seeds, .on = j.on };
     }
     const Ctx = struct {
         jobs: []const Job,

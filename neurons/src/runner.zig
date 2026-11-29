@@ -44,7 +44,13 @@ pub const Task = struct {
     n_out: u32,
     rows: usize,
     seeds: usize,
+    /// Where its seeds train. `auto`: placed by trial, and moved by
+    /// stealing and backups. `card` / `cpu`: only there, never moved, so
+    /// its times compare with other runs pinned to the same side.
+    on: Pin = .auto,
 };
+
+pub const Pin = enum { auto, card, cpu };
 
 /// Called once per finished seed, from a worker thread (results from
 /// different calls may arrive at once: write each to its own slot). The
@@ -187,7 +193,13 @@ fn plan(gpa: Allocator, tasks: []const Task, state: []const TaskState, threads: 
         }
         const card_time = st.card_ns * steps * (if (grouped(tasks[ti], groups)) 1 else seeds);
         const card_end = if (std.math.isNan(card_time)) std.math.inf(f64) else card_free + card_time;
-        if (card_plan and card_end < cpu_end) {
+        const to_card = switch (tasks[ti].on) {
+            .auto => card_plan and card_end < cpu_end,
+            // No card time: no card, or one that cannot train this network.
+            .card => if (std.math.isNan(card_time)) return error.CannotPinToCard else true,
+            .cpu => false,
+        };
+        if (to_card) {
             card_free = card_end;
             try card_list.append(gpa, ti);
         } else {
@@ -266,7 +278,7 @@ const Shared = struct {
             i -= 1;
             const ti = sh.cpu_list[i];
             // A task the card cannot train has no card time (NaN).
-            if (std.math.isNan(sh.state[ti].card_ns)) continue;
+            if (std.math.isNan(sh.state[ti].card_ns) or sh.tasks[ti].on == .cpu) continue;
             if (sh.left(ti) > 0) return sh.take(ti, sh.cardCount(ti));
         }
         return null;
@@ -322,6 +334,7 @@ const Shared = struct {
             if (!eligible(s)) continue;
             const ti = s.claim.task;
             const task = sh.tasks[ti];
+            if (task.on == .cpu) continue;
             // Start groups at their lowest seed only.
             if (grouped(task, sh.groups) and s.claim.first > 0 and sh.slotOf(ti, s.claim.first - 1) != null) continue;
             var g: CardRace = .{ .task = ti, .first = s.claim.first };
@@ -418,6 +431,7 @@ const Shared = struct {
         while (i > 0) {
             i -= 1;
             const ti = sh.card_list[i];
+            if (sh.tasks[ti].on == .card) continue;
             if (sh.left(ti) > 0) return sh.take(ti, 1);
         }
         return null;
@@ -1056,4 +1070,50 @@ test "tasks the card cannot train (unshared blocks) all run on CPU threads, even
             if (all_local or ti == 1) try std.testing.expect(!out.card[ti][si]);
         };
     };
+}
+
+test "pinned tasks train only where they are pinned, even with stealing and backups forced" {
+    const a = std.testing.allocator;
+    const dev: ?*vulkan.Device = vulkan.Device.init(a) catch null;
+    defer if (dev) |d| d.deinit(a);
+    if (dev == null) return error.SkipZigTest;
+    const rows = 40;
+    var x: [rows * 3]f32 = undefined;
+    var y: [rows]f32 = undefined;
+    var prng: std.Random.DefaultPrng = .init(9);
+    for (&x) |*v| v.* = prng.random().float(f32);
+    for (&y, 0..) |*v, i| v.* = x[i * 3] - x[i * 3 + 1];
+    const Out = struct {
+        seen: [4][3]std.atomic.Value(u32) = @splat(@splat(.init(0))),
+        card: [4][3]bool = @splat(@splat(false)),
+        fn done(ptr: *anyopaque, ti: usize, si: usize, _: *const recipe.Trained, on_card: bool) void {
+            const o: *@This() = @ptrCast(@alignCast(ptr));
+            o.card[ti][si] = on_card;
+            _ = o.seen[ti][si].fetchAdd(1, .monotonic);
+        }
+    };
+    const pins = [4]Pin{ .card, .cpu, .card, .cpu };
+    var tasks: [4]Task = undefined;
+    for (&tasks, pins, 0..) |*t, pin, i| {
+        // CPU-pinned tasks long, on one thread: the idle card would race
+        // them, and would take their unstarted seeds, if pins were ignored.
+        const r: recipe.Recipe = .{ .layers = &.{8}, .steps = if (pin == .cpu) 3000 else 200, .batch = 8, .check_every = 50, .seed = 5 * i };
+        t.* = .{ .recipe = r, .loss = .mse, .raw = &x, .y = &y, .n_in = 3, .n_out = 1, .rows = rows, .seeds = 3, .on = pin };
+    }
+    for ([_]bool{ true, false }) |card_plan| {
+        var out: Out = .{};
+        const st = try run(a, std.testing.io, &tasks, &out, Out.done, .{ .threads = 1, .device = dev, .backup_gain = std.math.inf(f64), .card_plan = card_plan });
+        try std.testing.expectEqual(0, st.failed);
+        for (0..4) |ti| for (0..3) |si| {
+            try std.testing.expectEqual(1, out.seen[ti][si].load(.monotonic));
+            try std.testing.expectEqual(pins[ti] == .card, out.card[ti][si]);
+        };
+    }
+    // Pinned to a card that cannot train it (unshared blocks): refused.
+    const g: spec_mod.Grid = .{ .h = 1, .w = 3, .c = 1 };
+    var y3: [rows * 3]f32 = undefined;
+    @memcpy(&y3, &x);
+    var local = [1]Task{.{ .recipe = .{ .layers = &.{}, .blocks = &.{2}, .grid = g, .block_shared = false, .steps = 100, .batch = 8, .check_every = 50 }, .loss = .mse, .raw = &x, .y = &y3, .n_in = 3, .n_out = 3, .rows = rows, .seeds = 1, .on = .card }};
+    var out: Out = .{};
+    try std.testing.expectError(error.CannotPinToCard, run(a, std.testing.io, &local, &out, Out.done, .{ .threads = 1, .device = dev }));
 }
