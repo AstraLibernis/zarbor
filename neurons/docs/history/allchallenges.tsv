@@ -95,3 +95,147 @@ date	commit	dirty	challenge	variant	setting	seeds	score	worst	boards_right	secs	
 2026-11-25 20:34 UTC	033eb13	no	rule: wind	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.540	23.0
 2026-11-25 20:34 UTC	033eb13	no	rule: wind	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.598	18.1
 2026-11-25 20:34 UTC	033eb13	no	rule: wind	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.550	25.3
+2026-11-29 22:10 UTC	75cbf1a	yes	spirals 3 arms	before	defaults (ReLU 64,64)	3	0.999533	0.999400	0.000000	2.347	20.1
+2026-11-29 22:10 UTC	75cbf1a	yes	spirals 3 arms	fast	fourier 3	3	0.999133	0.998800	0.000000	3.726	18.3
+2026-11-29 22:10 UTC	75cbf1a	yes	spirals 3 arms	best	fourier 3, patience 50	3	0.999133	0.998800	0.000000	4.081	25.6
+2026-11-29 22:10 UTC	75cbf1a	yes	spirals 8 arms	before	defaults (ReLU 64,64)	3	0.997000	0.996600	0.000000	2.445	20.1
+2026-11-29 22:10 UTC	75cbf1a	yes	spirals 8 arms	fast	fourier 3	3	0.999667	0.999600	0.000000	5.157	18.3
+2026-11-29 22:10 UTC	75cbf1a	yes	spirals 8 arms	best	fourier 3, patience 50	3	0.999667	0.999600	0.000000	5.098	25.6
+2026-11-29 22:10 UTC	75cbf1a	yes	maze 8	before	fourier 3, 128x3, cosine	3	1.000000	1.000000	0.000000	11.959	20.1
+2026-11-29 22:10 UTC	75cbf1a	yes	maze 8	fast	fourier 3, 64x2, cosine	3	1.000000	1.000000	0.000000	4.789	18.3
+2026-11-29 22:10 UTC	75cbf1a	yes	maze 8	best	fourier 3, 128x4, cosine, patience 50	3	1.000000	1.000000	0.000000	5.196	25.6
+2026-11-29 22:10 UTC	75cbf1a	yes	maze 16	before	fourier 3, 128x3, cosine	3	0.999082	0.997245	0.000000	11.858	20.1
+2026-11-29 22:10 UTC	75cbf1a	yes	maze 16	fast	fourier 3, 64x2, cosine	3	0.999694	0.999082	0.000000	4.298	18.3
+2026-11-29 22:10 UTC	75cbf1a	yes	maze 16	best	fourier 3, 128x4, cosine, patience 50	3	1.000000	1.000000	0.000000	4.965	25.6
+2026-11-29 22:10 UTC	75cbf1a	yes	galaxy 2	before	fourier 3, 128x3, cosine	3	0.999209	0.999103	0.000000	19.211	20.1
+2026-11-29 22:10 UTC	75cbf1a	yes	galaxy 2	fast	fourier 3, 128x3, cosine	3	0.999178	0.999103	0.000000	11.381	18.3
+2026-11-29 22:10 UTC	75cbf1a	yes	galaxy 2	best	fourier 3, 128x4, cosine, patience 50	3	0.999406	0.999254	0.000000	20.554	25.6
+2026-11-29 22:10 UTC	75cbf1a	yes	galaxy 8	before	fourier 3, 128x3, cosine	3	0.983221	0.982216	0.000000	17.244	20.1
+2026-11-29 22:10 UTC	75cbf1a	yes	galaxy 8	fast	fourier 3, 128x3, cosine	3	0.983221	0.982216	0.000000	17.624	18.3
+2026-11-29 22:10 UTC	75cbf1a	yes	galaxy 8	best	fourier 3, 128x4, cosine, patience 50	3	0.985860	0.984972	0.000000	23.129	25.6
+2026-11-29 22:10 UTC	75cbf1a	yes	noisy 3 (300 rows)	before	sigmoid, ensemble 4	3	0.947805	0.940127	0.000000	0.546	20.1
+2026-11-29 22:10 UTC	75cbf1a	yes	noisy 3 (300 rows)	fast	softplus, one layer of 64	3	0.952487	0.951780	0.000000	1.042	18.3
+2026-11-29 22:10 UTC	75cbf1a	yes	noisy 3 (300 rows)	best	sigmoid, ensemble 4, one layer of 64	3	0.954807	0.954049	0.000000	3.307	25.6
+2026-11-29 22:10 UTC	75cbf1a	yes	smooth 20 (20k rows)	before	softplus, fourier 3, ensemble 4	3	0.999941	0.999919	0.000000	2.488	20.1
+2026-11-29 22:10 UTC	75cbf1a	yes	smooth 20 (20k rows)	fast	softplus, fourier 3, ensemble 4	3	0.999941	0.999919	0.000000	2.417	18.3
+2026-11-29 22:10 UTC	75cbf1a	yes	smooth 20 (20k rows)	best	softplus, fourier 3, ensemble 4, patience 50	3	0.999941	0.999919	0.000000	2.433	25.6
+2026-11-29 22:10 UTC	75cbf1a	yes	life 8x8	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.287	20.1
+2026-11-29 22:10 UTC	75cbf1a	yes	life 8x8	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	4.187	18.3
+2026-11-29 22:10 UTC	75cbf1a	yes	life 8x8	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	1.162	25.6
+2026-11-29 22:10 UTC	75cbf1a	yes	life 16x16	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	13.533	20.1
+2026-11-29 22:10 UTC	75cbf1a	yes	life 16x16	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.447	18.3
+2026-11-29 22:10 UTC	75cbf1a	yes	life 16x16	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	16.223	25.6
+2026-11-29 22:10 UTC	75cbf1a	yes	life 32x32	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	1.349	20.1
+2026-11-29 22:10 UTC	75cbf1a	yes	life 32x32	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	1.393	18.3
+2026-11-29 22:10 UTC	75cbf1a	yes	life 32x32	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	1.389	25.6
+2026-11-29 22:10 UTC	75cbf1a	yes	rule: square (Life)	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	5.950	20.1
+2026-11-29 22:10 UTC	75cbf1a	yes	rule: square (Life)	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.297	18.3
+2026-11-29 22:10 UTC	75cbf1a	yes	rule: square (Life)	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	6.667	25.6
+2026-11-29 22:10 UTC	75cbf1a	yes	rule: plus	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.285	20.1
+2026-11-29 22:10 UTC	75cbf1a	yes	rule: plus	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.290	18.3
+2026-11-29 22:10 UTC	75cbf1a	yes	rule: plus	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	6.112	25.6
+2026-11-29 22:10 UTC	75cbf1a	yes	rule: x	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.290	20.1
+2026-11-29 22:10 UTC	75cbf1a	yes	rule: x	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	3.496	18.3
+2026-11-29 22:10 UTC	75cbf1a	yes	rule: x	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	7.104	25.6
+2026-11-29 22:10 UTC	75cbf1a	yes	rule: star, reach 2	before	blocks 8,8, batch 16	3	0.999997	0.999990	0.999667	0.289	20.1
+2026-11-29 22:10 UTC	75cbf1a	yes	rule: star, reach 2	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	4.584	18.3
+2026-11-29 22:10 UTC	75cbf1a	yes	rule: star, reach 2	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	6.041	25.6
+2026-11-29 22:10 UTC	75cbf1a	yes	rule: wind	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.285	20.1
+2026-11-29 22:10 UTC	75cbf1a	yes	rule: wind	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	5.235	18.3
+2026-11-29 22:10 UTC	75cbf1a	yes	rule: wind	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	4.872	25.6
+2026-11-29 22:15 UTC	75cbf1a	yes	spirals 3 arms	before	defaults (ReLU 64,64)	3	0.999533	0.999400	0.000000	2.426	20.0
+2026-11-29 22:15 UTC	75cbf1a	yes	spirals 3 arms	fast	fourier 3	3	0.999000	0.998400	0.000000	1.704	18.2
+2026-11-29 22:15 UTC	75cbf1a	yes	spirals 3 arms	best	fourier 3, patience 50	3	0.999133	0.998800	0.000000	2.125	24.5
+2026-11-29 22:15 UTC	75cbf1a	yes	spirals 8 arms	before	defaults (ReLU 64,64)	3	0.997000	0.996600	0.000000	2.449	20.0
+2026-11-29 22:15 UTC	75cbf1a	yes	spirals 8 arms	fast	fourier 3	3	0.999667	0.999600	0.000000	4.282	18.2
+2026-11-29 22:15 UTC	75cbf1a	yes	spirals 8 arms	best	fourier 3, patience 50	3	0.999667	0.999600	0.000000	5.311	24.5
+2026-11-29 22:15 UTC	75cbf1a	yes	maze 8	before	fourier 3, 128x3, cosine	3	1.000000	1.000000	0.000000	12.194	20.0
+2026-11-29 22:15 UTC	75cbf1a	yes	maze 8	fast	fourier 3, 64x2, cosine	3	1.000000	1.000000	0.000000	3.658	18.2
+2026-11-29 22:15 UTC	75cbf1a	yes	maze 8	best	fourier 3, 128x4, cosine, patience 50	3	1.000000	1.000000	0.000000	5.078	24.5
+2026-11-29 22:15 UTC	75cbf1a	yes	maze 16	before	fourier 3, 128x3, cosine	3	0.999082	0.997245	0.000000	10.918	20.0
+2026-11-29 22:15 UTC	75cbf1a	yes	maze 16	fast	fourier 3, 64x2, cosine	3	0.999694	0.999082	0.000000	4.206	18.2
+2026-11-29 22:15 UTC	75cbf1a	yes	maze 16	best	fourier 3, 128x4, cosine, patience 50	3	1.000000	1.000000	0.000000	14.617	24.5
+2026-11-29 22:15 UTC	75cbf1a	yes	galaxy 2	before	fourier 3, 128x3, cosine	3	0.999209	0.999103	0.000000	17.166	20.0
+2026-11-29 22:15 UTC	75cbf1a	yes	galaxy 2	fast	fourier 3, 128x3, cosine	3	0.999221	0.999166	0.000000	5.223	18.2
+2026-11-29 22:15 UTC	75cbf1a	yes	galaxy 2	best	fourier 3, 128x4, cosine, patience 50	3	0.999406	0.999254	0.000000	22.762	24.5
+2026-11-29 22:15 UTC	75cbf1a	yes	galaxy 8	before	fourier 3, 128x3, cosine	3	0.983221	0.982216	0.000000	17.026	20.0
+2026-11-29 22:15 UTC	75cbf1a	yes	galaxy 8	fast	fourier 3, 128x3, cosine	3	0.983221	0.982216	0.000000	16.529	18.2
+2026-11-29 22:15 UTC	75cbf1a	yes	galaxy 8	best	fourier 3, 128x4, cosine, patience 50	3	0.985860	0.984972	0.000000	21.410	24.5
+2026-11-29 22:15 UTC	75cbf1a	yes	noisy 3 (300 rows)	before	sigmoid, ensemble 4	3	0.947805	0.940127	0.000000	0.569	20.0
+2026-11-29 22:15 UTC	75cbf1a	yes	noisy 3 (300 rows)	fast	softplus, one layer of 64	3	0.952487	0.951780	0.000000	0.959	18.2
+2026-11-29 22:15 UTC	75cbf1a	yes	noisy 3 (300 rows)	best	sigmoid, ensemble 4, one layer of 64	3	0.954807	0.954049	0.000000	3.246	24.5
+2026-11-29 22:15 UTC	75cbf1a	yes	smooth 20 (20k rows)	before	softplus, fourier 3, ensemble 4	3	0.999941	0.999919	0.000000	2.440	20.0
+2026-11-29 22:15 UTC	75cbf1a	yes	smooth 20 (20k rows)	fast	softplus, fourier 3, ensemble 4	3	0.999941	0.999919	0.000000	2.404	18.2
+2026-11-29 22:15 UTC	75cbf1a	yes	smooth 20 (20k rows)	best	softplus, fourier 3, ensemble 4, patience 50	3	0.999941	0.999919	0.000000	2.440	24.5
+2026-11-29 22:15 UTC	75cbf1a	yes	life 8x8	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.271	20.0
+2026-11-29 22:15 UTC	75cbf1a	yes	life 8x8	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.256	18.2
+2026-11-29 22:15 UTC	75cbf1a	yes	life 8x8	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	3.727	24.5
+2026-11-29 22:15 UTC	75cbf1a	yes	life 16x16	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	12.565	20.0
+2026-11-29 22:15 UTC	75cbf1a	yes	life 16x16	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	16.276	18.2
+2026-11-29 22:15 UTC	75cbf1a	yes	life 16x16	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.456	24.5
+2026-11-29 22:15 UTC	75cbf1a	yes	life 32x32	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	1.380	20.0
+2026-11-29 22:15 UTC	75cbf1a	yes	life 32x32	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	1.380	18.2
+2026-11-29 22:15 UTC	75cbf1a	yes	life 32x32	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	1.391	24.5
+2026-11-29 22:15 UTC	75cbf1a	yes	rule: square (Life)	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	4.834	20.0
+2026-11-29 22:15 UTC	75cbf1a	yes	rule: square (Life)	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	5.890	18.2
+2026-11-29 22:15 UTC	75cbf1a	yes	rule: square (Life)	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	6.700	24.5
+2026-11-29 22:15 UTC	75cbf1a	yes	rule: plus	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	3.212	20.0
+2026-11-29 22:15 UTC	75cbf1a	yes	rule: plus	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	5.729	18.2
+2026-11-29 22:15 UTC	75cbf1a	yes	rule: plus	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	5.115	24.5
+2026-11-29 22:15 UTC	75cbf1a	yes	rule: x	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.309	20.0
+2026-11-29 22:15 UTC	75cbf1a	yes	rule: x	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	5.298	18.2
+2026-11-29 22:15 UTC	75cbf1a	yes	rule: x	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	5.452	24.5
+2026-11-29 22:15 UTC	75cbf1a	yes	rule: star, reach 2	before	blocks 8,8, batch 16	3	0.999997	0.999990	0.999667	0.256	20.0
+2026-11-29 22:15 UTC	75cbf1a	yes	rule: star, reach 2	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	5.278	18.2
+2026-11-29 22:15 UTC	75cbf1a	yes	rule: star, reach 2	best	blocks 8,8, batch 16	3	0.999997	0.999990	0.999667	0.316	24.5
+2026-11-29 22:15 UTC	75cbf1a	yes	rule: wind	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.298	20.0
+2026-11-29 22:15 UTC	75cbf1a	yes	rule: wind	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	6.541	18.2
+2026-11-29 22:15 UTC	75cbf1a	yes	rule: wind	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.308	24.5
+2026-11-29 22:16 UTC	75cbf1a	yes	spirals 3 arms	before	defaults (ReLU 64,64)	3	0.999533	0.999400	0.000000	2.742	19.0
+2026-11-29 22:16 UTC	75cbf1a	yes	spirals 3 arms	fast	fourier 3	3	0.999133	0.998800	0.000000	3.932	17.4
+2026-11-29 22:16 UTC	75cbf1a	yes	spirals 3 arms	best	fourier 3, patience 50	3	0.999133	0.998800	0.000000	4.440	25.3
+2026-11-29 22:16 UTC	75cbf1a	yes	spirals 8 arms	before	defaults (ReLU 64,64)	3	0.996067	0.995200	0.000000	3.754	19.0
+2026-11-29 22:16 UTC	75cbf1a	yes	spirals 8 arms	fast	fourier 3	3	0.999667	0.999600	0.000000	5.358	17.4
+2026-11-29 22:16 UTC	75cbf1a	yes	spirals 8 arms	best	fourier 3, patience 50	3	0.999667	0.999600	0.000000	5.144	25.3
+2026-11-29 22:16 UTC	75cbf1a	yes	maze 8	before	fourier 3, 128x3, cosine	3	1.000000	1.000000	0.000000	10.885	19.0
+2026-11-29 22:16 UTC	75cbf1a	yes	maze 8	fast	fourier 3, 64x2, cosine	3	1.000000	1.000000	0.000000	4.715	17.4
+2026-11-29 22:16 UTC	75cbf1a	yes	maze 8	best	fourier 3, 128x4, cosine, patience 50	3	1.000000	1.000000	0.000000	5.068	25.3
+2026-11-29 22:16 UTC	75cbf1a	yes	maze 16	before	fourier 3, 128x3, cosine	3	0.999082	0.997245	0.000000	12.604	19.0
+2026-11-29 22:16 UTC	75cbf1a	yes	maze 16	fast	fourier 3, 64x2, cosine	3	0.999694	0.999082	0.000000	5.355	17.4
+2026-11-29 22:16 UTC	75cbf1a	yes	maze 16	best	fourier 3, 128x4, cosine, patience 50	3	1.000000	1.000000	0.000000	4.948	25.3
+2026-11-29 22:16 UTC	75cbf1a	yes	galaxy 2	before	fourier 3, 128x3, cosine	3	0.999209	0.999103	0.000000	16.498	19.0
+2026-11-29 22:16 UTC	75cbf1a	yes	galaxy 2	fast	fourier 3, 128x3, cosine	3	0.999221	0.999166	0.000000	5.234	17.4
+2026-11-29 22:16 UTC	75cbf1a	yes	galaxy 2	best	fourier 3, 128x4, cosine, patience 50	3	0.999406	0.999254	0.000000	23.823	25.3
+2026-11-29 22:16 UTC	75cbf1a	yes	galaxy 8	before	fourier 3, 128x3, cosine	3	0.983221	0.982216	0.000000	16.942	19.0
+2026-11-29 22:16 UTC	75cbf1a	yes	galaxy 8	fast	fourier 3, 128x3, cosine	3	0.983221	0.982216	0.000000	14.881	17.4
+2026-11-29 22:16 UTC	75cbf1a	yes	galaxy 8	best	fourier 3, 128x4, cosine, patience 50	3	0.985860	0.984972	0.000000	20.669	25.3
+2026-11-29 22:16 UTC	75cbf1a	yes	noisy 3 (300 rows)	before	sigmoid, ensemble 4	3	0.947805	0.940127	0.000000	0.532	19.0
+2026-11-29 22:16 UTC	75cbf1a	yes	noisy 3 (300 rows)	fast	softplus, one layer of 64	3	0.952487	0.951780	0.000000	1.094	17.4
+2026-11-29 22:16 UTC	75cbf1a	yes	noisy 3 (300 rows)	best	sigmoid, ensemble 4, one layer of 64	3	0.954807	0.954049	0.000000	3.594	25.3
+2026-11-29 22:16 UTC	75cbf1a	yes	smooth 20 (20k rows)	before	softplus, fourier 3, ensemble 4	3	0.999941	0.999919	0.000000	2.427	19.0
+2026-11-29 22:16 UTC	75cbf1a	yes	smooth 20 (20k rows)	fast	softplus, fourier 3, ensemble 4	3	0.999941	0.999919	0.000000	2.415	17.4
+2026-11-29 22:16 UTC	75cbf1a	yes	smooth 20 (20k rows)	best	softplus, fourier 3, ensemble 4, patience 50	3	0.999941	0.999919	0.000000	2.483	25.3
+2026-11-29 22:16 UTC	75cbf1a	yes	life 8x8	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.265	19.0
+2026-11-29 22:16 UTC	75cbf1a	yes	life 8x8	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	4.525	17.4
+2026-11-29 22:16 UTC	75cbf1a	yes	life 8x8	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	4.330	25.3
+2026-11-29 22:16 UTC	75cbf1a	yes	life 16x16	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.449	19.0
+2026-11-29 22:16 UTC	75cbf1a	yes	life 16x16	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	14.174	17.4
+2026-11-29 22:16 UTC	75cbf1a	yes	life 16x16	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	15.120	25.3
+2026-11-29 22:16 UTC	75cbf1a	yes	life 32x32	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	1.446	19.0
+2026-11-29 22:16 UTC	75cbf1a	yes	life 32x32	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	1.384	17.4
+2026-11-29 22:16 UTC	75cbf1a	yes	life 32x32	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	1.383	25.3
+2026-11-29 22:16 UTC	75cbf1a	yes	rule: square (Life)	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	6.435	19.0
+2026-11-29 22:16 UTC	75cbf1a	yes	rule: square (Life)	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.291	17.4
+2026-11-29 22:16 UTC	75cbf1a	yes	rule: square (Life)	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	6.624	25.3
+2026-11-29 22:16 UTC	75cbf1a	yes	rule: plus	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	6.514	19.0
+2026-11-29 22:16 UTC	75cbf1a	yes	rule: plus	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.302	17.4
+2026-11-29 22:16 UTC	75cbf1a	yes	rule: plus	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	5.878	25.3
+2026-11-29 22:16 UTC	75cbf1a	yes	rule: x	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.304	19.0
+2026-11-29 22:16 UTC	75cbf1a	yes	rule: x	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.297	17.4
+2026-11-29 22:16 UTC	75cbf1a	yes	rule: x	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	5.132	25.3
+2026-11-29 22:16 UTC	75cbf1a	yes	rule: star, reach 2	before	blocks 8,8, batch 16	3	0.999997	0.999990	0.999667	0.299	19.0
+2026-11-29 22:16 UTC	75cbf1a	yes	rule: star, reach 2	fast	blocks 8,8, batch 16	3	0.999997	0.999990	0.999667	1.956	17.4
+2026-11-29 22:16 UTC	75cbf1a	yes	rule: star, reach 2	best	blocks 8,8, batch 16	3	0.999997	0.999990	0.999667	0.291	25.3
+2026-11-29 22:16 UTC	75cbf1a	yes	rule: wind	before	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.302	19.0
+2026-11-29 22:16 UTC	75cbf1a	yes	rule: wind	fast	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	4.282	17.4
+2026-11-29 22:16 UTC	75cbf1a	yes	rule: wind	best	blocks 8,8, batch 16	3	1.000000	1.000000	1.000000	0.291	25.3
