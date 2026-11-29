@@ -9,21 +9,26 @@
 //! bold; then each problem's best value of every knob. Runs go through
 //! `challenges.runMany` (zneuro.runner: CPU threads and the card).
 //!
-//!   zig build gradients -Doptimize=ReleaseFast [-- KNOB]
+//!   zig build experiments, then:
+//!   zig-out/bin/gradients [KNOB]        one knob (part of its name) or all
+//!   zig-out/bin/gradients matrix        every option against the baseline,
+//!                                       marked better / worse (matrix.zig)
 //!   zig-out/bin/gradients combo [dry]   speed x accuracy, settings combined,
 //!                                       saved to docs/history (combo.zig)
 
 const std = @import("std");
 const zn = @import("zneuro");
 const combo = @import("combo.zig");
+const matrix = @import("matrix.zig");
 
 test {
     _ = combo;
+    _ = matrix;
 }
 const ch = zn.challenges;
 const Recipe = zn.recipe.Recipe;
 
-const problems = [_]ch.Challenge{
+pub const problems = [_]ch.Challenge{
     .{ .kind = .spirals, .level = 3 },
     .{ .kind = .spirals, .level = 8 },
     .{ .kind = .maze, .level = 8 },
@@ -34,7 +39,7 @@ const problems = [_]ch.Challenge{
     .{ .kind = .smooth, .level = 20 },
 };
 
-const base: Recipe = .{ .steps = 30_000, .batch = 64, .patience = 20 };
+pub const base: Recipe = .{ .steps = 30_000, .batch = 64, .patience = 20 };
 
 const Knob = struct {
     name: []const u8,
@@ -151,6 +156,11 @@ pub fn main(init: std.process.Init) !void {
         if (args.len > 3 or (args.len == 3 and !std.mem.eql(u8, args[2], "dry"))) return usage(out);
         return combo.run(init, out, args.len == 3);
     };
+    if (only) |o| if (std.mem.eql(u8, o, "matrix")) {
+        if (args.len > 2) return usage(out);
+        try matrix.run(init, out);
+        return out.flush();
+    };
     if (args.len > 2) return usage(out);
 
     var runs: std.ArrayList(Run) = .empty;
@@ -248,7 +258,7 @@ pub fn main(init: std.process.Init) !void {
 /// Prints how to run it and exits with status 2 (an unknown argument, or a
 /// KNOB that names no knob).
 fn usage(out: *std.Io.Writer) !void {
-    try out.print("usage: gradients [KNOB | combo [dry]]\nKNOB: part of a knob's name, one of:", .{});
+    try out.print("usage: gradients [KNOB | matrix | combo [dry]]\nKNOB: part of a knob's name, one of:", .{});
     for (knobs) |k| try out.print(" \"{s}\"", .{k.name});
     try out.print("\n", .{});
     try out.flush();

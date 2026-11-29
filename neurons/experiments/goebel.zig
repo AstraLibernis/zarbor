@@ -14,7 +14,7 @@
 //! It wins a size when that many fit, so the box holds the record count.
 //! Training uses some k; the test is the k it never saw, between and beyond.
 //!
-//!   zig build goebel -Doptimize=ReleaseFast -- [OUT.csv]
+//!   zig build goebel && zig-out/bin/goebel [OUT.csv | formula OUT.csv]
 //! OUT.csv gets every won packing in zpack's submission format, for
 //! `zpack score OUT.csv --details D.csv` (an independent check).
 

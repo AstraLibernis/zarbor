@@ -6,18 +6,14 @@
 
 test {
     _ = @import("allchallenges.zig");
-    _ = @import("blocks.zig");
     _ = @import("blockspeed.zig");
     _ = @import("blocksweep.zig");
     _ = @import("combo.zig");
     _ = @import("goebel.zig");
     _ = @import("gradients.zig");
     _ = @import("history.zig");
-    _ = @import("l4.zig");
     _ = @import("matrix.zig");
-    _ = @import("patches.zig");
     _ = @import("placecost.zig");
     _ = @import("selfplay.zig");
     _ = @import("shapeproof.zig");
-    _ = @import("shapes.zig");
 }

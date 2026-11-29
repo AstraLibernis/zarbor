@@ -119,7 +119,7 @@ weight decay; SGD with momentum; learning-rate schedules (step, cosine) in
 `zneuro train`. Whether each one helps is measured below, per task.
 
 Measured with `zig build l4 -Doptimize=ReleaseFast -- PATIENCE`
-(experiments/l4.zig): three problems with known answers, each scored on
+(experiments/l4.zig) (retired 2026-11-29; the source is at commit 2c44a36: `git show 2c44a36:experiments/l4.zig`): three problems with known answers, each scored on
 5,000 clean test rows never trained on; the `zneuro train` method (shuffle,
 10% held back, best point kept); one change from the baseline (ReLU 64,64,
 Adam, lr 0.003, batch 32, at most 20,000 steps); mean of 5 seeds.
@@ -189,7 +189,7 @@ measuring.
 ### Harder pictures (2026-11-24, owner: "a spiral with more arms. Or a maze, or like a galaxy")
 
 `zig build shapes -Doptimize=ReleaseFast [-- FIRST_SETTING]`
-(experiments/shapes.zig): 20,000 training points, 5,000 test points, at
+(experiments/shapes.zig) (retired 2026-11-29; the source is at commit 2c44a36: `git show 2c44a36:experiments/shapes.zig`): 20,000 training points, 5,000 test points, at
 most 30,000 steps of 64, 3 seeds. A maze also counts as redrawn when every
 pixel centre is right.
 
@@ -239,7 +239,7 @@ overlap check as the verifier.
 
 ### What helps what: every problem against every option (2026-11-24, owner: "run all our items to see how optimizing helps different issues")
 
-`zig build matrix -Doptimize=ReleaseFast` (experiments/matrix.zig): 8
+`zig-out/bin/gradients matrix` (experiments/matrix.zig; `zig build matrix` before 2026-11-29): 8
 challenges (an easy and a hard picture of each kind, plus the noisy and
 smooth regressions, now `challenges` kinds) against 21 single changes from
 the baseline (ReLU 64,64, Adam, lr 0.003, batch 64, at most 30,000 steps,
@@ -382,7 +382,7 @@ the card since 2026-11-25 (see "Blocks on the card" below). Model file version 3
 
 The test is the Game of Life (`challenges` kind `life`): one generation,
 every cell a two-way choice, scored by cells right and by boards entirely
-right. `zig build blocks -Doptimize=ReleaseFast` (experiments/blocks.zig),
+right. `zig build blocks -Doptimize=ReleaseFast` (experiments/blocks.zig) (retired 2026-11-29; the source is at commit 2c44a36: `git show 2c44a36:experiments/blocks.zig`),
 at most 4000 steps of 64 boards, 1000 test boards, 3 seeds, 537 s:
 
 | network | 8x8 knobs | 8x8 cells / boards | 16x16 cells / boards | 32x32 cells / boards |
@@ -431,7 +431,7 @@ plus, the diagonals, a reach-2 star, and "wind" (rule 110 from the three
 cells above, lopsided).
 
 `zig build patches -Doptimize=ReleaseFast && zig-out/bin/patches`
-(experiments/patches.zig): one block of 16 then a 1x1 output, at most
+(experiments/patches.zig) (retired 2026-11-29; the source is at commit 2c44a36: `git show 2c44a36:experiments/patches.zig`): one block of 16 then a 1x1 output, at most
 3000 steps of 64, 3 seeds, 255 runs in 176 s. Boards entirely right:
 
 | shape (weights used) | square (Life) | plus | x | star, reach 2 | wind |

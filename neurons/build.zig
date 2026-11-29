@@ -43,46 +43,15 @@ pub fn build(b: *std.Build) void {
         .{ .name = "zneuro", .module = fast },
         .{ .name = "build_options", .module = options.createModule() },
     };
-    const l4 = b.addExecutable(.{ .name = "l4", .root_module = experimentModule(b, "experiments/l4.zig", target, .ReleaseFast, exp_imports) });
-    const run_l4 = b.addRunArtifact(l4);
-    run_l4.addPassthruArgs();
-    b.step("l4", "L4 experiment: does each training ability help?").dependOn(&run_l4.step);
-    const shapes = b.addExecutable(.{ .name = "shapes", .root_module = experimentModule(b, "experiments/shapes.zig", target, .ReleaseFast, exp_imports) });
-    const run_shapes = b.addRunArtifact(shapes);
-    run_shapes.addPassthruArgs();
-    b.step("shapes", "Harder pictures: spirals with more arms, mazes, a galaxy").dependOn(&run_shapes.step);
-    const matrix = b.addExecutable(.{ .name = "matrix", .root_module = experimentModule(b, "experiments/matrix.zig", target, .ReleaseFast, exp_imports) });
-    b.step("matrix", "What helps what: every challenge against every option").dependOn(&b.addRunArtifact(matrix).step);
-    const blocks = b.addExecutable(.{ .name = "blocks", .root_module = experimentModule(b, "experiments/blocks.zig", target, .ReleaseFast, exp_imports) });
-    b.step("blocks", "Walls against blocks on the Game of Life").dependOn(&b.addRunArtifact(blocks).step);
-    // Installed, not run: run zig-out/bin/patches directly so its output
-    // streams (the build runner holds a step's output until it exits).
-    const patches = b.addExecutable(.{ .name = "patches", .root_module = experimentModule(b, "experiments/patches.zig", target, .ReleaseFast, exp_imports) });
-    b.step("patches", "Build the patch-shape experiment (run zig-out/bin/patches [maps])").dependOn(&b.addInstallArtifact(patches, .{}).step);
-    const blockspeed = b.addExecutable(.{ .name = "blockspeed", .root_module = experimentModule(b, "experiments/blockspeed.zig", target, .ReleaseFast, exp_imports) });
-    b.step("blockspeed", "Build the block timing tables (run zig-out/bin/blockspeed [fill])").dependOn(&b.addInstallArtifact(blockspeed, .{}).step);
-    const blocksweep = b.addExecutable(.{ .name = "blocksweep", .root_module = experimentModule(b, "experiments/blocksweep.zig", target, .ReleaseFast, exp_imports) });
-    b.step("blocksweep", "Build the block size and batch sweeps (run zig-out/bin/blocksweep [size|batch] [plain|cpu])").dependOn(&b.addInstallArtifact(blocksweep, .{}).step);
-    const allchallenges = b.addExecutable(.{ .name = "allchallenges", .root_module = experimentModule(b, "experiments/allchallenges.zig", target, .ReleaseFast, exp_imports) });
-    b.step("allchallenges", "Build: every challenge through the runner (run zig-out/bin/allchallenges [cpu])").dependOn(&b.addInstallArtifact(allchallenges, .{}).step);
-    const shapeproof = b.addExecutable(.{ .name = "shapeproof", .root_module = experimentModule(b, "experiments/shapeproof.zig", target, .ReleaseFast, exp_imports) });
-    b.step("shapeproof", "Build: do patch shapes help? (run zig-out/bin/shapeproof [dry])").dependOn(&b.addInstallArtifact(shapeproof, .{}).step);
-    const selfplay = b.addExecutable(.{ .name = "selfplay", .root_module = experimentModule(b, "experiments/selfplay.zig", target, .ReleaseFast, exp_imports) });
-    b.step("selfplay", "Build: self-play rounds on tic-tac-toe, graded by the oracle (run zig-out/bin/selfplay [window N] [games N] [explore F] [lambda F] [dry])").dependOn(&b.addInstallArtifact(selfplay, .{}).step);
-    const placecost = b.addExecutable(.{ .name = "placecost", .root_module = experimentModule(b, "experiments/placecost.zig", target, .ReleaseFast, exp_imports) });
-    b.step("placecost", "Build: a learned cost model for placement (run zig-out/bin/placecost collect N | fit)").dependOn(&b.addInstallArtifact(placecost, .{}).step);
-    const gradients = b.addExecutable(.{ .name = "gradients", .root_module = experimentModule(b, "experiments/gradients.zig", target, .ReleaseFast, exp_imports) });
-    b.step("gradients", "Build: each tool swept over a range against every challenge (run zig-out/bin/gradients [KNOB | combo [dry]])").dependOn(&b.addInstallArtifact(gradients, .{}).step);
-    const goebel = b.addExecutable(.{ .name = "goebel", .root_module = experimentModule(b, "experiments/goebel.zig", target, .ReleaseFast, exp_imports) });
-    const run_goebel = b.addRunArtifact(goebel);
-    run_goebel.addPassthruArgs();
-    b.step("goebel", "Build the Göbel strip packing from scored parts").dependOn(&run_goebel.step);
-
-    // Every experiment compiled and installed, none run: checks that an API
-    // change left none of them broken.
+    // Every tool is installed, not run by the build: run zig-out/bin/NAME so
+    // its output streams (the build runner holds a step's output until the
+    // step ends). `zig build NAME` builds one; `zig build experiments` all.
     const all_experiments = b.step("experiments", "Build every experiment without running any (zig-out/bin)");
-    for ([_]*std.Build.Step.Compile{ l4, shapes, matrix, blocks, patches, blockspeed, blocksweep, allchallenges, gradients, goebel, shapeproof, selfplay, placecost }) |e| {
-        all_experiments.dependOn(&b.addInstallArtifact(e, .{}).step);
+    for (experiments) |e| {
+        const tool = b.addExecutable(.{ .name = e.name, .root_module = experimentModule(b, b.fmt("experiments/{s}.zig", .{e.name}), target, .ReleaseFast, exp_imports) });
+        const install = b.addInstallArtifact(tool, .{});
+        b.step(e.name, b.fmt("Build: {s} (run zig-out/bin/{s} {s})", .{ e.what, e.name, e.args })).dependOn(&install.step);
+        all_experiments.dependOn(&install.step);
     }
 
     // GPU tests open the real card and skip when there is none. In Debug the
@@ -115,6 +84,18 @@ pub fn build(b: *std.Build) void {
     run_cap.has_side_effects = true;
     b.step("capability", "The capability gate: train real problems, check measured abilities (ReleaseFast)").dependOn(&run_cap.step);
 }
+
+/// The measuring tools in experiments/, one executable each.
+const experiments = [_]struct { name: []const u8, what: []const u8, args: []const u8 }{
+    .{ .name = "allchallenges", .what = "every challenge through the runner", .args = "[cpu]" },
+    .{ .name = "gradients", .what = "each knob swept against every challenge; matrix; combined settings", .args = "[KNOB | matrix | combo [dry]]" },
+    .{ .name = "shapeproof", .what = "do patch shapes help?", .args = "[dropout] [dry]" },
+    .{ .name = "blocksweep", .what = "block size and batch sweeps", .args = "[size|batch] [plain|cpu]" },
+    .{ .name = "blockspeed", .what = "time per step of blocks: one thread, the pool, the card", .args = "[fill | profile]" },
+    .{ .name = "selfplay", .what = "self-play rounds on tic-tac-toe, graded by the oracle", .args = "[window N] [games N] [explore F] [lambda F] [ratchet] [dry]" },
+    .{ .name = "placecost", .what = "a learned cost model for placement", .args = "collect N | repeat N | fit" },
+    .{ .name = "goebel", .what = "the Goebel strip packing from scored parts", .args = "[OUT.csv | formula OUT.csv]" },
+};
 
 /// An experiment's root module: `path` with zneuro and build_options.
 fn experimentModule(b: *std.Build, path: []const u8, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, imports: []const std.Build.Module.Import) *std.Build.Module {

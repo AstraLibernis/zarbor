@@ -37,7 +37,11 @@ usage and exits 2.
 | `shapeproof [dry]` | do patch shapes help, against learning what to ignore, more neurons, unshared weights, walls (grid rules, 2-50 boards) | `shapeproof.tsv` |
 | `shapeproof dropout [dry]` | shapes against dropout on one challenge from 1 to 200 boards | `shapeproof-dropout.tsv` |
 | `blockspeed [fill \| profile]` | time per step of blocks on one thread, the pool and the card; `profile`: GPU time per kernel | (docs/measurements.md) |
-| `gradients [KNOB]`, `matrix` | one setting at a time against every problem | (docs/PLAN.md) |
+| `gradients [KNOB]`, `gradients matrix` | one setting at a time against every problem | (docs/PLAN.md) |
+| `blocksweep [size\|batch] [plain\|cpu]` | block sizes and batches on the grid rules | (docs/PLAN.md) |
+| `selfplay [ratchet] [dry]` | tic-tac-toe self-play rounds to a ceiling, graded by the oracle | `selfplay-two.tsv` |
+| `placecost collect N \| repeat N \| fit` | job shapes timed as the runner does; a cost model fitted on them | `placecost-shapes.tsv` |
+| `goebel [OUT.csv]` | can a network build the Göbel square packing from scored parts | |
 
 ## Try it on a problem with a known answer
 
@@ -57,7 +61,7 @@ Kinds: spirals, maze, galaxy, noisy, smooth, life, rule (`src/challenges.zig`); 
 
 Every `zneuro train` option works here too: try a setting on a challenge
 first, then use it on your own data. Measured over every challenge and
-option (`zig build matrix`, docs/PLAN.md), the kind of data decides. "Fast"
+option (`gradients matrix`, docs/PLAN.md), the kind of data decides. "Fast"
 and "best" come from the speed x accuracy fronts of `gradients combo`
 (settings combined, seconds per run measured on CPU threads all busy, at
 `--batch 64 --steps 30000`; history in docs/history/gradients-combo.tsv):
@@ -117,7 +121,7 @@ const zneuro = b.dependency("zneuro", .{ .target = target, .optimize = optimize 
 | The whole training path in one call: encode, build, fit, keep what predicting needs | `recipe.train` (`Recipe`, `Trained`) | every problem: what `zneuro train` and `challenge` use |
 | Input encoding: scaled inputs plus Fourier bands, kept in the model | `data.Encoding` | fine detail from few inputs (pictures, mazes, positions) |
 | Problems with known answers and exact scores, as ladders (spirals, maze, galaxy, noisy, smooth, life, rule); games, grammar, graphs and algorithms tested on every input (tictactoe, brackets, connect, parity, sorting) | `challenges`, `checkable` | trying a setting; the capability gate |
-| Many settings x seeds on every CPU thread and the card at once: placed by trial, planned for the finish, idle card races slow CPU runs | `runner.run`, `challenges.runMany` (`Job`, `Outcome`) | sweeps and experiments (all of `experiments/` use it) |
+| Many settings x seeds on every CPU thread and the card at once: placed by trial, planned for the finish, idle card races slow CPU runs | `runner.run`, `challenges.runMany` (`Job`, `Outcome`) | sweeps and experiments (allchallenges, gradients, matrix, combo, shapeproof, blocksweep) |
 | Several independent runs as one population (each stops and keeps its best on its own; run p equals a lone run with seed + p) | `Recipe.runs`, `shuffle_seed`, `Trained.member`; `fit` `independent` | filling the card with seeds instead of a bigger batch |
 | Score rows where the trainer runs (card: its own big batch; CPU: the pool) | `Trainer.setEvalData`, `evalLoss` | held-back checks, final losses |
 | Stop or watch a training run from another thread | `fit` `cancel`, `progress` (`recipe.Where`) | schedulers, user interfaces |

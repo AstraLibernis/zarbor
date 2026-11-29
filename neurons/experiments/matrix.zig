@@ -14,26 +14,20 @@
 //! Then, per option, the problems it helps and hurts, and per problem the
 //! best option.
 //!
-//!   zig build matrix -Doptimize=ReleaseFast
+//!   zig build experiments && zig-out/bin/gradients matrix
+//!
+//! The problems and the baseline are gradients.zig's (patience pinned at
+//! 20, as the recorded table was measured; the default is now 50).
 
 const std = @import("std");
 const zn = @import("zneuro");
 const ch = zn.challenges;
+const gradients = @import("gradients.zig");
 
-const problems = [_]ch.Challenge{
-    .{ .kind = .spirals, .level = 3 },
-    .{ .kind = .spirals, .level = 8 },
-    .{ .kind = .maze, .level = 8 },
-    .{ .kind = .maze, .level = 16 },
-    .{ .kind = .galaxy, .level = 2 },
-    .{ .kind = .galaxy, .level = 8 },
-    .{ .kind = .noisy, .level = 3 },
-    .{ .kind = .smooth, .level = 20 },
-};
+const problems = gradients.problems;
+const base = gradients.base;
 
 const Setting = struct { name: []const u8, recipe: zn.recipe.Recipe };
-// Patience pinned at 20, as the recorded table was measured (default now 50).
-const base: zn.recipe.Recipe = .{ .steps = 30_000, .batch = 64, .patience = 20 };
 
 fn with(comptime changes: anytype) zn.recipe.Recipe {
     var r = base;
@@ -111,12 +105,10 @@ fn compare(p: ch.Challenge, s: Stat, b: Stat) Mark {
     return .same;
 }
 
-pub fn main(init: std.process.Init) !void {
+/// The whole table, printed to `out` (`gradients matrix`).
+pub fn run(init: std.process.Init, out: *std.Io.Writer) !void {
     const gpa = std.heap.smp_allocator;
     const arena = init.arena.allocator();
-    var out_buf: [8192]u8 = undefined;
-    var w = std.Io.File.stdout().writerStreaming(init.io, &out_buf);
-    const out = &w.interface;
 
     const sets = try arena.alloc(ch.Set, problems.len);
     for (sets, problems) |*s, p| s.* = try ch.make(arena, p);
