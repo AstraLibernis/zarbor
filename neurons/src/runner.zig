@@ -135,8 +135,15 @@ const backup_poll_ms = 50;
 /// Whether a task's seeds train as one population on the card. An
 /// ensemble already is a population whose answers are averaged, so its
 /// seeds go one at a time.
-fn grouped(task: Task, groups: bool) bool {
+/// Whether the card trains this task's seeds as one population (groups on,
+/// no ensemble); otherwise it trains the ensemble's networks one seed at a
+/// time. `cardPopulation` is the networks per card run either way.
+pub fn grouped(task: Task, groups: bool) bool {
     return groups and task.recipe.ensemble == 1;
+}
+
+pub fn cardPopulation(task: Task, groups: bool) usize {
+    return if (grouped(task, groups)) task.seeds else task.recipe.ensemble;
 }
 
 /// Who runs what, decided before the start: tasks longest first (by one
@@ -590,7 +597,7 @@ pub fn timeShapes(gpa: Allocator, io: std.Io, tasks: []const Task, opts: Options
     defer gpa.free(state);
     @memset(state, .{});
     const cores: u32 = @intCast(std.Thread.getCpuCount() catch 2);
-    const threads = opts.threads orelse @max(1, cores - 1 - @intFromBool(opts.device != null));
+    const threads = opts.threads orelse @max(1, cores -| (1 + @as(u32, @intFromBool(opts.device != null))));
     _ = try trials(gpa, io, tasks, opts, threads, state);
     for (state, out) |st, *o| o.* = .{ .cpu_ns = st.cpu_ns, .card_ns = st.card_ns, .card1_ns = st.card1_ns };
 }
@@ -611,7 +618,7 @@ fn trials(gpa: Allocator, io: std.Io, tasks: []const Task, opts: Options, thread
     for (tasks, shape_of, 0..) |task, *so, ti| {
         // The card trains a population (an ensemble's networks, or the
         // task's seeds); a CPU thread one seed (an ensemble's networks).
-        const card_pop = if (grouped(task, opts.groups)) task.seeds else task.recipe.ensemble;
+        const card_pop = cardPopulation(task, opts.groups);
         const s = try recipe.specFor(gpa, task.recipe, task.loss, task.n_in, task.n_out);
         var keep = false;
         defer if (!keep) gpa.free(s.layers);
@@ -645,7 +652,7 @@ pub fn run(gpa: Allocator, io: std.Io, tasks: []const Task, ctx: *anyopaque, don
     @memset(state, .{});
 
     const cores: u32 = @intCast(std.Thread.getCpuCount() catch 2);
-    const threads = opts.threads orelse @max(1, cores - 1 - @intFromBool(opts.device != null));
+    const threads = opts.threads orelse @max(1, cores -| (1 + @as(u32, @intFromBool(opts.device != null))));
 
     const t0 = std.Io.Clock.awake.now(io);
     stats.shapes = try trials(gpa, io, tasks, opts, threads, state);

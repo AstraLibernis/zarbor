@@ -212,10 +212,33 @@ pub fn decode(gpa: Allocator, bytes: []const u8) DecodeError!Model {
     const pc = try get(bytes, &at);
     if (networks == 0 or pc != s.paramCount()) return error.BadSpec;
     const n = @as(usize, networks) * pc;
-    if (at + n * 4 != bytes.len) return error.Truncated;
+    // Compared by division: n * 4 can overflow for a crafted header.
+    if ((bytes.len - at) % 4 != 0 or (bytes.len - at) / 4 != n) return error.Truncated;
     const params = try gpa.alloc(f32, n);
     for (params) |*p| p.* = @bitCast(try get(bytes, &at));
     return .{ .encoding = enc, .spec = s, .params = params, .networks = networks, .layers = layers, .groups = groups };
+}
+
+test "a crafted file with huge layers is refused, not overflowed" {
+    const a = std.testing.allocator;
+    const s: Spec = .{ .inputs = 3, .layers = &.{ .{ .width = 1234, .act = .relu }, .{ .width = 4321, .act = .identity } }, .loss = .mse };
+    const params = try a.alloc(f32, s.paramCount());
+    defer a.free(params);
+    @memset(params, 0);
+    const bytes = try encode(a, .identity(3), s, params);
+    defer a.free(bytes);
+    // Both widths to 0xFFFFFFFF: their product overflowed weightOffset.
+    var patched: usize = 0;
+    var i: usize = 0;
+    while (i + 4 <= bytes.len) : (i += 4) {
+        const w = std.mem.readInt(u32, bytes[i..][0..4], .little);
+        if (w == 1234 or w == 4321) {
+            std.mem.writeInt(u32, bytes[i..][0..4], 0xFFFF_FFFF, .little);
+            patched += 1;
+        }
+    }
+    try std.testing.expectEqual(2, patched);
+    try std.testing.expectError(error.BadSpec, decode(a, bytes));
 }
 
 test "a model survives encode and decode exactly, softmax groups and all" {

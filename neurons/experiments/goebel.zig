@@ -218,6 +218,14 @@ pub fn main(init: std.process.Init) !void {
     var w = std.Io.File.stdout().writerStreaming(io, &out_buf);
     const out = &w.interface;
     const args = try init.minimal.args.toSlice(arena);
+    // [OUT.csv] or `formula OUT.csv`; a lone `formula` would otherwise train
+    // and then write the packings to a file named "formula".
+    const is_formula = args.len > 1 and std.mem.eql(u8, args[1], "formula");
+    if (args.len > 3 or (is_formula and args.len != 3) or (!is_formula and args.len == 3)) {
+        try out.print("usage: goebel [OUT.csv | formula OUT.csv]\n", .{});
+        try out.flush();
+        std.process.exit(2);
+    }
 
     // The formula and the candidates per k; the formula must be among them,
     // fit the box, and overlap nowhere (checked here before any training).

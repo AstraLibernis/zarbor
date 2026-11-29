@@ -89,7 +89,13 @@ pub const Trainer = union(Backend) {
         }
     }
 
+    /// `steps` steps of `batch` rows; `last_loss` gets each network's loss
+    /// on the last one (NaN when `steps` is 0: there was no step).
     pub fn train(t: *Trainer, steps: usize, batch: usize, last_loss: []f32) !void {
+        if (steps == 0) {
+            @memset(last_loss, std.math.nan(f32));
+            return;
+        }
         switch (t.*) {
             inline else => |*b| try b.train(steps, batch, last_loss),
         }

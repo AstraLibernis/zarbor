@@ -171,6 +171,9 @@ pub const Trained = struct {
 pub fn specFor(gpa: Allocator, r: Recipe, loss: spec_mod.Loss, n_in: u32, n_out: u32) !Spec {
     if (r.blocks.len > 0 and r.grid == null) return error.BlocksNeedGrid;
     if (r.block_k % 2 == 0 or r.block_k > 7) return error.BadBlockSize;
+    // Before the layers below multiply the grid's sides.
+    if (r.grid) |g| try g.check();
+    const inputs = std.math.mul(u32, n_in, 1 + 2 * r.fourier) catch return error.TooWide;
     const layers = try gpa.alloc(spec_mod.Layer, r.blocks.len + r.layers.len + 1);
     errdefer gpa.free(layers);
     for (r.blocks, 0..) |ch, i| {
@@ -186,7 +189,7 @@ pub fn specFor(gpa: Allocator, r: Recipe, loss: spec_mod.Loss, n_in: u32, n_out:
     else
         .{ .width = n_out, .act = .identity };
     // Encoding.width without the data: each column, plus sin and cos per band.
-    const s: Spec = .{ .inputs = n_in * (1 + 2 * r.fourier), .grid = r.grid, .layers = layers, .loss = loss };
+    const s: Spec = .{ .inputs = inputs, .grid = r.grid, .layers = layers, .loss = loss };
     try s.validate();
     return s;
 }
@@ -195,10 +198,12 @@ pub fn specFor(gpa: Allocator, r: Recipe, loss: spec_mod.Loss, n_in: u32, n_out:
 /// inputs and targets are copied (the caller's stay as they are).
 pub fn train(gpa: Allocator, io: std.Io, r: Recipe, loss: spec_mod.Loss, raw: []const f32, y: []const f32, n_in: u32, n_out: u32, rows: usize, where: Where) !Trained {
     std.debug.assert(raw.len >= rows * n_in and y.len >= rows * n_out);
-    if (r.ensemble == 0 or r.runs == 0 or !(r.holdout >= 0 and r.holdout < 1)) return error.BadValue;
+    if (r.ensemble == 0 or r.runs == 0 or r.steps == 0) return error.BadValue;
+    // Written so NaN fails (a NaN rate trained to NaN and saved the model).
+    if (!(r.lr > 0 and std.math.isFinite(r.lr))) return error.BadValue;
+    try r.optimizer.check();
     if (r.runs > 1 and r.ensemble > 1) return error.RunsAndEnsemble;
     const nets = @max(r.ensemble, r.runs);
-    if (r.blocks.len > 0 and r.grid == null) return error.BlocksNeedGrid;
     // Fourier bands would scatter a grid's cells: one or the other.
     if (r.grid != null and r.fourier > 0) return error.FourierOnGrid;
     var enc = try data.Encoding.fit(gpa, n_in, r.fourier, raw, rows);

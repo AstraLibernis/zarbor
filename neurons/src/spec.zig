@@ -148,7 +148,19 @@ pub const Grid = struct {
     pub fn size(g: Grid) u32 {
         return g.h * g.w * g.c;
     }
+
+    /// Every side and channel count nonzero and the whole grid at most
+    /// `max_width` values (so `size` and the layer widths cannot overflow).
+    pub fn check(g: Grid) error{BadGrid}!void {
+        if (g.h == 0 or g.w == 0 or g.c == 0) return error.BadGrid;
+        if (@as(u64, g.h) * g.w * g.c > max_width) return error.BadGrid;
+    }
 };
+
+/// The widest layer (and input row, and grid) a spec may have: 2^24 values,
+/// far past anything trained here, small enough that offsets and parameter
+/// counts cannot overflow a usize.
+pub const max_width: u32 = 1 << 24;
 
 /// A contiguous range of outputs that forms one softmax.
 pub const Group = struct { start: u32, len: u32 };
@@ -241,13 +253,20 @@ pub const Spec = struct {
         return t;
     }
 
-    pub const Invalid = error{ NoLayers, ZeroWidth, BadGroup, SoftmaxNeedsIdentity, BadGrid, ConvAfterDense, BadConv };
+    pub const Invalid = error{ NoLayers, ZeroWidth, TooWide, BadGroup, SoftmaxNeedsIdentity, BadGrid, ConvAfterDense, BadConv };
 
     pub fn validate(s: Spec) Invalid!void {
         if (s.layers.len == 0) return error.NoLayers;
         if (s.inputs == 0) return error.ZeroWidth;
-        for (s.layers) |l| if (l.width == 0) return error.ZeroWidth;
-        if (s.grid) |g| if (g.h == 0 or g.w == 0 or g.c == 0 or g.size() != s.inputs) return error.BadGrid;
+        if (s.inputs > max_width) return error.TooWide;
+        for (s.layers) |l| {
+            if (l.width == 0) return error.ZeroWidth;
+            if (l.width > max_width) return error.TooWide;
+        }
+        if (s.grid) |g| {
+            try g.check();
+            if (g.size() != s.inputs) return error.BadGrid;
+        }
         var dense_seen = false;
         for (s.layers) |l| {
             if (l.conv) |cv| {
@@ -258,7 +277,7 @@ pub const Spec = struct {
                     // At most 7x7 fits 64 bits; no bits past the window; not empty.
                     if (cv.k > 7 or m == 0 or (cv.k * cv.k < 64 and m >> @intCast(cv.k * cv.k) != 0)) return error.BadConv;
                 }
-                if (l.width != g.h * g.w * cv.channels) return error.BadConv;
+                if (l.width != @as(u64, g.h) * g.w * cv.channels) return error.BadConv;
             } else dense_seen = true;
         }
         switch (s.loss) {
@@ -299,8 +318,17 @@ pub const Adam = struct {
     /// output layer. 0: off; must be below 1.
     dropout: f32 = 0,
 
-    pub fn check(cfg: Adam) error{BadDropout}!void {
+    pub fn check(cfg: Adam) error{ BadDropout, BadOptimizer }!void {
         if (!(cfg.dropout >= 0 and cfg.dropout < 1)) return error.BadDropout;
+        // Written so NaN fails every test.
+        const unit = struct {
+            fn f(x: f32) bool {
+                return x >= 0 and x < 1;
+            }
+        }.f;
+        if (!unit(cfg.beta1) or !unit(cfg.beta2) or !unit(cfg.momentum)) return error.BadOptimizer;
+        if (!(cfg.eps > 0 and std.math.isFinite(cfg.eps))) return error.BadOptimizer;
+        if (!(cfg.weight_decay >= 0 and std.math.isFinite(cfg.weight_decay))) return error.BadOptimizer;
     }
 };
 
@@ -357,6 +385,14 @@ fn mix32(x0: u32) u32 {
     return x;
 }
 
+test "a grid too big to multiply out is refused before anything overflows" {
+    try std.testing.expectError(error.BadGrid, (Grid{ .h = 70000, .w = 70000, .c = 1 }).check());
+    try std.testing.expectError(error.BadGrid, (Grid{ .h = 0, .w = 4, .c = 1 }).check());
+    try (Grid{ .h = 64, .w = 64, .c = 3 }).check();
+    const wide: Spec = .{ .inputs = 2, .layers = &.{ .{ .width = max_width + 1, .act = .identity } }, .loss = .mse };
+    try std.testing.expectError(error.TooWide, wide.validate());
+}
+
 test "dropout masks drop about the asked share, and differ by step, row and seed" {
     const cfg: Adam = .{ .dropout = 0.3 };
     const d = Drop.of(cfg, 5, 0, 0);
@@ -380,6 +416,10 @@ test "dropout masks drop about the asked share, and differ by step, row and seed
     try std.testing.expect(Drop.of(.{}, 5, 0, 0).keep(3, 4));
     try std.testing.expectError(error.BadDropout, (Adam{ .dropout = 1 }).check());
     try std.testing.expectError(error.BadDropout, (Adam{ .dropout = -0.1 }).check());
+    try std.testing.expectError(error.BadOptimizer, (Adam{ .beta2 = 1 }).check());
+    try std.testing.expectError(error.BadOptimizer, (Adam{ .eps = 0 }).check());
+    try std.testing.expectError(error.BadOptimizer, (Adam{ .momentum = std.math.nan(f32) }).check());
+    try std.testing.expectError(error.BadOptimizer, (Adam{ .weight_decay = -1 }).check());
 }
 
 /// Fills one network's parameters: weights uniform in +-limit (He for ReLU

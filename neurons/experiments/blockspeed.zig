@@ -43,13 +43,18 @@ pub fn main(init: std.process.Init) !void {
     var out_buf: [4096]u8 = undefined;
     var w = std.Io.File.stdout().writerStreaming(io, &out_buf);
     const out = &w.interface;
+    const args = try init.minimal.args.toSlice(init.arena.allocator());
+    if (args.len > 2 or (args.len == 2 and !std.mem.eql(u8, args[1], "fill") and !std.mem.eql(u8, args[1], "profile"))) {
+        try out.print("usage: blockspeed [fill | profile]\n", .{});
+        try out.flush();
+        std.process.exit(2);
+    }
     const cores = try std.Thread.getCpuCount();
     const threads: u32 = @intCast(@max(1, cores - 1));
     const pool = try zn.cpu.Pool.init(gpa, threads);
     defer pool.deinit();
     const dev = try zn.vulkan.Device.init(gpa);
     defer dev.deinit(gpa);
-    const args = try init.minimal.args.toSlice(init.arena.allocator());
     if (args.len > 1 and std.mem.eql(u8, args[1], "fill")) {
         try fill(gpa, io, out, dev, threads);
         return out.flush();

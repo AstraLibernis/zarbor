@@ -4,8 +4,12 @@
 //! Saved results for experiments: every run appends tab-separated rows to
 //! a file under docs/history, each stamped with the date, the commit and
 //! whether the tree had changes, so a later run can show what moved.
+//!
+//! Paths are relative to the repository root (`build_options.repo_root`,
+//! set by build.zig), wherever the tool is run from, and git runs there.
 
 const std = @import("std");
+const repo_root = @import("build_options").repo_root;
 
 pub const Stamp = struct { date: []const u8, commit: []const u8, dirty: bool };
 
@@ -26,28 +30,38 @@ pub fn stampNow(arena: std.mem.Allocator, io: std.Io) !Stamp {
     const md = yd.calculateMonthDay();
     const ds = es.getDaySeconds();
     const date = try arena.print("{d}-{d:0>2}-{d:0>2} {d:0>2}:{d:0>2} UTC", .{ yd.year, md.month.numeric(), md.day_index + 1, ds.getHoursIntoDay(), ds.getMinutesIntoHour() });
-    const commit = git(arena, io, &.{ "git", "rev-parse", "--short", "HEAD" }) orelse "unknown";
-    const changes = git(arena, io, &.{ "git", "status", "--porcelain", "--untracked-files=no" });
+    const commit = git(arena, io, &.{ "git", "-C", repo_root, "rev-parse", "--short", "HEAD" }) orelse "unknown";
+    const changes = git(arena, io, &.{ "git", "-C", repo_root, "status", "--porcelain", "--untracked-files=no" });
     return .{ .date = date, .commit = commit, .dirty = if (changes) |c| c.len > 0 else true };
 }
 
-/// The file's text, or "" when it does not exist yet.
+fn openRoot(io: std.Io) !std.Io.Dir {
+    return std.Io.Dir.openDirAbsolute(io, repo_root, .{});
+}
+
+/// The text of `path` (relative to the repository root), or "" when it
+/// does not exist yet.
 pub fn read(arena: std.mem.Allocator, io: std.Io, path: []const u8) ![]const u8 {
-    return std.Io.Dir.cwd().readFileAlloc(io, path, arena, .limited(256 << 20)) catch |err| switch (err) {
+    const root = try openRoot(io);
+    defer root.close(io);
+    return root.readFileAlloc(io, path, arena, .limited(256 << 20)) catch |err| switch (err) {
         error.FileNotFound => "",
         else => err,
     };
 }
 
-/// Writes `old` back (or `header` when it is empty), then `lines`, each
-/// already tab-separated and ending in a newline.
-pub fn write(io: std.Io, dir: []const u8, path: []const u8, header: []const u8, old: []const u8, lines: []const u8) !void {
-    const cwd = std.Io.Dir.cwd();
-    try cwd.createDirPath(io, dir);
-    const file = try cwd.createFile(io, path, .{});
-    defer file.close(io);
+/// Replaces `path` (relative to the repository root, folders made as
+/// needed) with `old` (or `header` when it is empty), then `lines`, each
+/// already tab-separated and ending in a newline. The new text goes to a
+/// temporary file renamed over the old one, so an interrupted write leaves
+/// the old history whole.
+pub fn write(io: std.Io, path: []const u8, header: []const u8, old: []const u8, lines: []const u8) !void {
+    const root = try openRoot(io);
+    defer root.close(io);
+    var af = try root.createFileAtomic(io, path, .{ .make_path = true, .replace = true });
+    defer af.deinit(io);
     var buf: [16384]u8 = undefined;
-    var fw = file.writerStreaming(io, &buf);
+    var fw = af.file.writerStreaming(io, &buf);
     const w = &fw.interface;
     if (old.len == 0) try w.writeAll(header) else {
         try w.writeAll(old);
@@ -55,6 +69,7 @@ pub fn write(io: std.Io, dir: []const u8, path: []const u8, header: []const u8, 
     }
     try w.writeAll(lines);
     try w.flush();
+    try af.replace(io);
 }
 
 /// Two-sided sign test: the chance of a split at least this uneven between

@@ -16,7 +16,7 @@ const Pool = zneuro.cpu.Pool;
 const usage =
     \\usage: zneuro train DATA.csv --inputs N [options]   train on any data (see zneuro train)
     \\       zneuro predict MODEL DATA.csv                 use a trained model
-    \\       zneuro challenge spirals|maze|galaxy|noisy|smooth|life|rule LEVEL [train options]
+    \\       zneuro challenge KIND LEVEL [train options]   (zneuro challenge lists the kinds)
     \\                                   a known answer, scored (zneuro challenge for details)
     \\       zneuro info
     \\       zneuro place [--out FILE]   short trials vs long measurements of CPU and
@@ -60,20 +60,29 @@ pub fn main(init: std.process.Init) !void {
         const path: ?[]const u8 = if (argv.len == 4 and std.mem.eql(u8, argv[2], "--out")) argv[3] else null;
         try place(init, out, path);
     } else if (std.mem.eql(u8, cmd, "train")) {
-        try @import("cli_train.zig").train(init, out, argv[2..]);
+        @import("cli_train.zig").train(init, out, argv[2..]) catch |e| return usageExit(out, e);
     } else if (std.mem.eql(u8, cmd, "challenge")) {
-        try @import("cli_train.zig").challenge(init, out, argv[2..]);
+        @import("cli_train.zig").challenge(init, out, argv[2..]) catch |e| return usageExit(out, e);
     } else if (std.mem.eql(u8, cmd, "predict")) {
-        try @import("cli_train.zig").predict(init, out, argv[2..]);
+        @import("cli_train.zig").predict(init, out, argv[2..]) catch |e| return usageExit(out, e);
     } else if (std.mem.eql(u8, cmd, "bench")) {
         const b = parseBench(argv[2..]) catch {
             try out.writeAll(usage);
-            return;
+            return usageExit(out, error.Usage);
         };
         try bench(init.gpa, init.io, arena, out, b);
     } else {
         try out.writeAll(usage);
+        return usageExit(out, error.Usage);
     }
+}
+
+/// A command line it could not use (the usage is already printed) exits 2,
+/// so scripts can tell it from success; any other error goes on up.
+fn usageExit(out: *std.Io.Writer, e: anyerror) anyerror!void {
+    if (e != error.Usage) return e;
+    out.flush() catch {}; // zsnag:ok exiting anyway; stdout may be closed
+    std.process.exit(2);
 }
 
 fn place(init: std.process.Init, out: *std.Io.Writer, path: ?[]const u8) !void {

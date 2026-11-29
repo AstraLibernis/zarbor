@@ -80,6 +80,11 @@ pub fn main(init: std.process.Init) !void {
     var w = std.Io.File.stdout().writerStreaming(init.io, &out_buf);
     const out = &w.interface;
     const args = try init.minimal.args.toSlice(arena);
+    if (args.len > 2 or (args.len == 2 and !std.mem.eql(u8, args[1], "maps"))) {
+        try out.print("usage: patches [maps]\n", .{});
+        try out.flush();
+        std.process.exit(2);
+    }
     if (args.len > 1 and std.mem.eql(u8, args[1], "maps")) {
         // Parts 3 and 4 only.
         const pool = try zn.cpu.Pool.init(gpa, 0);

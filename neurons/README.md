@@ -13,7 +13,7 @@ Numbers: `docs/PLAN.md` for everything measured (N1-N4 timings also in
 `docs/measurements.md`).
 
 ```
-zig build test                 # reference, gradient checks, card against reference, experiment logic (82+ tests)
+zig build test                 # reference, gradient checks, card against reference, experiment logic (98 tests)
 zig build capability           # what zneuro can do: 13 real problems trained and scored (ReleaseFast, ~35 s)
 zig build run -- info          # which GPU it would use
 zig build allchallenges -Doptimize=ReleaseFast && zig-out/bin/allchallenges   # every challenge, 3 settings each, CPU + card (~70 s)
@@ -24,9 +24,11 @@ prints what it measured against what it needed.
 
 ## Measuring tools, with a history
 
-Each appends its results to `docs/history/*.tsv`, stamped with the date
-and commit, so a later run shows what moved. Build with `zig build
-experiments -Doptimize=ReleaseFast`, run from `zig-out/bin`.
+The tools with a history file append their results to `docs/history/*.tsv`
+in this repository (wherever they are run from), stamped with the date and
+commit, so a later run shows what moved. Build with `zig build experiments`
+(always ReleaseFast) and run `zig-out/bin/TOOL`. A bad argument prints the
+usage and exits 2.
 
 | Tool | Answers | History |
 | --- | --- | --- |
@@ -41,17 +43,17 @@ experiments -Doptimize=ReleaseFast`, run from `zig-out/bin`.
 
 ```
 zneuro challenge spirals 8                     # which of 8 spiral arms a point is on
-zneuro challenge maze 16                       # wall or open in a 16x16 maze: 69% of pixels from raw x, y
-zneuro challenge maze 16 --fourier 6 --layers 128,128,128 --schedule cosine   # 99.5%
+zneuro challenge maze 16                       # wall or open in a 16x16 maze: 62% of pixel centres from raw x, y
+zneuro challenge maze 16 --fourier 6 --layers 128,128,128 --schedule cosine   # every pixel centre (redrawn exactly), 96% of points
 zneuro challenge galaxy 8 --fourier 6 --layers 128,128,128 --schedule cosine  # 4 windings
 zneuro challenge life 16 --blocks 8,8 --layers none --batch 16 --backend vk    # Game of Life, every board right
 zneuro challenge rule 3 --blocks 8,8 --layers none --batch 16                  # a reach-2 star rule (rules: square, plus, x, star, wind)
-zneuro challenge brackets 12 --rows 3000         # balanced or not: right on every one of the 4,096 strings
+zneuro challenge brackets 12 --rows 3000         # balanced or not: 4,094 of the 4,096 strings (`--act tanh`: 4,095)
 zneuro challenge tictactoe 1 --rows 3000 --layers 128,128,128   # a best move, tested on all 4,520 positions
 zneuro challenge connect 8 --blocks 16,16,16,16 --layers 64 --batch 16 --steps 8000 --backend vk   # are two cells joined
 ```
 
-Kinds: spirals, maze, galaxy, noisy, smooth, life, rule (`src/challenges.zig`).
+Kinds: spirals, maze, galaxy, noisy, smooth, life, rule (`src/challenges.zig`); with exact answers on every input: tictactoe, brackets, connect, parity, sorting (`src/checkable.zig`). `zneuro challenge` lists the levels.
 
 Every `zneuro train` option works here too: try a setting on a challenge
 first, then use it on your own data. Measured over every challenge and

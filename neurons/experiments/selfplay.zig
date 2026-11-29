@@ -34,7 +34,6 @@ const zn = @import("zneuro");
 const ck = zn.checkable;
 const history = @import("history.zig");
 
-const history_dir = "docs/history";
 const history_path = "docs/history/selfplay-two.tsv";
 const header = "date\tcommit\tdirty\tconfig\tround\tpositions_kept\toptimal\twin_rate\tproduct\tkept\twinner_right\tlosses_as_x\tlosses_as_o\tsecs\n";
 
@@ -347,7 +346,7 @@ pub fn main(init: std.process.Init) !void {
         return out.flush();
     }
     const old = try history.read(arena, io, history_path);
-    try history.write(io, history_dir, history_path, header, old, lines.written());
+    try history.write(io, history_path, header, old, lines.written());
     try out.print("Saved {d} rounds to {s} ({s}, commit {s}{s}).\n", .{ round, history_path, stamp.date, stamp.commit, if (stamp.dirty) ", with uncommitted changes" else "" });
     try out.flush();
 }

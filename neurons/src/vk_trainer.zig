@@ -310,6 +310,8 @@ pub const Trainer = struct {
     /// not kept.
     pub fn setData(t: *Trainer, x: []const f32, y: []const f32, rows: usize) !void {
         std.debug.assert(rows > 0 and x.len == rows * t.spec.inputs and y.len == rows * t.spec.outputs());
+        // No rows until both uploads are done (a failed one leaves none).
+        t.rows = 0;
         try t.resize(.x, x.len * 4);
         try t.resize(.y, y.len * 4);
         try t.upload(.x, std.mem.sliceAsBytes(x));
@@ -317,8 +319,18 @@ pub const Trainer = struct {
         t.rows = rows;
     }
 
+    /// The most rows one dispatch may cover: the batch is a dispatch's y
+    /// (forward, delta), and the card caps workgroups in y (65,535 on RADV).
+    fn maxRows(t: *const Trainer) usize {
+        return t.dev.ctx.props.limits.max_compute_work_group_count[1];
+    }
+
     fn sizeFor(t: *Trainer, batch: usize) !void {
         if (batch == t.batch) return;
+        if (batch > t.maxRows()) return error.BatchTooLarge;
+        // Not sized for any batch until every buffer below is: a failure
+        // part way must not leave the old batch looking valid.
+        t.batch = 0;
         const tw = t.spec.totalWidth();
         try t.resize(.acts, t.pop * batch * tw * 4);
         try t.resize(.deltas, t.pop * batch * tw * 4);
@@ -451,6 +463,11 @@ pub const Trainer = struct {
     pub fn setEvalData(t: *Trainer, x: []const f32, y: []const f32, rows: usize) !void {
         std.debug.assert(rows > 0 and x.len == rows * t.spec.inputs and y.len == rows * t.spec.outputs());
         const ctx = &t.dev.ctx;
+        // Nothing to score until the uploads are done; the scoring buffers
+        // are kept when the batch stays the same.
+        const prev_batch = t.eval_batch;
+        t.eval_rows = 0;
+        t.eval_batch = 0;
         for ([_][]const f32{ x, y }, t.eval_bufs[0..2]) |src, *slot| {
             const fresh = try gpu.Buffer.init(ctx, src.len * 4, vulkan.storage, vulkan.device_local, .{});
             if (slot.*) |*old| old.deinit(ctx);
@@ -462,16 +479,18 @@ pub const Trainer = struct {
         // activations (scoring needs no gradients, so a far bigger batch
         // than training's; at batch 8 scoring took 2,250 tiny chunks).
         const per_row = t.pop * t.spec.totalWidth() * 4;
-        const e = std.math.clamp(eval_bytes / per_row, 1, @min(rows, t.eval_batch_max));
-        if (e != t.eval_batch or t.eval_bufs[2] == null) {
+        // Also under the card's dispatch limit: past 65,535 rows a chunk's
+        // rows went unscored and the loss came out wrong.
+        const e = std.math.clamp(eval_bytes / per_row, 1, @min(rows, t.eval_batch_max, t.maxRows()));
+        if (e != prev_batch or t.eval_bufs[2] == null) {
             const sizes = [_]usize{ e * per_row, e * per_row, t.pop * e * 4 };
             for (sizes, t.eval_bufs[2..]) |bytes, *slot| {
                 const fresh = try gpu.Buffer.init(ctx, @max(bytes, 4), vulkan.storage, vulkan.device_local, .{});
                 if (slot.*) |*old| old.deinit(ctx);
                 slot.* = fresh;
             }
-            t.eval_batch = e;
         }
+        t.eval_batch = e;
     }
 
     /// Each network's mean loss over the rows of `setEvalData` (no dropout,
@@ -734,6 +753,31 @@ fn expectClose(want: []const f32, got: []const f32, rel: f32) !void {
             return error.TestExpectedApproxEqRel;
         }
     }
+}
+
+test "scoring more rows than one dispatch may cover still matches the CPU" {
+    const a = std.testing.allocator;
+    const d = try openDevice(a);
+    defer d.deinit(a);
+    // A tiny net, so the scoring batch would be every row: past 65,535 rows
+    // (RADV's limit on workgroups in y) the loss used to come out wrong.
+    const s: Spec = .{ .inputs = 2, .layers = &.{ .{ .width = 8, .act = .relu }, .{ .width = 1, .act = .identity } }, .loss = .mse };
+    const rows = 100_000;
+    var arena: std.heap.ArenaAllocator = .init(a);
+    defer arena.deinit();
+    const data = try makeData(arena.allocator(), s, rows, 3);
+    const lrs = [_]f32{0.01};
+    var card: Trainer = try .init(a, std.testing.io, d, s, &lrs, 5, .{});
+    defer card.deinit();
+    try card.setEvalData(data.x, data.y, rows);
+    try std.testing.expect(card.eval_batch <= card.maxRows());
+    var got: [1]f32 = undefined;
+    try card.evalLoss(&got);
+    const params = try a.alloc(f32, s.paramCount());
+    defer a.free(params);
+    try card.readParams(params);
+    const want = try @import("eval.zig").loss(a, s, params, data.x, data.y, rows);
+    try std.testing.expectApproxEqRel(want, got[0], 1e-4);
 }
 
 test "the card matches the reference: odd widths, two networks, both losses" {

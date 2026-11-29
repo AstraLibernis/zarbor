@@ -110,6 +110,10 @@ pub const Report = struct {
 /// by the trainer (the CPU backend borrows them), so keep them alive while
 /// the trainer trains on them.
 pub fn fit(gpa: Allocator, t: *Trainer, x: []f32, y: []f32, rows: usize, opts: Options) !Report {
+    // Zero here would train nothing, or never advance (check_every with a
+    // schedule and no held-back part looped forever).
+    if (opts.batch == 0 or opts.check_every == 0 or opts.patience == 0) return error.BadValue;
+    if (!(opts.holdout >= 0 and opts.holdout < 1)) return error.BadValue;
     const s = t.spec();
     const xw = s.inputs;
     const yw = s.outputs();
@@ -288,6 +292,25 @@ test "early stopping stops when held-back error turns up, and keep_best ends at 
     try t.readParams(p);
     const held_now = try eval.loss(a, s, p, sp.held_x, sp.held_y, sp.held_rows);
     try std.testing.expectApproxEqAbs(rep.held_loss, held_now, 1e-5);
+}
+
+test "settings that would train nothing or never stop are refused" {
+    const a = std.testing.allocator;
+    const zn = @import("root.zig");
+    const s: zn.Spec = .{ .inputs = 2, .layers = &.{ .{ .width = 4, .act = .relu }, .{ .width = 1, .act = .identity } }, .loss = .mse };
+    var x: [20 * 2]f32 = @splat(0.5);
+    var y: [20]f32 = @splat(0.25);
+    var t: Trainer = try .init(a, std.testing.io, s, &.{0.01}, 1, .{ .backend = .cpu });
+    defer t.deinit();
+    const lr = [_]f32{0.01};
+    // check_every 0 with a schedule and no held-back part looped forever.
+    try std.testing.expectError(error.BadValue, fit(a, &t, &x, &y, 20, .{ .steps = 100, .check_every = 0, .schedule = .{ .cosine = .{} }, .lr = &lr }));
+    try std.testing.expectError(error.BadValue, fit(a, &t, &x, &y, 20, .{ .steps = 100, .holdout = 0.2, .patience = 0 }));
+    try std.testing.expectError(error.BadValue, fit(a, &t, &x, &y, 20, .{ .steps = 100, .batch = 0 }));
+    // No step: no loss to report (it used to be whatever the buffer held).
+    var last: [1]f32 = .{0};
+    try t.train(0, 8, &last);
+    try std.testing.expect(std.math.isNan(last[0]));
 }
 
 test "schedules: step halves on time, cosine goes from full to the floor" {

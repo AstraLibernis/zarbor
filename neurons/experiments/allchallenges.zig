@@ -26,7 +26,6 @@ const ch = zn.challenges;
 const Recipe = zn.recipe.Recipe;
 const history = @import("history.zig");
 
-const history_dir = "docs/history";
 const history_path = "docs/history/allchallenges.tsv";
 const header = "date\tcommit\tdirty\tchallenge\tvariant\tsetting\tseeds\tscore\tworst\tboards_right\tsecs\twall\n";
 
@@ -178,6 +177,11 @@ pub fn main(init: std.process.Init) !void {
     const out = &w.interface;
     const args = try init.minimal.args.toSlice(arena);
     const no_card = args.len > 1 and std.mem.eql(u8, args[1], "cpu");
+    if (args.len > 2 or (args.len == 2 and !no_card)) {
+        try out.print("usage: allchallenges [cpu]\n", .{});
+        try out.flush();
+        std.process.exit(2);
+    }
 
     const sets = try arena.alloc(ch.Set, items.len);
     for (items, sets) |it, *s| s.* = try ch.make(arena, it.challenge);
@@ -197,20 +201,27 @@ pub fn main(init: std.process.Init) !void {
         const st = try ch.runMany(gpa, io, jobs, seeds, outcomes, .{ .device = dev });
         walls[vi] = st.wall_s + st.trial_s;
         for (items, 0..) |it, i| {
-            var row: Row = .{ .score = 0, .worst = 1, .whole = 0, .secs = 0, .ok = 0 };
+            var row: Row = .{ .score = 0, .worst = std.math.inf(f64), .whole = 0, .secs = 0, .ok = 0 };
+            var n_whole: usize = 0;
             for (outcomes[i * seeds ..][0..seeds]) |o| {
                 if (!o.ok) continue;
                 row.ok += 1;
                 const val = if (it.challenge.kind == .maze) o.score.pixels else o.score.value;
                 row.score += val;
                 row.worst = @min(row.worst, val);
-                if (!std.math.isNan(o.score.whole)) row.whole += o.score.whole;
+                if (!std.math.isNan(o.score.whole)) {
+                    row.whole += o.score.whole;
+                    n_whole += 1;
+                }
                 row.secs += o.secs;
             }
-            const n: f64 = @floatFromInt(@max(row.ok, 1));
-            row.score /= n;
-            row.whole /= n;
-            row.secs /= n;
+            // NaN where no seed gave a value (failed runs, or no boards score).
+            const nan = std.math.nan(f64);
+            const n: f64 = @floatFromInt(row.ok);
+            row.score = if (row.ok == 0) nan else row.score / n;
+            row.worst = if (row.ok == 0) nan else row.worst;
+            row.secs = if (row.ok == 0) nan else row.secs / n;
+            row.whole = if (n_whole == 0) nan else row.whole / @as(f64, @floatFromInt(n_whole));
             rows[vi][i] = row;
         }
     }
@@ -238,7 +249,7 @@ pub fn main(init: std.process.Init) !void {
         const r = rows[vi][i];
         try lines.writer.print("{s}\t{s}\t{s}\t{s}\t{t}\t{s}\t{d}\t{d:.6}\t{d:.6}\t{d:.6}\t{d:.3}\t{d:.1}\n", .{ stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no", it.name, v, settingOf(it, v).label, r.ok, r.score, r.worst, r.whole, r.secs, walls[vi] });
     };
-    try history.write(io, history_dir, history_path, header, old, lines.written());
+    try history.write(io, history_path, header, old, lines.written());
     try out.print("Saved to {s} ({s}, commit {s}{s}).\n", .{ history_path, stamp.date, stamp.commit, if (stamp.dirty) ", with uncommitted changes" else "" });
     try out.flush();
 }

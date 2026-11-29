@@ -258,7 +258,7 @@ fn parseLoss(arena: Allocator, text: []const u8, n_out: u32) !zneuro.spec.Loss {
         while (it.next()) |p| {
             const len = try std.fmt.parseInt(u32, p, 10);
             try gs.append(arena, .{ .start = at, .len = len });
-            at += len;
+            at = std.math.add(u32, at, len) catch return error.GroupsDoNotCoverTargets;
         }
         if (at != n_out) return error.GroupsDoNotCoverTargets;
         return .{ .softmax_groups = gs.items };
@@ -272,7 +272,7 @@ pub fn train(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]cons
     const io = init.io;
     const o = parseTrain(arena, args) catch |e| {
         try out.print("{s}\n{s}", .{ @errorName(e), train_usage });
-        return;
+        return error.Usage;
     };
     const tab = try readCsv(arena, io, o.data);
     if (tab.cols <= o.inputs) return error.NoTargetColumns;
@@ -333,6 +333,7 @@ pub fn challenge(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]
     const usage_err = struct {
         fn f(o: *std.Io.Writer, e: anyerror) !void {
             try o.print("{s}\n{s}", .{ @errorName(e), challenge_usage });
+            return error.Usage;
         }
     }.f;
     if (args.len < 2) return usage_err(out, error.MissingChallenge);
@@ -389,7 +390,10 @@ pub fn predict(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]co
     const arena = init.arena.allocator();
     const gpa = init.gpa;
     const io = init.io;
-    if (args.len != 2) return out.writeAll(predict_usage);
+    if (args.len != 2) {
+        try out.writeAll(predict_usage);
+        return error.Usage;
+    }
     const bytes = try std.Io.Dir.cwd().readFileAlloc(io, args[0], arena, .limited(1 << 30));
     var m = try zneuro.model.decode(gpa, bytes);
     defer m.deinit(gpa);

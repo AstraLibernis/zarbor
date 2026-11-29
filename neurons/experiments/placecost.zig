@@ -22,7 +22,6 @@ const zn = @import("zneuro");
 const Recipe = zn.recipe.Recipe;
 const history = @import("history.zig");
 
-const history_dir = "docs/history";
 const data_path = "docs/history/placecost-shapes.tsv";
 
 /// The features of a job's shape, as the runner knows it before a run.
@@ -151,14 +150,16 @@ fn collect(gpa: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, out: *s
     for (tasks, times) |t, tm| {
         if (std.math.isNan(tm.card_ns) or tm.cpu_ns <= 0) continue;
         const s = try zn.recipe.specFor(arena, t.recipe, t.loss, t.n_in, t.n_out);
-        const card_pop = t.seeds; // the runner groups seeds on the card
+        // The networks per card run, by the runner's own rule (groups on).
+        // Rows collected before 2026-11-29 recorded the seeds for ensembles.
+        const card_pop = zn.runner.cardPopulation(t, true);
         const f = features(s, t.recipe.batch, card_pop, t.recipe.ensemble);
         try lines.writer.print("{s}\t{s}\t{s}", .{ stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no" });
         for (f) |v| try lines.writer.print("\t{d:.4}", .{v});
         try lines.writer.print("\t{d:.0}\t{d:.0}\n", .{ tm.cpu_ns, tm.card_ns });
         kept += 1;
     }
-    try history.write(io, history_dir, data_path, header.written(), old, lines.written());
+    try history.write(io, data_path, header.written(), old, lines.written());
     try out.print("Timed {d} shapes in {d:.1} s ({d} kept); appended to {s} (commit {s}{s}).\n", .{ n, secs, kept, data_path, stamp.commit, if (stamp.dirty) ", with uncommitted changes" else "" });
 }
 

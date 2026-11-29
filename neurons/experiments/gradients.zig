@@ -148,9 +148,10 @@ pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(arena);
     const only: ?[]const u8 = if (args.len > 1) args[1] else null;
     if (only) |o| if (std.mem.eql(u8, o, "combo")) {
-        const dry = args.len > 2 and std.mem.eql(u8, args[2], "dry");
-        return combo.run(init, out, dry);
+        if (args.len > 3 or (args.len == 3 and !std.mem.eql(u8, args[2], "dry"))) return usage(out);
+        return combo.run(init, out, args.len == 3);
     };
+    if (args.len > 2) return usage(out);
 
     var runs: std.ArrayList(Run) = .empty;
     for (knobs, 0..) |k, ki| {
@@ -159,6 +160,7 @@ pub fn main(init: std.process.Init) !void {
             try runs.append(arena, .{ .knob = ki, .value = vi, .problem = pi, .seed = s });
         };
     }
+    if (runs.items.len == 0) return usage(out);
     const sets = try arena.alloc(ch.Set, problems.len);
     for (sets, problems) |*s, p| s.* = try ch.make(arena, p);
     // Runs are seed-innermost: job j, seed s is run j * seeds + s.
@@ -241,4 +243,14 @@ pub fn main(init: std.process.Init) !void {
     }
     try out.print("\n{d} runs ({d} on the card in {d} populations), {d:.1} s wall plus {d:.1} s of placement trials (zneuro.runner)\n", .{ runs.items.len, stats.card_runs, stats.card_groups, wall, stats.trial_s });
     try out.flush();
+}
+
+/// Prints how to run it and exits with status 2 (an unknown argument, or a
+/// KNOB that names no knob).
+fn usage(out: *std.Io.Writer) !void {
+    try out.print("usage: gradients [KNOB | combo [dry]]\nKNOB: part of a knob's name, one of:", .{});
+    for (knobs) |k| try out.print(" \"{s}\"", .{k.name});
+    try out.print("\n", .{});
+    try out.flush();
+    std.process.exit(2);
 }

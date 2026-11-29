@@ -33,7 +33,6 @@ const ch = zn.challenges;
 const Recipe = zn.recipe.Recipe;
 const history = @import("history.zig");
 
-const history_dir = "docs/history";
 const header = "date\tcommit\tdirty\trule\tboards\tnetwork\tseeds\tboards_right\tcells_right\tsecs\n";
 
 const random_n = 12;
@@ -384,10 +383,11 @@ pub fn main(init: std.process.Init) !void {
             ss += secs[i];
             n += 1;
         }
-        const nf: f64 = @floatFromInt(@max(n, 1));
+        // NaN when no seed of this network finished.
+        const nf: f64 = if (n == 0) std.math.nan(f64) else @floatFromInt(n);
         try lines.writer.print("{s}\t{s}\t{s}\t{d}\t{d}\t{s}\t{d}\t{d:.6}\t{d:.6}\t{d:.3}\n", .{ stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no", lv, b, a.label(), n, sb / nf, sc / nf, ss / nf });
     };
-    try history.write(io, history_dir, mode.history, header, old, lines.written());
+    try history.write(io, mode.history, header, old, lines.written());
     try out.print("Saved {d} rows to {s} ({s}, commit {s}{s}).\n", .{ levels.items.len * counts.len * mode.arms.len, mode.history, stamp.date, stamp.commit, if (stamp.dirty) ", with uncommitted changes" else "" });
     try out.flush();
 }

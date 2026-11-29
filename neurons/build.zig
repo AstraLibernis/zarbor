@@ -31,103 +31,49 @@ pub fn build(b: *std.Build) void {
     useLocalLayers(b, run);
     b.step("run", "Run zneuro").dependOn(&run.step);
 
-    // Experiments: measurements recorded in docs/PLAN.md.
-    const l4 = b.addExecutable(.{ .name = "l4", .root_module = b.createModule(.{
-        .root_source_file = b.path("experiments/l4.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{.{ .name = "zneuro", .module = mod }},
-    }) });
+    // Experiments: measurements recorded in docs/PLAN.md. Always built
+    // ReleaseFast, whatever -Doptimize says, so nothing is measured in
+    // Debug. They find docs/history through `build_options.repo_root`,
+    // wherever they are run from.
+    const options = b.addOptions();
+    const repo_root = b.root.root_dir.handle.realPathFileAlloc(b.graph.io, if (b.root.sub_path.len == 0) "." else b.root.sub_path, b.graph.arena) catch @panic("zneuro: cannot resolve the build root");
+    options.addOption([]const u8, "repo_root", repo_root);
+    const fast = libModule(b, zstrata_dep, vulkan, target, .ReleaseFast, false);
+    const exp_imports: []const std.Build.Module.Import = &.{
+        .{ .name = "zneuro", .module = fast },
+        .{ .name = "build_options", .module = options.createModule() },
+    };
+    const l4 = b.addExecutable(.{ .name = "l4", .root_module = experimentModule(b, "experiments/l4.zig", target, .ReleaseFast, exp_imports) });
     const run_l4 = b.addRunArtifact(l4);
     run_l4.addPassthruArgs();
     b.step("l4", "L4 experiment: does each training ability help?").dependOn(&run_l4.step);
-    const shapes = b.addExecutable(.{ .name = "shapes", .root_module = b.createModule(.{
-        .root_source_file = b.path("experiments/shapes.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{.{ .name = "zneuro", .module = mod }},
-    }) });
+    const shapes = b.addExecutable(.{ .name = "shapes", .root_module = experimentModule(b, "experiments/shapes.zig", target, .ReleaseFast, exp_imports) });
     const run_shapes = b.addRunArtifact(shapes);
     run_shapes.addPassthruArgs();
     b.step("shapes", "Harder pictures: spirals with more arms, mazes, a galaxy").dependOn(&run_shapes.step);
-    const matrix = b.addExecutable(.{ .name = "matrix", .root_module = b.createModule(.{
-        .root_source_file = b.path("experiments/matrix.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{.{ .name = "zneuro", .module = mod }},
-    }) });
+    const matrix = b.addExecutable(.{ .name = "matrix", .root_module = experimentModule(b, "experiments/matrix.zig", target, .ReleaseFast, exp_imports) });
     b.step("matrix", "What helps what: every challenge against every option").dependOn(&b.addRunArtifact(matrix).step);
-    const blocks = b.addExecutable(.{ .name = "blocks", .root_module = b.createModule(.{
-        .root_source_file = b.path("experiments/blocks.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{.{ .name = "zneuro", .module = mod }},
-    }) });
+    const blocks = b.addExecutable(.{ .name = "blocks", .root_module = experimentModule(b, "experiments/blocks.zig", target, .ReleaseFast, exp_imports) });
     b.step("blocks", "Walls against blocks on the Game of Life").dependOn(&b.addRunArtifact(blocks).step);
     // Installed, not run: run zig-out/bin/patches directly so its output
     // streams (the build runner holds a step's output until it exits).
-    const patches = b.addExecutable(.{ .name = "patches", .root_module = b.createModule(.{
-        .root_source_file = b.path("experiments/patches.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{.{ .name = "zneuro", .module = mod }},
-    }) });
+    const patches = b.addExecutable(.{ .name = "patches", .root_module = experimentModule(b, "experiments/patches.zig", target, .ReleaseFast, exp_imports) });
     b.step("patches", "Build the patch-shape experiment (run zig-out/bin/patches [maps])").dependOn(&b.addInstallArtifact(patches, .{}).step);
-    const blockspeed = b.addExecutable(.{ .name = "blockspeed", .root_module = b.createModule(.{
-        .root_source_file = b.path("experiments/blockspeed.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{.{ .name = "zneuro", .module = mod }},
-    }) });
+    const blockspeed = b.addExecutable(.{ .name = "blockspeed", .root_module = experimentModule(b, "experiments/blockspeed.zig", target, .ReleaseFast, exp_imports) });
     b.step("blockspeed", "Build the block timing tables (run zig-out/bin/blockspeed [fill])").dependOn(&b.addInstallArtifact(blockspeed, .{}).step);
-    const blocksweep = b.addExecutable(.{ .name = "blocksweep", .root_module = b.createModule(.{
-        .root_source_file = b.path("experiments/blocksweep.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{.{ .name = "zneuro", .module = mod }},
-    }) });
+    const blocksweep = b.addExecutable(.{ .name = "blocksweep", .root_module = experimentModule(b, "experiments/blocksweep.zig", target, .ReleaseFast, exp_imports) });
     b.step("blocksweep", "Build the block size and batch sweeps (run zig-out/bin/blocksweep [size|batch] [plain|cpu])").dependOn(&b.addInstallArtifact(blocksweep, .{}).step);
-    const allchallenges = b.addExecutable(.{ .name = "allchallenges", .root_module = b.createModule(.{
-        .root_source_file = b.path("experiments/allchallenges.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{.{ .name = "zneuro", .module = mod }},
-    }) });
+    const allchallenges = b.addExecutable(.{ .name = "allchallenges", .root_module = experimentModule(b, "experiments/allchallenges.zig", target, .ReleaseFast, exp_imports) });
     b.step("allchallenges", "Build: every challenge through the runner (run zig-out/bin/allchallenges [cpu])").dependOn(&b.addInstallArtifact(allchallenges, .{}).step);
-    const shapeproof = b.addExecutable(.{ .name = "shapeproof", .root_module = b.createModule(.{
-        .root_source_file = b.path("experiments/shapeproof.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{.{ .name = "zneuro", .module = mod }},
-    }) });
+    const shapeproof = b.addExecutable(.{ .name = "shapeproof", .root_module = experimentModule(b, "experiments/shapeproof.zig", target, .ReleaseFast, exp_imports) });
     b.step("shapeproof", "Build: do patch shapes help? (run zig-out/bin/shapeproof [dry])").dependOn(&b.addInstallArtifact(shapeproof, .{}).step);
-    const selfplay = b.addExecutable(.{ .name = "selfplay", .root_module = b.createModule(.{
-        .root_source_file = b.path("experiments/selfplay.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{.{ .name = "zneuro", .module = mod }},
-    }) });
+    const selfplay = b.addExecutable(.{ .name = "selfplay", .root_module = experimentModule(b, "experiments/selfplay.zig", target, .ReleaseFast, exp_imports) });
     b.step("selfplay", "Build: self-play rounds on tic-tac-toe, graded by the oracle (run zig-out/bin/selfplay [window N] [games N] [explore F] [lambda F] [dry])").dependOn(&b.addInstallArtifact(selfplay, .{}).step);
-    const placecost = b.addExecutable(.{ .name = "placecost", .root_module = b.createModule(.{
-        .root_source_file = b.path("experiments/placecost.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{.{ .name = "zneuro", .module = mod }},
-    }) });
+    const placecost = b.addExecutable(.{ .name = "placecost", .root_module = experimentModule(b, "experiments/placecost.zig", target, .ReleaseFast, exp_imports) });
     b.step("placecost", "Build: a learned cost model for placement (run zig-out/bin/placecost collect N | fit)").dependOn(&b.addInstallArtifact(placecost, .{}).step);
-    const gradients = b.addExecutable(.{ .name = "gradients", .root_module = b.createModule(.{
-        .root_source_file = b.path("experiments/gradients.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{.{ .name = "zneuro", .module = mod }},
-    }) });
+    const gradients = b.addExecutable(.{ .name = "gradients", .root_module = experimentModule(b, "experiments/gradients.zig", target, .ReleaseFast, exp_imports) });
     b.step("gradients", "Build: each tool swept over a range against every challenge (run zig-out/bin/gradients [KNOB | combo [dry]])").dependOn(&b.addInstallArtifact(gradients, .{}).step);
-    const goebel = b.addExecutable(.{ .name = "goebel", .root_module = b.createModule(.{
-        .root_source_file = b.path("experiments/goebel.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{.{ .name = "zneuro", .module = mod }},
-    }) });
+    const goebel = b.addExecutable(.{ .name = "goebel", .root_module = experimentModule(b, "experiments/goebel.zig", target, .ReleaseFast, exp_imports) });
     const run_goebel = b.addRunArtifact(goebel);
     run_goebel.addPassthruArgs();
     b.step("goebel", "Build the Göbel strip packing from scored parts").dependOn(&run_goebel.step);
@@ -145,16 +91,20 @@ pub fn build(b: *std.Build) void {
     useLocalLayers(b, tests);
     const test_step = b.step("test", "Run unit tests");
     test_step.dependOn(&tests.step);
-    // Experiments' own logic (gradients combo: the Pareto front).
-    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = gradients.root_module })).step);
-    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = shapeproof.root_module })).step);
+    // Experiments' own logic, every file in one binary (experiments/tests.zig),
+    // at -Doptimize like the library's tests.
+    const exp_tests = b.addTest(.{ .root_module = experimentModule(b, "experiments/tests.zig", target, optimize, &.{
+        .{ .name = "zneuro", .module = mod },
+        .{ .name = "build_options", .module = options.createModule() },
+    }) });
+    test_step.dependOn(&b.addRunArtifact(exp_tests).step);
 
     const check = b.addTest(.{ .root_module = mod });
     b.step("check", "Type-check without running").dependOn(&check.step);
 
     // The capability gate: what zneuro is measured to do (src/capability.zig).
-    // Always ReleaseFast, whatever -Doptimize says: it trains real networks.
-    const fast = libModule(b, zstrata_dep, vulkan, target, .ReleaseFast, false);
+    // Always ReleaseFast, whatever -Doptimize says: it trains real networks
+    // (`fast`, the experiments' module).
     const cap = b.addTest(.{ .root_module = b.createModule(.{
         .root_source_file = b.path("src/capability.zig"),
         .target = target,
@@ -164,6 +114,11 @@ pub fn build(b: *std.Build) void {
     const run_cap = b.addRunArtifact(cap);
     run_cap.has_side_effects = true;
     b.step("capability", "The capability gate: train real problems, check measured abilities (ReleaseFast)").dependOn(&run_cap.step);
+}
+
+/// An experiment's root module: `path` with zneuro and build_options.
+fn experimentModule(b: *std.Build, path: []const u8, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, imports: []const std.Build.Module.Import) *std.Build.Module {
+    return b.createModule(.{ .root_source_file = b.path(path), .target = target, .optimize = optimize, .imports = imports });
 }
 
 /// The zneuro module (pool, Vulkan layer, compiled shaders) at one optimize

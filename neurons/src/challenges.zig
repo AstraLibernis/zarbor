@@ -274,6 +274,9 @@ pub const Challenge = struct {
     seed: u64 = 1,
 };
 
+/// The most training (or test) rows `make` will build.
+pub const max_rows: usize = 1 << 28;
+
 pub const Set = struct {
     challenge: Challenge,
     /// `inputs` wide, `outputs` targets, row after row.
@@ -328,7 +331,7 @@ pub const Score = struct {
     whole: f64 = std.math.nan(f64),
 };
 
-pub fn validate(c: Challenge) error{BadLevel}!void {
+pub fn validate(c: Challenge) error{ BadLevel, NoRows, TooManyRows }!void {
     const ok = switch (c.kind) {
         .spirals => c.level >= 2 and c.level <= 64,
         .maze => c.level >= 1 and c.level <= 256,
@@ -338,7 +341,10 @@ pub fn validate(c: Challenge) error{BadLevel}!void {
         .rule => c.level < rules.len or (c.level >= random_rules and c.level < random_rules + random_rule_count),
         .tictactoe, .brackets, .connect, .parity, .sorting => checkable.validLevel(c),
     };
-    if (!ok or c.rows == 0 or c.test_rows == 0) return error.BadLevel;
+    if (c.rows == 0 or c.test_rows == 0) return error.NoRows;
+    // Far past any challenge here; keeps rows x inputs from overflowing.
+    if (c.rows > max_rows or c.test_rows > max_rows) return error.TooManyRows;
+    if (!ok) return error.BadLevel;
 }
 
 /// The training and test rows of a challenge. For noisy and smooth the

@@ -22,9 +22,9 @@ const std = @import("std");
 const zn = @import("zneuro");
 const ch = zn.challenges;
 const Recipe = zn.recipe.Recipe;
+const history = @import("history.zig");
 
 pub const history_path = "docs/history/gradients-combo.tsv";
-const history_dir = "docs/history";
 const header = "date\tcommit\tdirty\tproblem\tsetting\tseeds\tscore\tscore_sd\tscore_worst\tsecs\tcard_runs\n";
 
 /// A time change past this share is reported (placement and machine load
@@ -193,7 +193,7 @@ const Row = struct {
     front: bool = false,
 };
 
-const Stamp = struct { date: []const u8, commit: []const u8, dirty: bool };
+const Stamp = history.Stamp;
 
 pub fn run(init: std.process.Init, out: *std.Io.Writer, dry: bool) !void {
     const gpa = std.heap.smp_allocator;
@@ -340,9 +340,9 @@ pub fn run(init: std.process.Init, out: *std.Io.Writer, dry: bool) !void {
         return out.flush();
     }
 
-    const stamp = try stampNow(arena, io);
+    const stamp = try history.stampNow(arena, io);
     const old = try readHistory(arena, io);
-    try appendHistory(io, old.text, stamp, rows);
+    try appendHistory(arena, io, old.text, stamp, rows);
     try out.print("\nSaved {d} rows to {s} ({s}, commit {s}{s}).\n", .{ rows.len, history_path, stamp.date, stamp.commit, if (stamp.dirty) ", with uncommitted changes" else "" });
     try compare(out, old.rows, rows);
     var all: std.ArrayList(HistRow) = .empty;
@@ -390,35 +390,13 @@ fn frontThenTime(_: void, a: Row, b: Row) bool {
 
 const HistRow = struct { stamp: Stamp, row: Row };
 
-fn git(arena: std.mem.Allocator, io: std.Io, argv: []const []const u8) ?[]const u8 {
-    const res = std.process.run(arena, io, .{ .argv = argv }) catch return null;
-    return switch (res.term) {
-        .exited => |code| if (code == 0) std.mem.trim(u8, res.stdout, " \r\n") else null,
-        else => null,
-    };
-}
-
-fn stampNow(arena: std.mem.Allocator, io: std.Io) !Stamp {
-    const secs = std.Io.Clock.real.now(io).toSeconds();
-    const es: std.time.epoch.EpochSeconds = .{ .secs = @intCast(@max(secs, 0)) };
-    const yd = es.getEpochDay().calculateYearDay();
-    const md = yd.calculateMonthDay();
-    const ds = es.getDaySeconds();
-    const date = try arena.print("{d}-{d:0>2}-{d:0>2} {d:0>2}:{d:0>2} UTC", .{ yd.year, md.month.numeric(), md.day_index + 1, ds.getHoursIntoDay(), ds.getMinutesIntoHour() });
-    const commit = git(arena, io, &.{ "git", "rev-parse", "--short", "HEAD" }) orelse "unknown";
-    const changes = git(arena, io, &.{ "git", "status", "--porcelain", "--untracked-files=no" });
-    return .{ .date = date, .commit = commit, .dirty = if (changes) |c| c.len > 0 else true };
-}
-
 const Old = struct { text: []const u8, rows: []HistRow };
 
 /// The history so far (empty when there is none yet). Rows that do not
 /// parse are skipped.
 fn readHistory(arena: std.mem.Allocator, io: std.Io) !Old {
-    const text = std.Io.Dir.cwd().readFileAlloc(io, history_path, arena, .limited(256 << 20)) catch |err| switch (err) {
-        error.FileNotFound => return .{ .text = "", .rows = &.{} },
-        else => return err,
-    };
+    const text = try history.read(arena, io, history_path);
+    if (text.len == 0) return .{ .text = "", .rows = &.{} };
     var rows: std.ArrayList(HistRow) = .empty;
     var lines = std.mem.splitScalar(u8, text, '\n');
     _ = lines.next(); // header
@@ -450,22 +428,12 @@ fn readHistory(arena: std.mem.Allocator, io: std.Io) !Old {
 
 /// Writes the old history back with this run's rows after it (a header
 /// first when the file is new).
-fn appendHistory(io: std.Io, old: []const u8, stamp: Stamp, rows: []const Row) !void {
-    const cwd = std.Io.Dir.cwd();
-    try cwd.createDirPath(io, history_dir);
-    const file = try cwd.createFile(io, history_path, .{});
-    defer file.close(io);
-    var buf: [16384]u8 = undefined;
-    var fw = file.writerStreaming(io, &buf);
-    const w = &fw.interface;
-    if (old.len == 0) try w.writeAll(header) else {
-        try w.writeAll(old);
-        if (old[old.len - 1] != '\n') try w.writeAll("\n");
-    }
+fn appendHistory(arena: std.mem.Allocator, io: std.Io, old: []const u8, stamp: Stamp, rows: []const Row) !void {
+    var lines: std.Io.Writer.Allocating = .init(arena);
     for (rows) |r| {
-        try w.print("{s}\t{s}\t{s}\t{s}\t{s}\t{d}\t{d:.6}\t{d:.6}\t{d:.6}\t{d:.3}\t{d}\n", .{ stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no", r.problem, r.setting, r.seeds, r.score, r.sd, r.worst, r.secs, r.card });
+        try lines.writer.print("{s}\t{s}\t{s}\t{s}\t{s}\t{d}\t{d:.6}\t{d:.6}\t{d:.6}\t{d:.3}\t{d}\n", .{ stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no", r.problem, r.setting, r.seeds, r.score, r.sd, r.worst, r.secs, r.card });
     }
-    try w.flush();
+    try history.write(io, history_path, header, old, lines.written());
 }
 
 /// The latest earlier result of (problem, setting), if any.
