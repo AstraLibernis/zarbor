@@ -25,7 +25,9 @@ const Recipe = zn.recipe.Recipe;
 const history = @import("history.zig");
 
 pub const history_path = "docs/history/gradients-combo.tsv";
-const header = "date\tcommit\tdirty\tproblem\tsetting\tseeds\tscore\tscore_sd\tscore_worst\tsecs\tcard_runs\n";
+const header = "date\tcommit\tdirty\tproblem\tsetting\tseeds\tscore\tscore_sd\tscore_worst\tsecs\tcard_runs\tscore_median\n";
+/// The header before `score_median` (rows under it kept none).
+const header_v1 = "date\tcommit\tdirty\tproblem\tsetting\tseeds\tscore\tscore_sd\tscore_worst\tsecs\tcard_runs\n";
 
 /// A time change past this share is reported (placement and machine load
 /// move run times by ~10%).
@@ -188,6 +190,7 @@ const Row = struct {
     score: f64,
     sd: f64,
     worst: f64,
+    median: f64 = std.math.nan(f64),
     secs: f64,
     card: usize,
     front: bool = false,
@@ -295,11 +298,14 @@ pub fn run(init: std.process.Init, out: *std.Io.Writer, dry: bool) !void {
         var secs: f64 = 0;
         var card: usize = 0;
         var ok: usize = 0;
+        const vals = try arena.alloc(f64, n_seeds);
+        @memset(vals, std.math.nan(f64));
         for (os) |o| {
             if (!o.ok) continue;
             ok += 1;
             const v = scoreOf(p.challenge.kind, o.score);
             sum += v;
+            vals[ok - 1] = v;
             worst = @min(worst, v);
             secs += o.secs;
             card += @intFromBool(o.on_card);
@@ -318,6 +324,7 @@ pub fn run(init: std.process.Init, out: *std.Io.Writer, dry: bool) !void {
             .score = if (ok == 0) std.math.nan(f64) else mean,
             .sd = if (ok > 1) @sqrt(vari / (nf - 1)) else 0,
             .worst = if (ok == 0) std.math.nan(f64) else worst,
+            .median = history.median(vals),
             .secs = secs / nf,
             .card = card,
         };
@@ -326,12 +333,12 @@ pub fn run(init: std.process.Init, out: *std.Io.Writer, dry: bool) !void {
 
     try out.print("# Speed x accuracy: settings combined (gradients combo{s})\n\nScore: higher is better everywhere (share right; maze: pixel centres right; galaxy, noisy, smooth: share of the variance explained; boards: cells right). Time: seconds per run, mean of {d} seed(s), on one device per problem so settings and runs compare: dense problems on CPU threads all busy at once (the runner, CPU only), boards on the card (a setting's seeds as one population, so a run's time is the population's). Front: no other setting is both at least as good and at least as fast.\n", .{ if (dry) " dry" else "", n_seeds });
     for (problems) |p| {
-        try out.print("\n## {s}\n\n| | setting | score | worst seed | s per run | card |\n| --- | --- | ---: | ---: | ---: | ---: |\n", .{p.name});
+        try out.print("\n## {s}\n\n| | setting | score | median | worst seed | s per run | card |\n| --- | --- | ---: | ---: | ---: | ---: | ---: |\n", .{p.name});
         // Front first, by time; then the rest by score.
         const mine = try collect(arena, rows, p.name);
         std.mem.sort(Row, mine, {}, frontThenTime);
         for (mine) |r| {
-            try out.print("| {s} | {s} | {d:.4} | {d:.4} | {d:.2} | {d}/{d} |\n", .{ if (r.front) "front" else "", r.setting, r.score, r.worst, r.secs, r.card, r.seeds });
+            try out.print("| {s} | {s} | {d:.4} | {d:.4} | {d:.4} | {d:.2} | {d}/{d} |\n", .{ if (r.front) "front" else "", r.setting, r.score, r.median, r.worst, r.secs, r.card, r.seeds });
         }
     }
     try out.print("\n{d} runs: boards on the card {d:.1} s, the rest on CPU threads {d:.1} s wall plus {d:.1} s of trials\n", .{ outcomes.len, card_s, stats.wall_s, stats.trial_s });
@@ -395,7 +402,7 @@ const Old = struct { text: []const u8, rows: []HistRow };
 /// The history so far (empty when there is none yet). Rows that do not
 /// parse are skipped.
 fn readHistory(arena: std.mem.Allocator, io: std.Io) !Old {
-    const text = try history.read(arena, io, history_path);
+    const text = try history.upgrade(arena, try history.read(arena, io, history_path), header_v1, header, "\tnan");
     if (text.len == 0) return .{ .text = "", .rows = &.{} };
     var rows: std.ArrayList(HistRow) = .empty;
     var lines = std.mem.splitScalar(u8, text, '\n');
@@ -431,7 +438,7 @@ fn readHistory(arena: std.mem.Allocator, io: std.Io) !Old {
 fn appendHistory(arena: std.mem.Allocator, io: std.Io, old: []const u8, stamp: Stamp, rows: []const Row) !void {
     var lines: std.Io.Writer.Allocating = .init(arena);
     for (rows) |r| {
-        try lines.writer.print("{s}\t{s}\t{s}\t{s}\t{s}\t{d}\t{d:.6}\t{d:.6}\t{d:.6}\t{d:.3}\t{d}\n", .{ stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no", r.problem, r.setting, r.seeds, r.score, r.sd, r.worst, r.secs, r.card });
+        try lines.writer.print("{s}\t{s}\t{s}\t{s}\t{s}\t{d}\t{d:.6}\t{d:.6}\t{d:.6}\t{d:.3}\t{d}\t{d:.6}\n", .{ stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no", r.problem, r.setting, r.seeds, r.score, r.sd, r.worst, r.secs, r.card, r.median });
     }
     try history.write(io, history_path, header, old, lines.written());
 }

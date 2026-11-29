@@ -34,8 +34,9 @@ const Recipe = zn.recipe.Recipe;
 const history = @import("history.zig");
 
 const history_path = "docs/history/allchallenges.tsv";
-const header = "date\tcommit\tdirty\tchallenge\tvariant\tsetting\tseeds\tscore\tworst\tboards_right\tsecs\twall\ton\n";
-/// The header before the `on` column; rows under it were placed by trial.
+const header = "date\tcommit\tdirty\tchallenge\tvariant\tsetting\tseeds\tscore\tworst\tboards_right\tsecs\twall\ton\tmedian\n";
+/// The header before `on` and `median`: its rows were placed by trial and
+/// kept no median.
 const header_v1 = "date\tcommit\tdirty\tchallenge\tvariant\tsetting\tseeds\tscore\tworst\tboards_right\tsecs\twall\n";
 
 /// Where a job trains: boards on the card, the rest on CPU threads; all on
@@ -48,23 +49,6 @@ fn pinFor(c: ch.Challenge, card: bool) zn.runner.Pin {
     };
 }
 
-/// Old rows under the v1 header get `on` = auto (placed by trial).
-fn upgrade(arena: std.mem.Allocator, old: []const u8) ![]const u8 {
-    if (!std.mem.startsWith(u8, old, header_v1)) return old;
-    var w: std.Io.Writer.Allocating = .init(arena);
-    try w.writer.writeAll(header);
-    var it = std.mem.splitScalar(u8, old[header_v1.len..], '\n');
-    while (it.next()) |line| if (line.len > 0) try w.writer.print("{s}\tauto\n", .{line});
-    return w.written();
-}
-
-test "old history rows are marked as placed by trial" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
-    const got = try upgrade(arena.allocator(), header_v1 ++ "a\tb\n" ++ "c\td\n");
-    try std.testing.expectEqualStrings(header ++ "a\tb\tauto\n" ++ "c\td\tauto\n", got);
-    try std.testing.expectEqualStrings(header ++ "x\n", try upgrade(arena.allocator(), header ++ "x\n"));
-}
 
 const two64: []const u32 = &.{ 64, 64 };
 const one64: []const u32 = &.{64};
@@ -203,7 +187,7 @@ fn settingOf(it: Item, v: Variant) Setting {
     };
 }
 
-const Row = struct { score: f64, worst: f64, whole: f64, secs: f64, ok: usize };
+const Row = struct { score: f64, worst: f64, median: f64, whole: f64, secs: f64, ok: usize };
 
 pub fn main(init: std.process.Init) !void {
     const gpa = std.heap.smp_allocator;
@@ -238,13 +222,15 @@ pub fn main(init: std.process.Init) !void {
         const st = try ch.runMany(gpa, io, jobs, seeds, outcomes, .{ .device = dev });
         walls[vi] = st.wall_s + st.trial_s;
         for (items, 0..) |it, i| {
-            var row: Row = .{ .score = 0, .worst = std.math.inf(f64), .whole = 0, .secs = 0, .ok = 0 };
+            var row: Row = .{ .score = 0, .worst = std.math.inf(f64), .median = 0, .whole = 0, .secs = 0, .ok = 0 };
             var n_whole: usize = 0;
+            var vals: [seeds]f64 = @splat(std.math.nan(f64));
             for (outcomes[i * seeds ..][0..seeds]) |o| {
                 if (!o.ok) continue;
                 row.ok += 1;
                 const val = if (it.challenge.kind == .maze) o.score.pixels else o.score.value;
                 row.score += val;
+                vals[row.ok - 1] = val;
                 row.worst = @min(row.worst, val);
                 if (!std.math.isNan(o.score.whole)) {
                     row.whole += o.score.whole;
@@ -257,18 +243,19 @@ pub fn main(init: std.process.Init) !void {
             const n: f64 = @floatFromInt(row.ok);
             row.score = if (row.ok == 0) nan else row.score / n;
             row.worst = if (row.ok == 0) nan else row.worst;
+            row.median = history.median(&vals);
             row.secs = if (row.ok == 0) nan else row.secs / n;
             row.whole = if (n_whole == 0) nan else row.whole / @as(f64, @floatFromInt(n_whole));
             rows[vi][i] = row;
         }
     }
 
-    try out.print("# Every challenge, three settings\n\n{d} seeds each, mean score (worst seed) / seconds per run. Score: share right (spirals, boards: cells), pixel centres right (mazes), share of the variance explained (galaxy, noisy, smooth); higher is better. before: the old guide; fast: fastest near the best; best: most accurate measured. Boards train on the card (seconds: all seeds as one population), the rest on CPU threads (seconds: one seed, every thread busy).\n\n| challenge | before | fast | best | fast vs before |\n| --- | --- | --- | --- | --- |\n", .{seeds});
+    try out.print("# Every challenge, three settings\n\n{d} seeds each, mean score (median, worst seed) / seconds per run. Score: share right (spirals, boards: cells), pixel centres right (mazes), share of the variance explained (galaxy, noisy, smooth); higher is better. before: the old guide; fast: fastest near the best; best: most accurate measured. Boards train on the card (seconds: all seeds as one population), the rest on CPU threads (seconds: one seed, every thread busy).\n\n| challenge | before | fast | best | fast vs before |\n| --- | --- | --- | --- | --- |\n", .{seeds});
     for (items, 0..) |it, i| {
         try out.print("| {s} |", .{it.name});
         for (variants, 0..) |v, vi| {
             const r = rows[vi][i];
-            try out.print(" {d:.4} ({d:.4}) / {d:.1} s<br>{s} |", .{ r.score, r.worst, r.secs, settingOf(it, v).label });
+            try out.print(" {d:.4} ({d:.4}, {d:.4}) / {d:.1} s<br>{s} |", .{ r.score, r.median, r.worst, r.secs, settingOf(it, v).label });
         }
         const b = rows[0][i];
         const f = rows[1][i];
@@ -280,11 +267,11 @@ pub fn main(init: std.process.Init) !void {
     };
 
     const stamp = try history.stampNow(arena, io);
-    const old = try upgrade(arena, try history.read(arena, io, history_path));
+    const old = try history.upgrade(arena, try history.read(arena, io, history_path), header_v1, header, "\tauto\tnan");
     var lines: std.Io.Writer.Allocating = .init(arena);
     for (items, 0..) |it, i| for (variants, 0..) |v, vi| {
         const r = rows[vi][i];
-        try lines.writer.print("{s}\t{s}\t{s}\t{s}\t{t}\t{s}\t{d}\t{d:.6}\t{d:.6}\t{d:.6}\t{d:.3}\t{d:.1}\t{t}\n", .{ stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no", it.name, v, settingOf(it, v).label, r.ok, r.score, r.worst, r.whole, r.secs, walls[vi], pinFor(it.challenge, dev != null) });
+        try lines.writer.print("{s}\t{s}\t{s}\t{s}\t{t}\t{s}\t{d}\t{d:.6}\t{d:.6}\t{d:.6}\t{d:.3}\t{d:.1}\t{t}\t{d:.6}\n", .{ stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no", it.name, v, settingOf(it, v).label, r.ok, r.score, r.worst, r.whole, r.secs, walls[vi], pinFor(it.challenge, dev != null), r.median });
     };
     try history.write(io, history_path, header, old, lines.written());
     try out.print("Saved to {s} ({s}, commit {s}{s}).\n", .{ history_path, stamp.date, stamp.commit, if (stamp.dirty) ", with uncommitted changes" else "" });

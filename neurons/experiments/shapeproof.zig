@@ -33,7 +33,9 @@ const ch = zn.challenges;
 const Recipe = zn.recipe.Recipe;
 const history = @import("history.zig");
 
-const header = "date\tcommit\tdirty\trule\tboards\tnetwork\tseeds\tboards_right\tcells_right\tsecs\n";
+const header = "date\tcommit\tdirty\trule\tboards\tnetwork\tseeds\tboards_right\tcells_right\tsecs\tboards_median\n";
+/// The header before `boards_median` (rows under it kept none).
+const header_v1 = "date\tcommit\tdirty\trule\tboards\tnetwork\tseeds\tboards_right\tcells_right\tsecs\n";
 
 const random_n = 12;
 const seeds = 5;
@@ -368,16 +370,18 @@ pub fn main(init: std.process.Init) !void {
 
     // History: one row per (rule, boards, network).
     const stamp = try history.stampNow(arena, io);
-    const old = try history.read(arena, io, mode.history);
+    const old = try history.upgrade(arena, try history.read(arena, io, mode.history), header_v1, header, "\tnan");
     var lines: std.Io.Writer.Allocating = .init(arena);
     for (levels.items, 0..) |lv, ri| for (counts, 0..) |b, bi| for (mode.arms) |a| {
         var sb: f64 = 0;
         var sc: f64 = 0;
         var ss: f64 = 0;
         var n: usize = 0;
+        var vals: [seeds]f64 = @splat(std.math.nan(f64));
         for (0..n_seeds) |s| {
             const i = ix.at(ri, bi, a, s);
             if (std.math.isNan(score[i])) continue;
+            vals[n] = score[i];
             sb += score[i];
             sc += cells[i];
             ss += secs[i];
@@ -385,7 +389,7 @@ pub fn main(init: std.process.Init) !void {
         }
         // NaN when no seed of this network finished.
         const nf: f64 = if (n == 0) std.math.nan(f64) else @floatFromInt(n);
-        try lines.writer.print("{s}\t{s}\t{s}\t{d}\t{d}\t{s}\t{d}\t{d:.6}\t{d:.6}\t{d:.3}\n", .{ stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no", lv, b, a.label(), n, sb / nf, sc / nf, ss / nf });
+        try lines.writer.print("{s}\t{s}\t{s}\t{d}\t{d}\t{s}\t{d}\t{d:.6}\t{d:.6}\t{d:.3}\t{d:.6}\n", .{ stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no", lv, b, a.label(), n, sb / nf, sc / nf, ss / nf, history.median(&vals) });
     };
     try history.write(io, mode.history, header, old, lines.written());
     try out.print("Saved {d} rows to {s} ({s}, commit {s}{s}).\n", .{ levels.items.len * counts.len * mode.arms.len, mode.history, stamp.date, stamp.commit, if (stamp.dirty) ", with uncommitted changes" else "" });
