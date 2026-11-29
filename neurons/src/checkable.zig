@@ -297,6 +297,17 @@ fn permutation(index: usize, k: u32, out: []u32) void {
     }
 }
 
+/// The index `permutation` maps to `order` (its inverse).
+fn permutationIndex(order: []const u32) usize {
+    var idx: usize = 0;
+    for (order, 0..) |v, i| {
+        var smaller: usize = 0;
+        for (order[i + 1 ..]) |w| smaller += @intFromBool(w < v);
+        idx = idx * (order.len - i) + smaller;
+    }
+    return idx;
+}
+
 fn factorial(k: u32) usize {
     var f: usize = 1;
     for (2..k + 1) |i| f *= i;
@@ -350,6 +361,11 @@ pub fn make(gpa: Allocator, c_in: Challenge) !Set {
     for (groups, 0..) |*g, i| g.* = .{ .start = @as(u32, @intCast(i)) * glen, .len = glen };
     @memset(y, 0);
     @memset(ty, 0);
+
+    // The inputs training drew (domain values; for sorting, the ordering's
+    // index), so the test can be split into seen and unseen inputs.
+    var drawn: std.AutoHashMapUnmanaged(u32, void) = .empty;
+    defer drawn.deinit(gpa);
 
     const scratch_n = side(c) * side(c);
     const open = try gpa.alloc(bool, @max(scratch_n, 1));
@@ -405,6 +421,7 @@ pub fn make(gpa: Allocator, c_in: Challenge) !Set {
                     if (is_test) permutation(pick, k, order[0..k]) else {
                         for (0..k) |i| order[i] = @intCast(i);
                         r.shuffle(u32, order[0..k]);
+                        try drawn.put(gpa, @intCast(permutationIndex(order[0..k])), {});
                     }
                     // Distinct values in increasing order, placed so item i
                     // has rank order[i].
@@ -420,9 +437,14 @@ pub fn make(gpa: Allocator, c_in: Challenge) !Set {
                 .connect => try fillConnect(gpa, c, r, open, row, xr, yr),
                 else => unreachable,
             }
+            if (!is_test and domain.items.len > 0 and c.kind != .sorting) try drawn.put(gpa, pick, {});
         }
     }
-    var s: Set = .{ .challenge = c, .inputs = xin, .x = x, .y = y, .tx = tx, .ty = ty, .outputs = outs, .groups = groups };
+    // Which test inputs training also drew (connect draws fresh boards: none known).
+    const seen: []bool = if (domain.items.len == 0) &.{} else try gpa.alloc(bool, c.test_rows);
+    errdefer gpa.free(seen);
+    for (seen, domain.items) |*sn, d| sn.* = drawn.contains(d);
+    var s: Set = .{ .challenge = c, .inputs = xin, .x = x, .y = y, .tx = tx, .ty = ty, .outputs = outs, .groups = groups, .seen = seen };
     if (c.kind == .connect) s.grid = .{ .h = side(c), .w = side(c), .c = if (c.level >= regions_level) 1 else 3 };
     return s;
 }
@@ -461,18 +483,40 @@ fn fillConnect(gpa: Allocator, c: Challenge, r: std.Random, open: []bool, row: u
 
 // ---- scoring -----------------------------------------------------------------------
 
-/// The score of predictions `out` (test rows x outputs) on a checkable set.
+/// The score of predictions `out` (test rows x outputs) on a checkable set:
+/// on every test row, and (where the set knows which inputs training drew)
+/// again on the inputs training never saw.
 pub fn score(s: *const Set, out: []const f32) Score {
+    var res = scoreRows(s, out, null);
+    if (s.seen.len > 0) {
+        var unseen: usize = 0;
+        for (s.seen) |sn| unseen += @intFromBool(!sn);
+        res.unseen_rows = unseen;
+        if (unseen > 0) {
+            const u = scoreRows(s, out, s.seen);
+            res.unseen = u.value;
+            res.unseen_whole = u.whole;
+        }
+    }
+    return res;
+}
+
+/// The score over the test rows, leaving out those `skip` marks.
+fn scoreRows(s: *const Set, out: []const f32, skip: ?[]const bool) Score {
     const c = s.challenge;
     const outs = s.outputs;
     var res: Score = .{ .value = 0 };
+    var kept: usize = 0;
+    for (0..c.test_rows) |i| kept += @intFromBool(skip == null or !skip.?[i]);
+    const n_rows: f64 = @floatFromInt(@max(kept, 1));
     if (c.kind == .tictactoe and c.level == 1) {
         var right: usize = 0;
         for (0..c.test_rows) |i| {
+            if (skip) |sk| if (sk[i]) continue;
             const o = out[i * outs ..][0..outs];
             right += @intFromBool(s.ty[i * outs + std.mem.findMax(f32, o)] > 0);
         }
-        res.value = @as(f64, @floatFromInt(right)) / @as(f64, @floatFromInt(c.test_rows));
+        res.value = @as(f64, @floatFromInt(right)) / n_rows;
         res.whole = res.value;
         return res;
     }
@@ -481,6 +525,7 @@ pub fn score(s: *const Set, out: []const f32) Score {
         var items: usize = 0;
         var lists: usize = 0;
         for (0..c.test_rows) |i| {
+            if (skip) |sk| if (sk[i]) continue;
             var all = true;
             for (0..k) |g| {
                 const o = out[i * outs + g * k ..][0..k];
@@ -491,8 +536,8 @@ pub fn score(s: *const Set, out: []const f32) Score {
             }
             lists += @intFromBool(all);
         }
-        res.value = @as(f64, @floatFromInt(items)) / @as(f64, @floatFromInt(c.test_rows * k));
-        res.whole = @as(f64, @floatFromInt(lists)) / @as(f64, @floatFromInt(c.test_rows));
+        res.value = @as(f64, @floatFromInt(items)) / (n_rows * @as(f64, @floatFromInt(k)));
+        res.whole = @as(f64, @floatFromInt(lists)) / n_rows;
         return res;
     }
     // One choice per row: balanced over the true classes.
@@ -500,6 +545,7 @@ pub fn score(s: *const Set, out: []const f32) Score {
     var per_n: [max_regions]usize = @splat(0);
     var right: usize = 0;
     for (0..c.test_rows) |i| {
+        if (skip) |sk| if (sk[i]) continue;
         const o = out[i * outs ..][0..outs];
         const t = s.ty[i * outs ..][0..outs];
         const truth = std.mem.findMax(f32, t);
@@ -515,7 +561,7 @@ pub fn score(s: *const Set, out: []const f32) Score {
         classes += 1;
     };
     res.value = sum / @as(f64, @floatFromInt(@max(classes, 1)));
-    res.whole = @as(f64, @floatFromInt(right)) / @as(f64, @floatFromInt(c.test_rows));
+    res.whole = @as(f64, @floatFromInt(right)) / n_rows;
     return res;
 }
 
@@ -737,5 +783,42 @@ test "checkable sets: every input once in the test rows, targets match the oracl
         var rk: [4]u32 = undefined;
         ranks(so.tx[i * 4 ..][0..4], &rk);
         for (0..4) |g| try std.testing.expectEqual(1, so.ty[i * 16 + g * 4 + rk[g]]);
+    }
+}
+
+test "permutationIndex inverts permutation" {
+    var order: [5]u32 = undefined;
+    for (0..factorial(5)) |p| {
+        permutation(p, 5, &order);
+        try std.testing.expectEqual(p, permutationIndex(&order));
+    }
+}
+
+test "a test input is marked seen exactly when the training rows hold it" {
+    const a = std.testing.allocator;
+    for ([_]Challenge{
+        .{ .kind = .brackets, .level = 8, .rows = 300 },
+        .{ .kind = .parity, .level = 8, .rows = 100 },
+        .{ .kind = .tictactoe, .level = 0, .rows = 2000 },
+    }) |c| {
+        var s = try make(a, c);
+        defer s.deinit(a);
+        try std.testing.expectEqual(s.challenge.test_rows, s.seen.len);
+        var some_seen = false;
+        var some_unseen = false;
+        for (0..s.challenge.test_rows) |i| {
+            const t = s.tx[i * s.inputs ..][0..s.inputs];
+            var found = false;
+            for (0..s.challenge.rows) |j| {
+                if (std.mem.eql(f32, t, s.x[j * s.inputs ..][0..s.inputs])) {
+                    found = true;
+                    break;
+                }
+            }
+            try std.testing.expectEqual(found, s.seen[i]);
+            some_seen = some_seen or found;
+            some_unseen = some_unseen or !found;
+        }
+        try std.testing.expect(some_seen and some_unseen);
     }
 }

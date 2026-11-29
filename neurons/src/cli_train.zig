@@ -360,6 +360,12 @@ pub fn challenge(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]
         .sorting => try out.print("test (every ordering): {d:.4} of items ranked right; {d:.4} of lists entirely right\n", .{ sc.value, sc.whole }),
         .tictactoe, .brackets, .connect, .parity => try out.print("test ({d} rows{s}): {d:.4} right, balanced over the classes; {d:.4} of rows right\n", .{ set.challenge.test_rows, if (kind == .connect) "" else ", every input", sc.value, sc.whole }),
     }
+    if (set.seen.len > 0) {
+        if (sc.unseen_rows == 0)
+            try out.print("  training drew every test input: no unseen inputs to test generalisation on\n", .{})
+        else
+            try out.print("  on the {d} test inputs training never drew: {d:.4} right; {d:.4} entirely right\n", .{ sc.unseen_rows, sc.unseen, sc.unseen_whole });
+    }
 }
 
 /// Error (and share right for softmax) of the ensemble's averaged answer.

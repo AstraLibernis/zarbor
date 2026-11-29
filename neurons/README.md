@@ -53,11 +53,17 @@ zneuro challenge galaxy 8 --fourier 6 --layers 128,128,128 --schedule cosine  # 
 zneuro challenge life 16 --blocks 8,8 --layers none --batch 16 --backend vk    # Game of Life, every board right
 zneuro challenge rule 3 --blocks 8,8 --layers none --batch 16                  # a reach-2 star rule (rules: square, plus, x, star, wind)
 zneuro challenge brackets 12 --rows 3000         # balanced or not: 4,094 of the 4,096 strings (`--act tanh`: 4,095)
-zneuro challenge tictactoe 1 --rows 3000 --layers 128,128,128   # a best move, tested on all 4,520 positions
+zneuro challenge tictactoe 1 --rows 3000 --layers 128,128,128   # a best move: 96% of all 4,520 positions, 93% of the 2,330 it never trained on
 zneuro challenge connect 8 --blocks 16,16,16,16 --layers 64 --batch 16 --steps 8000 --backend vk   # are two cells joined
 ```
 
 Kinds: spirals, maze, galaxy, noisy, smooth, life, rule (`src/challenges.zig`); with exact answers on every input: tictactoe, brackets, connect, parity, sorting (`src/checkable.zig`). `zneuro challenge` lists the levels.
+
+Exact-answer kinds tested on every input also score the inputs training
+never drew, on a second line: the full score counts inputs the network
+trained on, the second is generalisation (`parity 12 --rows 3000 --act
+tanh --lr 0.01`: 1.0000 on the 1,976 it never saw; `tictactoe 1` at the
+default 20,000 rows draws all but 62 positions).
 
 Every `zneuro train` option works here too: try a setting on a challenge
 first, then use it on your own data. Measured over every challenge and

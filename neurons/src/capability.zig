@@ -138,3 +138,13 @@ test "exact answers: brackets of length 12 judged right on every one of the 4,09
     const sc = try run(.{ .kind = .brackets, .level = 12, .rows = 3000 }, .{ .steps = 30_000, .batch = 64 });
     try need(sc.whole == 1, "brackets 12: {d:.4} of all strings right, needs every one", .{sc.whole});
 }
+
+// The gates above that score every input include inputs training drew
+// (brackets 12: all 132 balanced strings, so its unseen strings are one
+// class only). This one is generalisation: parity 12 from 3,000 draws
+// leaves 1,976 of the 4,096 inputs unseen, both classes.
+test "generalises: tanh judges parity 12 right on the inputs it never trained on (measured 1.0000 of 1,976)" {
+    const sc = try run(.{ .kind = .parity, .level = 12, .rows = 3000 }, .{ .act = .tanh, .lr = 0.01 });
+    try need(sc.unseen_rows > 1000, "parity 12: only {d} unseen inputs", .{sc.unseen_rows});
+    try need(sc.unseen >= 0.99, "parity 12 with tanh: {d:.4} right on the {d} unseen inputs, needs 0.99", .{ sc.unseen, sc.unseen_rows });
+}

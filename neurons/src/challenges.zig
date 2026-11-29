@@ -296,10 +296,14 @@ pub const Set = struct {
     /// maze only: walls[py * px + px_], side px.
     walls: []bool = &.{},
     px: u32 = 0,
+    /// Exact-answer kinds tested on every input: per test row, whether
+    /// training drew that input too (empty: not known). Owned.
+    seen: []bool = &.{},
 
     pub fn deinit(s: *Set, gpa: Allocator) void {
         for ([_][]f32{ s.x, s.y, s.tx, s.ty }) |b| gpa.free(b);
         gpa.free(s.walls);
+        gpa.free(s.seen);
         gpa.free(s.groups);
         s.* = undefined;
     }
@@ -331,6 +335,13 @@ pub const Score = struct {
     redrawn: bool = false,
     /// life: share of test boards with every cell right.
     whole: f64 = std.math.nan(f64),
+    /// Exact-answer kinds: `value` and `whole` again on the test inputs
+    /// training never drew, and how many there are (NaN, 0: not known, or
+    /// every input was drawn). The full score counts inputs the network
+    /// trained on; this one is generalisation.
+    unseen: f64 = std.math.nan(f64),
+    unseen_whole: f64 = std.math.nan(f64),
+    unseen_rows: usize = 0,
 };
 
 pub fn validate(c: Challenge) error{ BadLevel, NoRows, TooManyRows }!void {
