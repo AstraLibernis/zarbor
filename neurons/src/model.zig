@@ -5,20 +5,21 @@
 //! activations, loss) and every network's parameters (an ensemble keeps all
 //! of them). Little-endian:
 //!
-//!   "ZNRO", version u32 = 5, raw inputs u32, fourier bands u32, and when
+//!   "ZNRO", version u32 = 6, raw inputs u32, fourier bands u32, and when
 //!   the bands are not 0, the raw columns' lo and hi as f32 (raw each);
-//!   then inputs u32, the input grid's h, w, c u32 (all 0: no grid), layers
-//!   u32, then per layer width u32, activation u32, conv channels u32 (0: a
-//!   dense layer), conv patch side u32 and the patch mask as two u32, low
-//!   word first (both 0: the whole square), and whether the block is shared u32
-//!   (1; 0: locally connected); loss u32 (0 mse, 1 softmax
-//!   groups), groups u32, then per group start u32 and len u32; networks
-//!   u32, parameters per network u32; then the parameters as f32. That is
-//!   version 5.
+//!   then inputs u32, the input grid's h, w, c, d u32 (all 0: no grid),
+//!   layers u32, then per layer width u32, activation u32, conv channels
+//!   u32 (0: a dense layer), conv patch side u32, patch depth u32, the
+//!   patch mask as four u32, low word first (all 0: the whole window), and
+//!   whether the block is shared u32 (1; 0: locally connected); loss u32
+//!   (0 mse, 1 softmax groups), groups u32, then per group start u32 and
+//!   len u32; networks u32, parameters per network u32; then the
+//!   parameters as f32. That is version 6.
 //!
-//! Older files still load: version 4 has no shared word (every block
-//! shared), 3 no masks, 2 no grid and no conv fields, 1 also no encoding
-//! part (the identity).
+//! Older files still load: version 5 has no depths (flat: d = kd = 1) and
+//! a mask of two u32, 4 also no shared word (every block shared), 3 no
+//! masks, 2 no grid and no conv fields, 1 also no encoding part (the
+//! identity).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -27,7 +28,7 @@ const Spec = spec_mod.Spec;
 const Encoding = @import("data.zig").Encoding;
 
 const magic = "ZNRO";
-const version: u32 = 5;
+const version: u32 = 6;
 
 pub const Model = struct {
     /// Raw columns → the spec's inputs (owned).
@@ -62,6 +63,10 @@ fn encodeAs(gpa: Allocator, ver: u32, enc: Encoding, s: Spec, params: []const f3
     std.debug.assert(ver >= 3 or (s.grid == null and !s.hasConv()));
     if (ver < 4) for (s.layers) |l| if (l.conv) |cv| std.debug.assert(cv.mask == null);
     if (ver < 5) for (s.layers) |l| if (l.conv) |cv| std.debug.assert(cv.shared);
+    if (ver < 6) {
+        if (s.grid) |g| std.debug.assert(g.d == 1);
+        for (s.layers) |l| if (l.conv) |cv| std.debug.assert(cv.kd == 1 and (cv.mask orelse 0) >> 64 == 0);
+    }
     std.debug.assert(ver >= 2 or enc.fourier == 0);
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(gpa);
@@ -84,8 +89,9 @@ fn encodeAs(gpa: Allocator, ver: u32, enc: Encoding, s: Spec, params: []const f3
     }
     try put(&out, gpa, s.inputs);
     if (ver >= 3) {
-        const g: spec_mod.Grid = s.grid orelse .{ .h = 0, .w = 0, .c = 0 };
+        const g: spec_mod.Grid = s.grid orelse .{ .h = 0, .w = 0, .c = 0, .d = 0 };
         for ([_]u32{ g.h, g.w, g.c }) |v| try put(&out, gpa, v);
+        if (ver >= 6) try put(&out, gpa, g.d);
     }
     try put(&out, gpa, @intCast(s.layers.len));
     for (s.layers) |l| {
@@ -95,10 +101,11 @@ fn encodeAs(gpa: Allocator, ver: u32, enc: Encoding, s: Spec, params: []const f3
             const cv: spec_mod.Conv = l.conv orelse .{ .channels = 0, .k = 0 };
             try put(&out, gpa, cv.channels);
             try put(&out, gpa, cv.k);
+            if (ver >= 6) try put(&out, gpa, cv.kd);
             if (ver >= 4) {
                 const m = cv.mask orelse 0;
-                try put(&out, gpa, @truncate(m));
-                try put(&out, gpa, @truncate(m >> 32));
+                const words: u32 = if (ver >= 6) 4 else 2;
+                for (0..words) |i| try put(&out, gpa, @truncate(m >> @intCast(32 * i)));
             }
             if (ver >= 5) try put(&out, gpa, @intFromBool(cv.shared));
         }
@@ -163,7 +170,8 @@ pub fn decode(gpa: Allocator, bytes: []const u8) DecodeError!Model {
     if (enc.width() != inputs) return error.BadSpec;
     var grid: ?spec_mod.Grid = null;
     if (ver >= 3) {
-        const g: spec_mod.Grid = .{ .h = try get(bytes, &at), .w = try get(bytes, &at), .c = try get(bytes, &at) };
+        var g: spec_mod.Grid = .{ .h = try get(bytes, &at), .w = try get(bytes, &at), .c = try get(bytes, &at) };
+        if (ver >= 6) g.d = try get(bytes, &at);
         if (g.h != 0 or g.w != 0 or g.c != 0) grid = g;
     }
     const nl = try get(bytes, &at);
@@ -178,11 +186,11 @@ pub fn decode(gpa: Allocator, bytes: []const u8) DecodeError!Model {
         if (ver >= 3) {
             const ch = try get(bytes, &at);
             const k = try get(bytes, &at);
-            var mask: u64 = 0;
+            const kd = if (ver >= 6) try get(bytes, &at) else 1;
+            var mask: spec_mod.Mask = 0;
             if (ver >= 4) {
-                const lo = try get(bytes, &at);
-                const hi = try get(bytes, &at);
-                mask = @as(u64, hi) << 32 | lo;
+                const words: u32 = if (ver >= 6) 4 else 2;
+                for (0..words) |i| mask |= @as(spec_mod.Mask, try get(bytes, &at)) << @intCast(32 * i);
             }
             var shared = true;
             if (ver >= 5) {
@@ -190,7 +198,7 @@ pub fn decode(gpa: Allocator, bytes: []const u8) DecodeError!Model {
                 if (sh > 1) return error.BadSpec;
                 shared = sh == 1;
             }
-            if (ch != 0) l.conv = .{ .channels = ch, .k = k, .mask = if (mask == 0) null else mask, .shared = shared };
+            if (ch != 0) l.conv = .{ .channels = ch, .k = k, .kd = kd, .mask = if (mask == 0) null else mask, .shared = shared };
         }
     }
     const kind = try get(bytes, &at);
@@ -334,4 +342,37 @@ test "a model keeps its Fourier encoding" {
     m.encoding.apply(&.{ 1, 2 }, &e2);
     try std.testing.expectEqualSlices(f32, &e1, &e2);
     try std.testing.expectError(error.Truncated, decode(a, bytes[0 .. bytes.len - 4]));
+}
+
+test "a model keeps a volume grid and a solid block (mask bits past 64); version 5 files load flat" {
+    const a = std.testing.allocator;
+    const g: spec_mod.Grid = .{ .d = 5, .h = 4, .w = 3, .c = 2 };
+    const ball = spec_mod.Solid.ball.conv(3, 2);
+    try std.testing.expect(ball.mask.? >> 64 != 0);
+    const s: Spec = .{ .inputs = g.size(), .grid = g, .layers = &.{ .convWith(g, ball, .relu), .convOn(g, 2, 1, .identity) }, .loss = .mse };
+    try s.validate();
+    const params = try a.alloc(f32, s.paramCount());
+    defer a.free(params);
+    spec_mod.initParams(s, 6, params);
+    const bytes = try encode(a, .identity(g.size()), s, params);
+    defer a.free(bytes);
+    var m = try decode(a, bytes);
+    defer m.deinit(a);
+    try std.testing.expectEqual(g, m.spec.grid.?);
+    try std.testing.expectEqual(ball, m.spec.layers[0].conv.?);
+    try std.testing.expectEqualSlices(f32, params, m.params);
+
+    // A flat model written as version 5 reads back the same, depths 1.
+    const fg: spec_mod.Grid = .{ .h = 4, .w = 3, .c = 1 };
+    const fs: Spec = .{ .inputs = fg.size(), .grid = fg, .layers = &.{ .convWith(fg, spec_mod.Patch.x.conv(2, 1), .relu), .convOn(fg, 2, 1, .identity) }, .loss = .mse };
+    const fp = try a.alloc(f32, fs.paramCount());
+    defer a.free(fp);
+    spec_mod.initParams(fs, 2, fp);
+    const v5 = try encodeAs(a, 5, .identity(fg.size()), fs, fp);
+    defer a.free(v5);
+    var old = try decode(a, v5);
+    defer old.deinit(a);
+    try std.testing.expectEqual(fg, old.spec.grid.?);
+    try std.testing.expectEqual(spec_mod.Patch.x.conv(2, 1), old.spec.layers[0].conv.?);
+    try std.testing.expectEqualSlices(f32, fp, old.params);
 }

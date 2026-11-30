@@ -14,12 +14,15 @@ pub const train_usage =
     \\usage: zneuro train DATA.csv --inputs N [options]
     \\  the first N columns are inputs, the rest targets; a header line is skipped
     \\  --layers 64,64         hidden dense layers ("walls"), widths (default 64,64; none for none)
-    \\  --grid HxWxC           the inputs are an H x W grid with C values per cell
+    \\  --grid HxWxC           the inputs are an H x W grid with C values per cell;
+    \\                         DxHxWxC: a volume, D such boards deep (CPU only)
     \\  --blocks 16,16         conv layers ("blocks") before the walls: channels of each;
     \\                         each cell sees the --block-k (default 3) patch around it
     \\                         below; with --layers none the answer is per cell too
     \\  --block-patch square|plus|x|diamond|star|above|upper_half
     \\                         which cells of the patch a block sees (default square)
+    \\  --block-solid cube|faces|edges|corners|star|ball|slab|column
+    \\                         a 3D patch instead, --block-k deep too (volumes; k up to 5)
     \\  --act relu|tanh|leaky_relu|sigmoid|softplus|elu|identity
     \\                         hidden activation (default relu: measured better than tanh)
     \\  --optimizer adam|momentum  --momentum 0.9
@@ -151,12 +154,22 @@ pub fn parseOptions(arena: Allocator, args: []const [:0]const u8, o: *TrainOpts)
             r.block_k = try std.fmt.parseInt(u32, v, 10);
         } else if (std.mem.eql(u8, a, "--block-patch")) {
             r.block_patch = std.meta.stringToEnum(zneuro.spec.Patch, v) orelse return error.BadPatch;
+        } else if (std.mem.eql(u8, a, "--block-solid")) {
+            r.block_solid = std.meta.stringToEnum(zneuro.spec.Solid, v) orelse return error.BadPatch;
         } else if (std.mem.eql(u8, a, "--grid")) {
+            // HxWxC (a flat board) or DxHxWxC (a volume, D boards deep).
             var it = std.mem.splitScalar(u8, v, 'x');
-            var g: [3]u32 = undefined;
-            for (&g) |*d| d.* = try std.fmt.parseInt(u32, it.next() orelse return error.BadGrid, 10);
-            if (it.next() != null) return error.BadGrid;
-            r.grid = .{ .h = g[0], .w = g[1], .c = g[2] };
+            var g: [4]u32 = undefined;
+            var n: usize = 0;
+            while (it.next()) |part| : (n += 1) {
+                if (n == g.len) return error.BadGrid;
+                g[n] = try std.fmt.parseInt(u32, part, 10);
+            }
+            r.grid = switch (n) {
+                3 => .{ .h = g[0], .w = g[1], .c = g[2] },
+                4 => .{ .d = g[0], .h = g[1], .w = g[2], .c = g[3] },
+                else => return error.BadGrid,
+            };
         } else if (std.mem.eql(u8, a, "--act")) {
             r.act = std.meta.stringToEnum(zneuro.spec.Activation, v) orelse return error.BadActivation;
         } else if (std.mem.eql(u8, a, "--loss")) {

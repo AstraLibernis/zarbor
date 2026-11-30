@@ -43,88 +43,151 @@ fn vaxpy(comptime T: type, y: []T, s: T, x: []const T) void {
     while (i < y.len) : (i += 1) y[i] += s * x[i];
 }
 
-/// The k × k patch around (y, x), every input channel; zeros outside the
-/// grid and outside the mask (so masked weights neither act nor learn).
-fn gather(comptime T: type, g: Grid, cv: Conv, y: usize, x: usize, in: []const T, patch: []T) void {
+/// A cell of the grid: (z, y, x).
+const Cell = struct { z: usize, y: usize, x: usize };
+
+/// Where window position (kz, ky, kx) around `at` lands on the grid, or
+/// null outside it (zero padding). The plain loops use it per position;
+/// gather and scatterAdd hoist the same sums per layer and row (measured:
+/// per position cost flat boards 5-11% on one thread).
+inline fn source(g: Grid, cv: Conv, at: Cell, kz: usize, ky: usize, kx: usize) ?usize {
+    const zz = @as(i64, @intCast(at.z)) + @as(i64, @intCast(kz)) - @as(i64, cv.kd / 2);
+    const yy = @as(i64, @intCast(at.y)) + @as(i64, @intCast(ky)) - @as(i64, cv.k / 2);
+    const xx = @as(i64, @intCast(at.x)) + @as(i64, @intCast(kx)) - @as(i64, cv.k / 2);
+    if (zz < 0 or yy < 0 or xx < 0 or zz >= g.d or yy >= g.h or xx >= g.w) return null;
+    return (@as(usize, @intCast(zz)) * g.h + @as(usize, @intCast(yy))) * g.w + @as(usize, @intCast(xx));
+}
+
+/// Offset of `a + i - r` (an index around `a`, reach r), or null outside 0..n.
+inline fn around(a: usize, i: usize, r: u32, n: u32) ?usize {
+    const v = @as(i64, @intCast(a)) + @as(i64, @intCast(i)) - @as(i64, r);
+    return if (v < 0 or v >= n) null else @intCast(v);
+}
+
+/// Whether a layer is flat (one board, flat window): the fast paths are
+/// compiled for it separately, so a flat board pays nothing for depth
+/// (measured: a run-time depth loop cost flat boards 2-14%).
+fn isFlat(g: Grid, cv: Conv) bool {
+    return g.d == 1 and cv.kd == 1;
+}
+
+/// The kd × k × k patch around `at`, every input channel; zeros outside
+/// the grid and outside the mask (so masked weights neither act nor learn).
+fn gather(comptime T: type, comptime flat: bool, g: Grid, cv: Conv, at: Cell, in: []const T, patch: []T) void {
     const k = cv.k;
-    const r: i64 = @intCast(k / 2);
-    for (0..k) |ky| for (0..k) |kx| {
-        const dst = patch[(ky * k + kx) * g.c ..][0..g.c];
-        const yy = @as(i64, @intCast(y)) + @as(i64, @intCast(ky)) - r;
-        const xx = @as(i64, @intCast(x)) + @as(i64, @intCast(kx)) - r;
-        if (!cv.sees(ky, kx) or yy < 0 or xx < 0 or yy >= g.h or xx >= g.w) {
-            @memset(dst, 0);
-        } else @memcpy(dst, in[(@as(usize, @intCast(yy)) * g.w + @as(usize, @intCast(xx))) * g.c ..][0..g.c]);
-    };
+    const c = g.c;
+    const kd: u32 = if (flat) 1 else cv.kd;
+    var p: usize = 0;
+    for (0..kd) |kz| {
+        const zz = if (flat) 0 else around(at.z, kz, cv.kd / 2, g.d) orelse {
+            @memset(patch[p * c ..][0 .. k * k * c], 0);
+            p += k * k;
+            continue;
+        };
+        for (0..k) |ky| {
+            const yy = around(at.y, ky, k / 2, g.h) orelse {
+                @memset(patch[p * c ..][0 .. k * c], 0);
+                p += k;
+                continue;
+            };
+            const row = (zz * g.h + yy) * g.w;
+            for (0..k) |kx| {
+                const dst = patch[p * c ..][0..c];
+                if (around(at.x, kx, k / 2, g.w)) |xx| {
+                    if (cv.seesAt(p)) @memcpy(dst, in[(row + xx) * c ..][0..c]) else @memset(dst, 0);
+                } else @memset(dst, 0);
+                p += 1;
+            }
+        }
+    }
 }
 
 /// Adds a patch back onto the grid (the inverse of gather), skipping
 /// positions outside the grid or the mask.
-fn scatterAdd(comptime T: type, g: Grid, cv: Conv, y: usize, x: usize, patch: []const T, out: []T) void {
+fn scatterAdd(comptime T: type, comptime flat: bool, g: Grid, cv: Conv, at: Cell, patch: []const T, out: []T) void {
     const k = cv.k;
-    const r: i64 = @intCast(k / 2);
-    for (0..k) |ky| for (0..k) |kx| {
-        const yy = @as(i64, @intCast(y)) + @as(i64, @intCast(ky)) - r;
-        const xx = @as(i64, @intCast(x)) + @as(i64, @intCast(kx)) - r;
-        if (!cv.sees(ky, kx) or yy < 0 or xx < 0 or yy >= g.h or xx >= g.w) continue;
-        const dst = out[(@as(usize, @intCast(yy)) * g.w + @as(usize, @intCast(xx))) * g.c ..][0..g.c];
-        for (dst, patch[(ky * k + kx) * g.c ..][0..g.c]) |*o, p| o.* += p;
-    };
+    const c = g.c;
+    const kd: u32 = if (flat) 1 else cv.kd;
+    var p: usize = 0;
+    for (0..kd) |kz| {
+        const zz = if (flat) 0 else around(at.z, kz, cv.kd / 2, g.d) orelse {
+            p += k * k;
+            continue;
+        };
+        for (0..k) |ky| {
+            const yy = around(at.y, ky, k / 2, g.h) orelse {
+                p += k;
+                continue;
+            };
+            const row = (zz * g.h + yy) * g.w;
+            for (0..k) |kx| {
+                defer p += 1;
+                const xx = around(at.x, kx, k / 2, g.w) orelse continue;
+                if (!cv.seesAt(p)) continue;
+                const dst = out[(row + xx) * c ..][0..c];
+                for (dst, patch[p * c ..][0..c]) |*o, v| o.* += v;
+            }
+        }
+    }
 }
 
 /// Where cell `cell`'s weights start in the layer's weights: 0 for a shared
 /// block (every cell uses the same); for an unshared one (locally
-/// connected, `Conv.shared` false) each cell has its own [co][ky][kx][ci].
+/// connected, `Conv.shared` false) each cell has its own [co][window][ci].
 fn cellW(g: Grid, cv: Conv, cell: usize) usize {
-    return if (cv.shared) 0 else cell * cv.channels * cv.k * cv.k * g.c;
+    return if (cv.shared) 0 else cell * cv.channels * cv.window() * g.c;
 }
 /// Where cell `cell`'s biases start (one per channel, per cell if unshared).
 fn cellB(cv: Conv, cell: usize) usize {
     return if (cv.shared) 0 else cell * cv.channels;
 }
 
-/// Pre-activations: `z[(y·w + x)·channels + c] = b[c] + Σ W[c][ky][kx][ci] ·
-/// in[(y + ky - r, x + kx - r, ci)]`, r = k / 2, zero outside the grid (W
-/// and b those of cell (y, x) when the layer is unshared).
+/// Pre-activations: `z[cell·channels + c] = b[c] + Σ W[c][p][ci] · in[the
+/// cell window position p lands on, ci]`, zero outside the grid (W and b
+/// those of the cell when the layer is unshared). Cells in order
+/// (z·h + y)·w + x.
 pub fn forward(comptime T: type, g: Grid, cv: Conv, w: []const T, b: []const T, in: []const T, z: []T) void {
-    const plen = cv.k * cv.k * g.c;
-    if (plen <= max_patch) {
-        var buf: [max_patch]T = undefined;
-        const patch = buf[0..plen];
-        for (0..g.h) |y| for (0..g.w) |x| {
-            gather(T, g, cv, y, x, in, patch);
-            const cell = y * g.w + x;
-            const wc = w[cellW(g, cv, cell)..];
-            const bc = b[cellB(cv, cell)..];
-            const zo = z[cell * cv.channels ..][0..cv.channels];
-            for (zo, 0..) |*o, co| o.* = bc[co] + vdot(T, wc[co * plen ..][0..plen], patch);
-        };
-        return;
-    }
-    forwardPlain(T, g, cv, w, b, in, z);
+    if (cv.window() * g.c > max_patch) return forwardPlain(T, g, cv, w, b, in, z);
+    if (isFlat(g, cv)) forwardFast(T, true, g, cv, w, b, in, z) else forwardFast(T, false, g, cv, w, b, in, z);
+}
+
+fn forwardFast(comptime T: type, comptime flat: bool, g: Grid, cv: Conv, w: []const T, b: []const T, in: []const T, z: []T) void {
+    const plen = cv.window() * g.c;
+    var buf: [max_patch]T = undefined;
+    const patch = buf[0..plen];
+    const gd: u32 = if (flat) 1 else g.d;
+    var cell: usize = 0;
+    for (0..gd) |cz| for (0..g.h) |cy| for (0..g.w) |cx| {
+        gather(T, flat, g, cv, .{ .z = cz, .y = cy, .x = cx }, in, patch);
+        const wc = w[cellW(g, cv, cell)..];
+        const bc = b[cellB(cv, cell)..];
+        const zo = z[cell * cv.channels ..][0..cv.channels];
+        for (zo, 0..) |*o, co| o.* = bc[co] + vdot(T, wc[co * plen ..][0..plen], patch);
+        cell += 1;
+    };
 }
 
 /// The same sums as plain loops (patches past `max_patch`, and the check
 /// of the fast path).
 fn forwardPlain(comptime T: type, g: Grid, cv: Conv, w: []const T, b: []const T, in: []const T, z: []T) void {
-    const k = cv.k;
-    const r: i64 = k / 2;
     const ci_n = g.c;
-    for (0..g.h) |y| for (0..g.w) |x| for (0..cv.channels) |co| {
-        const cell = y * g.w + x;
-        var sum: T = b[cellB(cv, cell) + co];
-        for (0..k) |ky| {
-            const yy = @as(i64, @intCast(y)) + @as(i64, @intCast(ky)) - r;
-            if (yy < 0 or yy >= g.h) continue;
-            for (0..k) |kx| {
-                const xx = @as(i64, @intCast(x)) + @as(i64, @intCast(kx)) - r;
-                if (xx < 0 or xx >= g.w or !cv.sees(ky, kx)) continue;
-                const bi = (@as(usize, @intCast(yy)) * g.w + @as(usize, @intCast(xx))) * ci_n;
-                const bw = cellW(g, cv, cell) + ((co * k + ky) * k + kx) * ci_n;
-                for (0..ci_n) |ci| sum += w[bw + ci] * in[bi + ci];
-            }
+    const win = cv.window();
+    var cell: usize = 0;
+    for (0..g.d) |cz| for (0..g.h) |cy| for (0..g.w) |cx| {
+        const at: Cell = .{ .z = cz, .y = cy, .x = cx };
+        for (0..cv.channels) |co| {
+            var sum: T = b[cellB(cv, cell) + co];
+            var p: usize = 0;
+            for (0..cv.kd) |kz| for (0..cv.k) |ky| for (0..cv.k) |kx| {
+                defer p += 1;
+                if (!cv.seesAt(p)) continue;
+                const s = source(g, cv, at, kz, ky, kx) orelse continue;
+                const bw = cellW(g, cv, cell) + (co * win + p) * ci_n;
+                for (0..ci_n) |ci| sum += w[bw + ci] * in[s * ci_n + ci];
+            };
+            z[cell * cv.channels + co] = sum;
         }
-        z[(y * g.w + x) * cv.channels + co] = sum;
+        cell += 1;
     };
 }
 
@@ -133,66 +196,71 @@ fn forwardPlain(comptime T: type, g: Grid, cv: Conv, w: []const T, b: []const T,
 /// `d_in` is given, sets it to the gradient at the layer's input (before
 /// the slope of the layer below is applied).
 pub fn backward(comptime T: type, g: Grid, cv: Conv, w: []const T, in: []const T, d: []const T, scale: T, gw: []T, gb: []T, d_in: ?[]T) void {
-    const plen = cv.k * cv.k * g.c;
-    if (plen <= max_patch) {
-        var buf: [max_patch]T = undefined;
-        var dbuf: [max_patch]T = undefined;
-        const patch = buf[0..plen];
-        const dpatch = dbuf[0..plen];
-        if (d_in) |di| @memset(di[0..g.size()], 0);
-        for (0..g.h) |y| for (0..g.w) |x| {
-            gather(T, g, cv, y, x, in, patch);
-            if (d_in != null) @memset(dpatch, 0);
-            const cell = y * g.w + x;
-            const wo = cellW(g, cv, cell);
-            const bo = cellB(cv, cell);
-            const dc = d[cell * cv.channels ..][0..cv.channels];
-            for (dc, 0..) |dv, co| {
-                gb[bo + co] += scale * dv;
-                vaxpy(T, gw[wo + co * plen ..][0..plen], scale * dv, patch);
-                if (d_in != null) vaxpy(T, dpatch, dv, w[wo + co * plen ..][0..plen]);
-            }
-            if (d_in) |di| scatterAdd(T, g, cv, y, x, dpatch, di);
-        };
-        return;
-    }
-    backwardPlain(T, g, cv, w, in, d, scale, gw, gb, d_in);
+    if (cv.window() * g.c > max_patch) return backwardPlain(T, g, cv, w, in, d, scale, gw, gb, d_in);
+    if (isFlat(g, cv)) backwardFast(T, true, g, cv, w, in, d, scale, gw, gb, d_in) else backwardFast(T, false, g, cv, w, in, d, scale, gw, gb, d_in);
+}
+
+fn backwardFast(comptime T: type, comptime flat: bool, g: Grid, cv: Conv, w: []const T, in: []const T, d: []const T, scale: T, gw: []T, gb: []T, d_in: ?[]T) void {
+    const plen = cv.window() * g.c;
+    var buf: [max_patch]T = undefined;
+    var dbuf: [max_patch]T = undefined;
+    const patch = buf[0..plen];
+    const dpatch = dbuf[0..plen];
+    if (d_in) |di| @memset(di[0..g.size()], 0);
+    const gd: u32 = if (flat) 1 else g.d;
+    var cell: usize = 0;
+    for (0..gd) |cz| for (0..g.h) |cy| for (0..g.w) |cx| {
+        const at: Cell = .{ .z = cz, .y = cy, .x = cx };
+        gather(T, flat, g, cv, at, in, patch);
+        if (d_in != null) @memset(dpatch, 0);
+        const wo = cellW(g, cv, cell);
+        const bo = cellB(cv, cell);
+        const dc = d[cell * cv.channels ..][0..cv.channels];
+        for (dc, 0..) |dv, co| {
+            gb[bo + co] += scale * dv;
+            vaxpy(T, gw[wo + co * plen ..][0..plen], scale * dv, patch);
+            if (d_in != null) vaxpy(T, dpatch, dv, w[wo + co * plen ..][0..plen]);
+        }
+        if (d_in) |di| scatterAdd(T, flat, g, cv, at, dpatch, di);
+        cell += 1;
+    };
 }
 
 fn backwardPlain(comptime T: type, g: Grid, cv: Conv, w: []const T, in: []const T, d: []const T, scale: T, gw: []T, gb: []T, d_in: ?[]T) void {
-    const k = cv.k;
-    const r: i64 = k / 2;
     const ci_n = g.c;
+    const win = cv.window();
     if (d_in) |di| @memset(di[0..g.size()], 0);
-    for (0..g.h) |y| for (0..g.w) |x| for (0..cv.channels) |co| {
-        const cell = y * g.w + x;
-        const dv = d[cell * cv.channels + co];
-        gb[cellB(cv, cell) + co] += scale * dv;
-        for (0..k) |ky| {
-            const yy = @as(i64, @intCast(y)) + @as(i64, @intCast(ky)) - r;
-            if (yy < 0 or yy >= g.h) continue;
-            for (0..k) |kx| {
-                const xx = @as(i64, @intCast(x)) + @as(i64, @intCast(kx)) - r;
-                if (xx < 0 or xx >= g.w or !cv.sees(ky, kx)) continue;
-                const bi = (@as(usize, @intCast(yy)) * g.w + @as(usize, @intCast(xx))) * ci_n;
-                const bw = cellW(g, cv, cell) + ((co * k + ky) * k + kx) * ci_n;
-                for (0..ci_n) |ci| gw[bw + ci] += scale * dv * in[bi + ci];
+    var cell: usize = 0;
+    for (0..g.d) |cz| for (0..g.h) |cy| for (0..g.w) |cx| {
+        const at: Cell = .{ .z = cz, .y = cy, .x = cx };
+        for (0..cv.channels) |co| {
+            const dv = d[cell * cv.channels + co];
+            gb[cellB(cv, cell) + co] += scale * dv;
+            var p: usize = 0;
+            for (0..cv.kd) |kz| for (0..cv.k) |ky| for (0..cv.k) |kx| {
+                defer p += 1;
+                if (!cv.seesAt(p)) continue;
+                const s = source(g, cv, at, kz, ky, kx) orelse continue;
+                const bw = cellW(g, cv, cell) + (co * win + p) * ci_n;
+                for (0..ci_n) |ci| gw[bw + ci] += scale * dv * in[s * ci_n + ci];
                 if (d_in) |di| for (0..ci_n) |ci| {
-                    di[bi + ci] += w[bw + ci] * dv;
+                    di[s * ci_n + ci] += w[bw + ci] * dv;
                 };
-            }
+            };
         }
+        cell += 1;
     };
 }
 
 /// How much a trained conv layer `l` leans on each window position: the
 /// mean |weight| over every input and output channel, per position
-/// (k·k values, row-major), network 0. Train a big square block, read
-/// this, and the rule's neighbourhood shows. Caller frees.
+/// (kd·k·k values in window order (kz·k + ky)·k + kx), network 0. Train a
+/// big square (or cube) block, read this, and the rule's neighbourhood
+/// shows. Caller frees.
 pub fn weightMap(gpa: std.mem.Allocator, s: spec.Spec, params: []const f32, l: usize) ![]f64 {
     const cv = s.layers[l].conv orelse return error.NotAConvLayer;
     const cin = s.gridIn(l).c;
-    const kk = cv.k * cv.k;
+    const kk = cv.window();
     const w = params[s.weightOffset(l)..s.biasOffset(l)];
     const map = try gpa.alloc(f64, kk);
     @memset(map, 0);
@@ -208,13 +276,13 @@ pub fn weightMap(gpa: std.mem.Allocator, s: spec.Spec, params: []const f32, l: u
 
 /// The window positions carrying at least `frac` of the largest weight in
 /// `map`, as a patch mask (spec.Conv.mask).
-pub fn maskFrom(map: []const f64, frac: f64) u64 {
-    std.debug.assert(map.len <= 64);
+pub fn maskFrom(map: []const f64, frac: f64) spec.Mask {
+    std.debug.assert(map.len <= spec.max_mask_window);
     var top: f64 = 0;
     for (map) |m| top = @max(top, m);
-    var mask: u64 = 0;
+    var mask: spec.Mask = 0;
     for (map, 0..) |m, p| if (m >= frac * top) {
-        mask |= @as(u64, 1) << @intCast(p);
+        mask |= @as(spec.Mask, 1) << @intCast(p);
     };
     return mask;
 }
@@ -243,7 +311,8 @@ test "the fast path (gathered patches, vector dots) equals the plain loops" {
     var prng: std.Random.DefaultPrng = .init(3);
     const r = prng.random();
     // Odd sizes; channels around and past the 16-wide vectors.
-    for ([_]Grid{ .{ .h = 5, .w = 7, .c = 3 }, .{ .h = 4, .w = 4, .c = 17 }, .{ .h = 1, .w = 6, .c = 1 } }) |g| {
+    // Flat boards and volumes; flat and solid windows on each.
+    for ([_]Grid{ .{ .h = 5, .w = 7, .c = 3 }, .{ .h = 4, .w = 4, .c = 17 }, .{ .h = 1, .w = 6, .c = 1 }, .{ .d = 3, .h = 4, .w = 5, .c = 2 }, .{ .d = 4, .h = 3, .w = 2, .c = 17 } }) |g| {
         for ([_]Conv{
             .{ .channels = 4, .k = 3 },
             .{ .channels = 2, .k = 1 },
@@ -254,26 +323,35 @@ test "the fast path (gathered patches, vector dots) equals the plain loops" {
             // Locally connected: every cell its own weights.
             .{ .channels = 4, .k = 3, .shared = false },
             .{ .channels = 2, .k = 5, .mask = spec.Patch.star.mask(2), .shared = false },
+            // Solid windows (past max_patch with 17 channels, and the 5x5x5 ball).
+            .{ .channels = 3, .k = 3, .kd = 3 },
+            spec.Solid.faces.conv(2, 1),
+            spec.Solid.corners.conv(3, 1),
+            spec.Solid.ball.conv(2, 2),
+            .{ .channels = 2, .k = 3, .kd = 3, .mask = spec.Solid.edges.mask(1), .shared = false },
+            .{ .channels = 2, .k = 1, .kd = 3 },
         }) |cv| {
-            const plen = cv.k * cv.k * g.c;
-            const copies: usize = if (cv.shared) 1 else g.h * g.w;
+            const plen = cv.window() * g.c;
+            const copies: usize = if (cv.shared) 1 else g.cells();
             const w = try a.alloc(f64, plen * cv.channels * copies);
             defer a.free(w);
             const b = try a.alloc(f64, cv.channels * copies);
             defer a.free(b);
             const in = try a.alloc(f64, g.size());
             defer a.free(in);
-            const n_out = g.h * g.w * cv.channels;
+            const n_out = g.cells() * cv.channels;
             const d = try a.alloc(f64, n_out);
             defer a.free(d);
             for ([_][]f64{ w, b, in, d }) |s| for (s) |*v| {
                 v.* = r.float(f64) * 2 - 1;
             };
-            var z1: [17 * 7 * 5]f64 = undefined;
-            var z2: [17 * 7 * 5]f64 = undefined;
-            forward(f64, g, cv, w, b, in, z1[0..n_out]);
-            forwardPlain(f64, g, cv, w, b, in, z2[0..n_out]);
-            for (z1[0..n_out], z2[0..n_out]) |p, q| try std.testing.expectApproxEqAbs(q, p, 1e-12);
+            const z1 = try a.alloc(f64, n_out);
+            defer a.free(z1);
+            const z2 = try a.alloc(f64, n_out);
+            defer a.free(z2);
+            forward(f64, g, cv, w, b, in, z1);
+            forwardPlain(f64, g, cv, w, b, in, z2);
+            for (z1, z2) |p, q| try std.testing.expectApproxEqAbs(q, p, 1e-12);
             const gw1 = try a.alloc(f64, w.len);
             defer a.free(gw1);
             const gw2 = try a.alloc(f64, w.len);
@@ -426,4 +504,67 @@ test "unshared with every cell's copy equal is the shared block; its gradients s
     forward(f64, g, un, wu, bu, in, z2);
     try std.testing.expect(@abs(z2[7 * sh.channels] - z1[7 * sh.channels]) > 1e-6 or in[7] == 0);
     try std.testing.expectApproxEqAbs(z1[7 * sh.channels + 1] + 0.5, z2[7 * sh.channels + 1], 1e-12);
+}
+
+test "a 3x3x3 block of ones counts the live cells around a cell in a volume" {
+    // One channel in, one out, all weights 1, bias 0: each cell's sum of its
+    // 3x3x3 patch, zeros past every face.
+    const g: Grid = .{ .d = 3, .h = 3, .w = 3, .c = 1 };
+    const cv: Conv = .{ .channels = 1, .k = 3, .kd = 3 };
+    const w: [27]f32 = @splat(1);
+    const b = [_]f32{0};
+    // The space diagonal (0,0,0), (1,1,1), (2,2,2).
+    var in: [27]f32 = @splat(0);
+    for (0..3) |i| in[(i * 3 + i) * 3 + i] = 1;
+    var z: [27]f32 = undefined;
+    forward(f32, g, cv, &w, &b, &in, &z);
+    try std.testing.expectEqual(3, z[13]); // the centre sees all three
+    try std.testing.expectEqual(2, z[0]); // a corner: itself and the centre
+    try std.testing.expectEqual(1, z[2]); // (0,0,2): only the centre
+    try std.testing.expectEqual(1, z[(2 * 3 + 0) * 3 + 0]); // (2,0,0): only the centre
+    // A column reads straight through the depth only: (z, y, x) sees
+    // (z - 1, y, x), itself and (z + 1, y, x).
+    const col = spec.Solid.column.conv(1, 1);
+    forward(f32, g, col, &w, &b, &in, &z);
+    try std.testing.expectEqual(1, z[0]); // (0,0,0): itself
+    try std.testing.expectEqual(1, z[13]); // (1,1,1): itself; (0,1,1), (2,1,1) dead
+    try std.testing.expectEqual(1, z[(1 * 3 + 0) * 3 + 0]); // (1,0,0): (0,0,0) below it
+    try std.testing.expectEqual(0, z[(1 * 3 + 0) * 3 + 1]); // (1,0,1): nothing in its column
+
+    // A reach-2 ball over a full 5x5x5 volume: the centre sees the 33 cells
+    // within distance 2, many of them past mask bit 64; a corner (0,0,0)
+    // sees the 11 with all offsets >= 0 (itself, 3 at one step, 3 at two
+    // steps on an axis, 3 on a face diagonal, 1 on the space diagonal).
+    const g5: Grid = .{ .d = 5, .h = 5, .w = 5, .c = 1 };
+    const ball = spec.Solid.ball.conv(1, 2);
+    const w5: [125]f32 = @splat(1);
+    const full: [125]f32 = @splat(1);
+    var z5: [125]f32 = undefined;
+    forward(f32, g5, ball, &w5, &b, &full, &z5);
+    try std.testing.expectEqual(33, z5[62]);
+    try std.testing.expectEqual(11, z5[0]);
+    forwardPlain(f32, g5, ball, &w5, &b, &full, &z5);
+    try std.testing.expectEqual(33, z5[62]);
+}
+
+test "solid shapes: counts at reach 1 and 2, the cell itself always in" {
+    const Solid = spec.Solid;
+    const want1 = [_]u32{ 27, 7, 13, 9, 27, 7, 9, 3 };
+    const want2 = [_]u32{ 125, 13, 25, 17, 53, 33, 25, 5 };
+    inline for (@typeInfo(Solid).@"enum".field_names, 0..) |name, i| {
+        const s: Solid = @field(Solid, name);
+        try std.testing.expectEqual(want1[i], s.conv(1, 1).seen());
+        try std.testing.expectEqual(want2[i], s.conv(1, 2).seen());
+        // The centre: position (r·k + r)·k + r.
+        try std.testing.expect(s.conv(1, 1).seesAt(13) and s.conv(1, 2).seesAt(62));
+    }
+    // Faces, edges and corners split the 26 neighbours at reach 1.
+    const f = Solid.faces.mask(1);
+    const e = Solid.edges.mask(1);
+    const c = Solid.corners.mask(1);
+    const centre: spec.Mask = 1 << 13;
+    try std.testing.expectEqual(Solid.cube.mask(1), f | e | c);
+    try std.testing.expectEqual(centre, f & e);
+    try std.testing.expectEqual(centre, e & c);
+    try std.testing.expectEqual(centre, f & c);
 }

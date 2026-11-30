@@ -19,6 +19,7 @@ const Spec = spec_mod.Spec;
 const cpu = @import("cpu.zig");
 const vulkan = @import("vulkan.zig");
 const trainer = @import("trainer.zig");
+const vk_trainer = @import("vk_trainer.zig");
 const Backend = trainer.Backend;
 
 /// What a trial measured, per training step.
@@ -91,7 +92,12 @@ pub fn trial(gpa: Allocator, io: std.Io, pool: *cpu.Pool, dev: *vulkan.Device, s
     defer gpa.free(lr);
     @memset(lr, 1e-3);
     var out: Trial = undefined;
-    inline for (.{ Backend.cpu, Backend.vk }) |b| {
+    inline for (.{ Backend.cpu, Backend.vk }) |b| skip: {
+        // A job the card cannot train (unshared blocks, volumes) never goes there.
+        if (b == .vk and !vk_trainer.Trainer.supports(s)) {
+            out.gpu_ns = std.math.inf(f64);
+            break :skip;
+        }
         var t: trainer.Trainer = try .init(gpa, io, s, lr, 1, .{ .backend = b, .pool = pool, .device = dev });
         defer t.deinit();
         try t.setData(x, y, rows);
@@ -112,8 +118,14 @@ pub fn key(gpa: Allocator, s: Spec, pop: usize, batch: usize) ![]u8 {
         // A block's cost and where it can run depend on its window, mask
         // and sharing, not its width alone (3x3 and 5x5 blocks of the same
         // width once shared one trial; unshared ones cannot run on the card).
-        if (l.conv) |cv| try w.writer.print("c{d}k{d}m{x}{s}", .{ cv.channels, cv.k, cv.mask orelse 0, if (cv.shared) "" else "u" });
+        if (l.conv) |cv| {
+            try w.writer.print("c{d}k{d}m{x}{s}", .{ cv.channels, cv.k, cv.mask orelse 0, if (cv.shared) "" else "u" });
+            // Solid windows only, so flat keys (and cached trials) are unchanged.
+            if (cv.kd != 1) try w.writer.print("z{d}", .{cv.kd});
+        }
     }
+    // A volume's depth: the same width can be a flat board or a volume.
+    if (s.grid) |g| if (g.d != 1) try w.writer.print("|d{d}", .{g.d});
     switch (s.loss) {
         .mse => try w.writer.writeAll("|mse"),
         .softmax_groups => |g| try w.writer.print("|sm{d}", .{g.len}),

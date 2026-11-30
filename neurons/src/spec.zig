@@ -7,17 +7,19 @@
 //!
 //! Two kinds of layer:
 //! - dense (a "wall"): every unit sees every unit below.
-//! - conv (a "block"): units on an h × w grid with `channels` per cell
-//!   (unit (y, x, c) at (y·w + x)·channels + c); each sees only the k × k
-//!   patch around its cell in the layer below, every channel of it, and
-//!   every cell uses the same weights. Zero padding, stride 1, so the grid
-//!   keeps its size. The inputs are a grid (`Spec.grid`) when conv layers
-//!   come first; conv layers come before any dense one.
+//! - conv (a "block"): units on a d × h × w grid with `channels` per cell
+//!   (unit (z, y, x, c) at ((z·h + y)·w + x)·channels + c; d = 1 is a flat
+//!   board); each sees only the kd × k × k patch around its cell in the
+//!   layer below, every channel of it, and every cell uses the same
+//!   weights. Zero padding, stride 1, so the grid keeps its size. The
+//!   inputs are a grid (`Spec.grid`) when conv layers come first; conv
+//!   layers come before any dense one.
 //!
 //! Layout of one network's parameters: for each layer, its weights, then
 //! its biases. Dense: `W[out][in]` (row-major), `b[out]`. Conv:
-//! `W[c_out][ky][kx][c_in]`, `b[c_out]`. A population of P networks stores P
-//! such blocks back to back.
+//! `W[c_out][kz][ky][kx][c_in]`, `b[c_out]` (with d = kd = 1 exactly the
+//! flat layout `W[c_out][ky][kx][c_in]`). A population of P networks stores
+//! P such blocks back to back.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -65,32 +67,110 @@ pub const Layer = struct {
 
     /// A conv layer on `g`'s grid with any patch (a mask included).
     pub fn convWith(g: Grid, cv: Conv, act: Activation) Layer {
-        return .{ .width = g.h * g.w * cv.channels, .act = act, .conv = cv };
+        return .{ .width = g.cells() * cv.channels, .act = act, .conv = cv };
     }
 };
 
+/// A patch mask: bit p for window position p (`Conv.window`). 128 bits
+/// hold windows up to 11 x 11 flat or 5 x 5 x 5 solid.
+pub const Mask = u128;
+pub const max_mask_window = @bitSizeOf(Mask);
+
 pub const Conv = struct {
     channels: u32,
-    /// Patch side, odd (1, 3, 5, 7).
+    /// Patch side across and down, odd (1, 3, 5, 7, ...).
     k: u32 = 3,
-    /// Which cells of the k x k window the block sees: bit (ky·k + kx)
-    /// (null: all of them, the square). Weights outside the mask are kept
-    /// at zero and get no gradient. See `Patch` for named shapes.
-    mask: ?u64 = null,
+    /// Patch depth, odd: 1 on a flat board (or to read one layer of a
+    /// volume), k for a cube.
+    kd: u32 = 1,
+    /// Which cells of the kd x k x k window the block sees: bit
+    /// p = (kz·k + ky)·k + kx (null: all of them). Weights outside the mask
+    /// are kept at zero and get no gradient. See `Patch` (flat) and `Solid`
+    /// (3D) for named shapes.
+    mask: ?Mask = null,
     /// True: one set of weights used at every cell (a block). False:
     /// locally connected, the same window but every cell its own weights
     /// [cell][co][ky][kx][ci] and biases [cell][co] (the control that tells
     /// sharing from shape). Reference and CPU only: the card refuses it.
     shared: bool = true,
 
-    pub fn sees(cv: Conv, ky: usize, kx: usize) bool {
+    /// Positions in the window: kd · k · k.
+    pub fn window(cv: Conv) u32 {
+        return cv.kd * cv.k * cv.k;
+    }
+
+    /// Whether window position p (= (kz·k + ky)·k + kx) is seen.
+    pub fn seesAt(cv: Conv, p: usize) bool {
         const m = cv.mask orelse return true;
-        return (m >> @intCast(ky * cv.k + kx)) & 1 == 1;
+        return p < max_mask_window and (m >> @intCast(p)) & 1 == 1;
+    }
+
+    /// Flat windows (kd = 1): whether (ky, kx) is seen.
+    pub fn sees(cv: Conv, ky: usize, kx: usize) bool {
+        return cv.seesAt(ky * cv.k + kx);
     }
 
     /// Window cells seen (the effective patch size).
     pub fn seen(cv: Conv) u32 {
-        return if (cv.mask) |m| @popCount(m) else cv.k * cv.k;
+        return if (cv.mask) |m| @popCount(m) else cv.window();
+    }
+};
+
+/// Named 3D patch shapes over a k x k x k window (k = 2·reach + 1, reach 1
+/// or 2), the centre at (reach, reach, reach) and always included (the
+/// cell itself). Neighbours of a cell in a cube come in three kinds:
+/// sharing a face (6 at reach 1), an edge (12) or only a corner (8).
+pub const Solid = enum {
+    cube,
+    /// Along the three axes (3D von Neumann): the 6 face neighbours at reach 1.
+    faces,
+    /// Two axes off by the same reach, one at zero: the 12 edge neighbours.
+    edges,
+    /// All three axes off: the 8 corner neighbours.
+    corners,
+    /// Along the axes and every diagonal (faces, edges and corners in
+    /// straight lines; the whole cube at reach 1).
+    star,
+    /// Within Euclidean distance `reach` (faces only at reach 1).
+    ball,
+    /// The middle layer, whole: a flat square inside the cube.
+    slab,
+    /// Straight through the depth: the cells above and below only.
+    column,
+
+    pub fn mask(s: Solid, reach: u32) Mask {
+        std.debug.assert(reach >= 1 and reach <= 2);
+        const k = 2 * reach + 1;
+        const r: i32 = @intCast(reach);
+        var m: Mask = 0;
+        for (0..k) |kz| for (0..k) |ky| for (0..k) |kx| {
+            const dz = @as(i32, @intCast(kz)) - r;
+            const dy = @as(i32, @intCast(ky)) - r;
+            const dx = @as(i32, @intCast(kx)) - r;
+            const az = @abs(dz);
+            const ay = @abs(dy);
+            const ax = @abs(dx);
+            const zeros = @as(u32, @intFromBool(dz == 0)) + @intFromBool(dy == 0) + @intFromBool(dx == 0);
+            // Off-axis entries all of one size: a straight line from the centre.
+            const line = (az == 0 or ay == 0 or az == ay) and (az == 0 or ax == 0 or az == ax) and (ay == 0 or ax == 0 or ay == ax);
+            const on = switch (s) {
+                .cube => true,
+                .faces => zeros >= 2,
+                .edges => zeros == 3 or (zeros == 1 and line),
+                .corners => zeros == 3 or (zeros == 0 and line),
+                .star => line,
+                .ball => dz * dz + dy * dy + dx * dx <= r * r,
+                .slab => dz == 0,
+                .column => dy == 0 and dx == 0,
+            };
+            if (on) m |= @as(Mask, 1) << @intCast((kz * k + ky) * k + kx);
+        };
+        return m;
+    }
+
+    pub fn conv(s: Solid, channels: u32, reach: u32) Conv {
+        const k = 2 * reach + 1;
+        return .{ .channels = channels, .k = k, .kd = k, .mask = if (s == .cube) null else s.mask(reach) };
     }
 };
 
@@ -139,21 +219,28 @@ pub const Patch = enum {
     }
 };
 
-/// An h × w grid with c values per cell, cell-major: (y·w + x)·c + channel.
+/// A d × h × w grid with c values per cell, cell-major:
+/// ((z·h + y)·w + x)·c + channel. d = 1 (the default) is a flat board.
 pub const Grid = struct {
     h: u32,
     w: u32,
     c: u32,
+    /// Depth: layers of h × w boards.
+    d: u32 = 1,
+
+    pub fn cells(g: Grid) u32 {
+        return g.d * g.h * g.w;
+    }
 
     pub fn size(g: Grid) u32 {
-        return g.h * g.w * g.c;
+        return g.cells() * g.c;
     }
 
     /// Every side and channel count nonzero and the whole grid at most
     /// `max_width` values (so `size` and the layer widths cannot overflow).
     pub fn check(g: Grid) error{BadGrid}!void {
-        if (g.h == 0 or g.w == 0 or g.c == 0) return error.BadGrid;
-        if (@as(u64, g.h) * g.w * g.c > max_width) return error.BadGrid;
+        if (g.d == 0 or g.h == 0 or g.w == 0 or g.c == 0) return error.BadGrid;
+        if (@as(u64, g.d) * g.h * g.w * g.c > max_width) return error.BadGrid;
     }
 };
 
@@ -195,13 +282,13 @@ pub const Spec = struct {
     pub fn gridIn(s: Spec, l: usize) Grid {
         if (l == 0) return s.grid.?;
         const g = s.grid.?;
-        return .{ .h = g.h, .w = g.w, .c = s.layers[l - 1].conv.?.channels };
+        return .{ .d = g.d, .h = g.h, .w = g.w, .c = s.layers[l - 1].conv.?.channels };
     }
 
     /// Weights of layer `l`.
     pub fn weightCount(s: Spec, l: usize) usize {
         const layer = s.layers[l];
-        if (layer.conv) |cv| return @as(usize, cv.k) * cv.k * s.gridIn(l).c * cv.channels * s.convCopies(l);
+        if (layer.conv) |cv| return @as(usize, cv.window()) * s.gridIn(l).c * cv.channels * s.convCopies(l);
         return @as(usize, s.fanIn(l)) * layer.width;
     }
 
@@ -216,7 +303,7 @@ pub const Spec = struct {
     pub fn convCopies(s: Spec, l: usize) usize {
         const cv = s.layers[l].conv.?;
         const g = s.gridIn(l);
-        return if (cv.shared) 1 else @as(usize, g.h) * g.w;
+        return if (cv.shared) 1 else g.cells();
     }
 
     /// Where layer `l`'s weights start in one network's parameter block; its
@@ -273,11 +360,15 @@ pub const Spec = struct {
                 if (dense_seen) return error.ConvAfterDense;
                 const g = s.grid orelse return error.BadGrid;
                 if (cv.channels == 0 or cv.k % 2 == 0 or cv.k > 2 * @max(g.h, g.w) + 1) return error.BadConv;
+                if (cv.kd % 2 == 0 or cv.kd > 2 * g.d + 1) return error.BadConv;
+                // Bounds the window before anything multiplies by it.
+                if (@as(u64, cv.kd) * cv.k * cv.k > max_width) return error.BadConv;
                 if (cv.mask) |m| {
-                    // At most 7x7 fits 64 bits; no bits past the window; not empty.
-                    if (cv.k > 7 or m == 0 or (cv.k * cv.k < 64 and m >> @intCast(cv.k * cv.k) != 0)) return error.BadConv;
+                    // The window fits the mask's bits; no bits past it; not empty.
+                    const win = cv.window();
+                    if (win > max_mask_window or m == 0 or (win < max_mask_window and m >> @intCast(win) != 0)) return error.BadConv;
                 }
-                if (l.width != @as(u64, g.h) * g.w * cv.channels) return error.BadConv;
+                if (l.width != @as(u64, g.cells()) * cv.channels) return error.BadConv;
             } else dense_seen = true;
         }
         switch (s.loss) {
@@ -440,10 +531,11 @@ pub fn initParams(s: Spec, seed: u64, out: []f32) void {
         // Weights outside a conv mask start (and stay) at zero.
         if (layer.conv) |cv| if (cv.mask != null) {
             const cin = s.gridIn(l).c;
-            const per = cv.channels * cv.k * cv.k * cin;
+            const win = cv.window();
+            const per = cv.channels * win * cin;
             // Every cell's copy when unshared.
-            for (0..s.convCopies(l)) |copy| for (0..cv.channels) |co| for (0..cv.k) |ky| for (0..cv.k) |kx| {
-                if (!cv.sees(ky, kx)) @memset(w[copy * per + ((co * cv.k + ky) * cv.k + kx) * cin ..][0..cin], 0);
+            for (0..s.convCopies(l)) |copy| for (0..cv.channels) |co| for (0..win) |p| {
+                if (!cv.seesAt(p)) @memset(w[copy * per + (co * win + p) * cin ..][0..cin], 0);
             };
         };
         @memset(out[s.biasOffset(l)..][0..s.biasCount(l)], 0);

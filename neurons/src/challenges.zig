@@ -70,7 +70,7 @@ pub const Outcome = struct {
     best_step: usize = 0,
     on_card: bool = false,
     /// The read-off patch, when the job asked for it (`Job.read_mask`).
-    mask: u64 = 0,
+    mask: spec_mod.Mask = 0,
     /// False when the run or its scoring failed (logged).
     ok: bool = false,
 };

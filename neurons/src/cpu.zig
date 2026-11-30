@@ -363,6 +363,7 @@ const reference = @import("reference.zig");
 
 const Case = struct { spec: Spec, rows: usize, batch: usize, steps: usize };
 const conv_grid: spec_mod.Grid = .{ .h = 5, .w = 6, .c = 2 };
+const vol_grid: spec_mod.Grid = .{ .d = 3, .h = 4, .w = 3, .c = 2 };
 
 fn makeData(a: Allocator, s: Spec, rows: usize, seed: u64) !struct { x: []f32, y: []f32 } {
     var prng: std.Random.DefaultPrng = .init(seed);
@@ -397,6 +398,20 @@ test "matches the reference: odd widths, partial chunks, both losses" {
         .{ .spec = .{ .inputs = conv_grid.size(), .grid = conv_grid, .layers = &.{
             .convWith(conv_grid, .{ .channels = 3, .k = 3, .mask = spec_mod.Patch.x.mask(1), .shared = false }, .relu),
             .convOn(conv_grid, 2, 1, .identity),
+        }, .loss = .mse }, .rows = 30, .batch = 23, .steps = 3 },
+        // A volume (3 boards deep): a 3D plus, a whole 3x3x3 cube, a ball
+        // reaching 2 (mask bits past 64), then a wall.
+        .{ .spec = .{ .inputs = vol_grid.size(), .grid = vol_grid, .layers = &.{
+            .convWith(vol_grid, spec_mod.Solid.faces.conv(4, 1), .relu),
+            .convWith(vol_grid, .{ .channels = 3, .k = 3, .kd = 3 }, .tanh),
+            .convWith(vol_grid, spec_mod.Solid.ball.conv(2, 2), .elu),
+            .{ .width = 3, .act = .identity },
+        }, .loss = .mse }, .rows = 30, .batch = 23, .steps = 3 },
+        // Locally connected solid edges on a volume, under a flat 1x1 slab.
+        .{ .spec = .{ .inputs = vol_grid.size(), .grid = vol_grid, .layers = &.{
+            .convWith(vol_grid, .{ .channels = 2, .k = 3, .kd = 3, .mask = spec_mod.Solid.edges.mask(1), .shared = false }, .relu),
+            .convOn(vol_grid, 3, 1, .tanh),
+            .{ .width = 2, .act = .identity },
         }, .loss = .mse }, .rows = 30, .batch = 23, .steps = 3 },
     };
     for (cases) |cs| {

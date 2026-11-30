@@ -62,9 +62,13 @@ pub const Recipe = struct {
     /// the whole window; plus, x, diamond, star, above and upper_half see
     /// part of it (spec.Patch).
     block_patch: spec_mod.Patch = .square,
-    /// Any mask over the block_k x block_k window instead of a named shape
-    /// (e.g. one read off a trained block with conv.maskFrom).
-    block_mask: ?u64 = null,
+    /// A 3D shape instead (spec.Solid: cube, faces, edges, corners, star,
+    /// ball, slab, column): the window is block_k deep as well, for grids
+    /// with depth. Up to block_k 5 (7 for the whole cube).
+    block_solid: ?spec_mod.Solid = null,
+    /// Any mask over the window instead of a named shape (e.g. one read
+    /// off a trained block with conv.maskFrom).
+    block_mask: ?spec_mod.Mask = null,
     /// False: every block locally connected (each cell its own weights,
     /// `spec.Conv.shared`); CPU only.
     block_shared: bool = true,
@@ -171,19 +175,24 @@ pub const Trained = struct {
 pub fn specFor(gpa: Allocator, r: Recipe, loss: spec_mod.Loss, n_in: u32, n_out: u32) !Spec {
     if (r.blocks.len > 0 and r.grid == null) return error.BlocksNeedGrid;
     if (r.block_k % 2 == 0 or r.block_k > 7) return error.BadBlockSize;
+    // Named solids go to reach 2 (5 x 5 x 5 fits the mask); the whole cube needs none.
+    if (r.block_solid) |sd| if (sd != .cube and r.block_k > 5) return error.BadBlockSize;
     // Before the layers below multiply the grid's sides.
     if (r.grid) |g| try g.check();
     const inputs = std.math.mul(u32, n_in, 1 + 2 * r.fourier) catch return error.TooWide;
     const layers = try gpa.alloc(spec_mod.Layer, r.blocks.len + r.layers.len + 1);
     errdefer gpa.free(layers);
     for (r.blocks, 0..) |ch, i| {
-        var cv = r.block_patch.conv(ch, r.block_k / 2);
+        var cv = if (r.block_solid) |sd|
+            (if (r.block_k == 1) spec_mod.Conv{ .channels = ch, .k = 1, .kd = 1 } else sd.conv(ch, r.block_k / 2))
+        else
+            r.block_patch.conv(ch, r.block_k / 2);
         if (r.block_mask) |m| cv.mask = m;
         cv.shared = r.block_shared;
         layers[i] = .convWith(r.grid.?, cv, r.act);
     }
     for (r.layers, r.blocks.len..) |w, i| layers[i] = .{ .width = w, .act = r.act };
-    const cells = if (r.grid) |g| g.h * g.w else 0;
+    const cells = if (r.grid) |g| g.cells() else 0;
     layers[layers.len - 1] = if (r.blocks.len > 0 and r.layers.len == 0 and n_out % cells == 0)
         .convOn(r.grid.?, n_out / cells, 1, .identity)
     else

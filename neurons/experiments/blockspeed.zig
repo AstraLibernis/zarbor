@@ -13,7 +13,12 @@
 //! blocks and walls against the CPU running the same networks as
 //! single-thread jobs side by side.
 //!
-//!   zig build blockspeed -Doptimize=ReleaseFast && zig-out/bin/blockspeed [fill]
+//! `volume`: blocks on grids with depth (CPU only; the card refuses them
+//! until docs/PLAN.md D3): 8x8x8 with flat, faces, cube and reach-2 ball
+//! windows, against a flat board of the same 512 cells. Random volumes
+//! and per-cell targets (speed does not depend on the data).
+//!
+//!   zig build blockspeed -Doptimize=ReleaseFast && zig-out/bin/blockspeed [fill | profile | volume]
 
 const std = @import("std");
 const zn = @import("zneuro");
@@ -44,8 +49,12 @@ pub fn main(init: std.process.Init) !void {
     var w = std.Io.File.stdout().writerStreaming(io, &out_buf);
     const out = &w.interface;
     const args = try init.minimal.args.toSlice(init.arena.allocator());
-    if (args.len > 2 or (args.len == 2 and !std.mem.eql(u8, args[1], "fill") and !std.mem.eql(u8, args[1], "profile"))) {
-        try out.print("usage: blockspeed [fill | profile]\n", .{});
+    const modes = [_][]const u8{ "fill", "profile", "volume" };
+    const known = for (modes) |m| {
+        if (args.len == 2 and std.mem.eql(u8, args[1], m)) break true;
+    } else args.len == 1;
+    if (!known) {
+        try out.print("usage: blockspeed [fill | profile | volume]\n", .{});
         try out.flush();
         std.process.exit(2);
     }
@@ -61,6 +70,10 @@ pub fn main(init: std.process.Init) !void {
     }
     if (args.len > 1 and std.mem.eql(u8, args[1], "profile")) {
         try profile(gpa, io, out, dev);
+        return out.flush();
+    }
+    if (args.len > 1 and std.mem.eql(u8, args[1], "volume")) {
+        try volume(gpa, io, out, pool, threads);
         return out.flush();
     }
 
@@ -282,4 +295,77 @@ fn profile(gpa: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, dev: *zn.vul
         });
         try out.flush();
     }
+}
+
+// ---- volume: blocks on grids with depth -----------------------------------
+
+const VolumeCase = struct {
+    name: []const u8,
+    grid: spec.Grid,
+    /// The block's window, channels filled in per layer.
+    conv: spec.Conv,
+    blocks: []const u32 = &.{16},
+};
+
+const volume_cases = [_]VolumeCase{
+    .{ .name = "flat 16x32, 3x3 square", .grid = .{ .h = 16, .w = 32, .c = 1 }, .conv = .{ .channels = 0, .k = 3 } },
+    .{ .name = "8x8x8, flat 3x3 on each layer", .grid = .{ .d = 8, .h = 8, .w = 8, .c = 1 }, .conv = .{ .channels = 0, .k = 3 } },
+    .{ .name = "8x8x8, faces (7 of 27)", .grid = .{ .d = 8, .h = 8, .w = 8, .c = 1 }, .conv = spec.Solid.faces.conv(0, 1) },
+    .{ .name = "8x8x8, 3x3x3 cube", .grid = .{ .d = 8, .h = 8, .w = 8, .c = 1 }, .conv = spec.Solid.cube.conv(0, 1) },
+    .{ .name = "8x8x8, ball reach 2 (33 of 125)", .grid = .{ .d = 8, .h = 8, .w = 8, .c = 1 }, .conv = spec.Solid.ball.conv(0, 2) },
+    .{ .name = "8x8x8, cube, blocks 16,16", .grid = .{ .d = 8, .h = 8, .w = 8, .c = 1 }, .conv = spec.Solid.cube.conv(0, 1), .blocks = &.{ 16, 16 } },
+    .{ .name = "16x16x16, 3x3x3 cube", .grid = .{ .d = 16, .h = 16, .w = 16, .c = 1 }, .conv = spec.Solid.cube.conv(0, 1) },
+};
+
+/// Time per step (one thread, the pool) of a block stack and a 1x1 answer
+/// per cell (two-way softmax) on each volume case, batch 64.
+fn volume(gpa: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, pool: *zn.cpu.Pool, threads: u32) !void {
+    const batch = 64;
+    const rows = 512;
+    try out.print("# Blocks on volumes: time per step (ms), CPU, batch {d}\n\nOne thread and the pool ({d} threads); a block stack then a 1x1 answer per cell. Masked positions are still multiplied (as zeros), so a window costs its full size.\n\n", .{ batch, threads });
+    try out.print("| grid | window | blocks | window cells (seen) | knobs | 1 thread | pool | 1 thread per cell (us) |\n| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |\n", .{});
+    try out.flush();
+    var prng: std.Random.DefaultPrng = .init(4);
+    const r = prng.random();
+    for (volume_cases) |c| {
+        const g = c.grid;
+        const cells = g.cells();
+        const groups = try gpa.alloc(spec.Group, cells);
+        defer gpa.free(groups);
+        for (groups, 0..) |*gr, i| gr.* = .{ .start = @intCast(2 * i), .len = 2 };
+        var layers: std.ArrayList(spec.Layer) = .empty;
+        defer layers.deinit(gpa);
+        for (c.blocks) |ch| {
+            var cv = c.conv;
+            cv.channels = ch;
+            try layers.append(gpa, .convWith(g, cv, .relu));
+        }
+        try layers.append(gpa, .convOn(g, 2, 1, .identity));
+        const s: spec.Spec = .{ .inputs = g.size(), .grid = g, .layers = layers.items, .loss = .{ .softmax_groups = groups } };
+        try s.validate();
+        const x = try gpa.alloc(f32, rows * g.size());
+        defer gpa.free(x);
+        const y = try gpa.alloc(f32, rows * 2 * cells);
+        defer gpa.free(y);
+        for (x) |*v| v.* = if (r.boolean()) 1 else 0;
+        for (0..rows * cells) |i| {
+            const alive = r.boolean();
+            y[2 * i] = if (alive) 0 else 1;
+            y[2 * i + 1] = if (alive) 1 else 0;
+        }
+        const one = try timeData(gpa, io, s, .{ .backend = .cpu }, x, y, rows, batch);
+        const all = try timeData(gpa, io, s, .{ .backend = .cpu, .pool = pool }, x, y, rows, batch);
+        try out.print("| {d}x{d}x{d} | {s} | {any} | {d} ({d}) | {d} | {d:.3} | {d:.3} | {d:.3} |\n", .{
+            g.d, g.h, g.w, c.name, c.blocks, c.conv.window(), c.conv.seen(), s.paramCount(), one / 1e6, all / 1e6, one / 1e3 / @as(f64, @floatFromInt(cells)),
+        });
+        try out.flush();
+    }
+}
+
+/// Time per step of one network on rows the caller made.
+fn timeData(gpa: std.mem.Allocator, io: std.Io, s: spec.Spec, opts: zn.trainer.Options, x: []const f32, y: []const f32, rows: usize, batch: usize) !f64 {
+    var t: zn.Trainer = try .init(gpa, io, s, &.{1e-3}, 1, opts);
+    defer t.deinit();
+    try t.setData(x, y, rows);
+    return zn.placement.perStep(io, &t, batch, min_ns);
 }

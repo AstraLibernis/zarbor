@@ -46,13 +46,13 @@ fn square5(steps: usize) Recipe {
 
 /// Weights a masked network actually uses: masked-out window positions
 /// hold stored zeros in every channel of the first block (one input channel).
-fn used(s: zn.Spec, mask: u64) usize {
+fn used(s: zn.Spec, mask: zn.spec.Mask) usize {
     const dropped: usize = win * win - @popCount(mask);
     return s.paramCount() - dropped * sixteen[0];
 }
 
 /// A mask over a (2·reach + 1)² window as 25 cells of the 5x5 window.
-fn to5(mask: u64, reach: u32) [win * win]bool {
+fn to5(mask: zn.spec.Mask, reach: u32) [win * win]bool {
     var cells: [win * win]bool = @splat(false);
     const k = 2 * reach + 1;
     const off = 2 - reach;

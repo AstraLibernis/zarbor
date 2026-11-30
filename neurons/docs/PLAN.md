@@ -1404,7 +1404,7 @@ product falls:
 | # | What | Done when | Status |
 | --- | --- | --- | --- |
 | V1 | Patch page: `zig build patchview && zig-out/bin/patchview` writes docs/view/patches.json; docs/view/patches.html shows it (published as an artifact with the json beside it) | the read-off shapes on the page match the "Patch shapes on a flat board" table | done 2026-11-30 |
-| D1 | 3D blocks: grids with depth, masks past 64 bits, named 3D shapes (cube, 3D plus, corners, star, ball, slab, column); reference + CPU | finite differences pass; CPU equals reference; 8x8x8 speed measured | |
+| D1 | 3D blocks: grids with depth, masks past 64 bits, named 3D shapes (cube, 3D plus, corners, star, ball, slab, column); reference + CPU | finite differences pass; CPU equals reference; 8x8x8 speed measured | done 2026-11-30 |
 | D2 | 3D challenges: 3D Life (B5/S45), face/edge/corner rules, flat Life with the last 3 boards as depth; which shape learns which rule; small -> big transfer | every rule learned by a covering shape; transfer holds | |
 | V2 | 3D on the page: rotatable volumes, the learned patch slice by slice | a trained cube's read-off shape is the rule's | |
 | D3 | 3D blocks on the card | card equals CPU; speed measured | |
@@ -1421,6 +1421,58 @@ the 5 named rules and shapeproof's first 12 random ones):
   6, 9 too). The shape is not the problem; training on it got stuck. This
   is the open item "why the known shape gets stuck on some rules" (one
   seed here; shapeproof's 5 seeds showed the same ceiling).
+
+D1 (2026-11-30): `spec.Grid.d` (depth, default 1), `spec.Conv.kd` (window
+depth, default 1), window position p = (kz·k + ky)·k + kx, masks are
+`spec.Mask` (u128: up to 11x11 flat or 5x5x5 solid), named 3D shapes in
+`spec.Solid` (cube, faces, edges, corners, star, ball, slab, column; the
+cell itself always in). With d = kd = 1 the layout is the old one byte for
+byte: patchview's scores, weights and read-off shapes came out identical.
+Model file version 6 (5 and older still load, flat). `Recipe.block_solid`,
+`zneuro train --grid DxHxWxC --block-solid NAME`. The card refuses
+volumes and solid windows (`vk_trainer.Trainer.supports`; placement then
+counts the card as unable). Checks: finite differences on volumes (cube,
+ball past mask bit 64, flat window on a volume, softmax per cell, dropout,
+locally connected corners); the CPU equals the reference on two volume
+stacks; fast path equals plain loops on volumes; counting tests in 3D
+(a 3x3x3 of ones, a column, a reach-2 ball counting 33 at the centre and
+11 at a corner). Two deliberate breaks (window off-centre in depth only;
+mask bits past 64 ignored) were each caught by a counting test and by
+nothing else: gradient and backend checks test consistency, not meaning.
+
+Speed, `blockspeed volume` (CPU, batch 64, one block of 16 then a 1x1
+answer per cell, 3 runs, spread under 3% except where noted):
+
+| grid, window | window (seen) | 1 thread ms | pool ms |
+| --- | ---: | ---: | ---: |
+| flat 16x32, 3x3 (512 cells) | 9 | 6.41-6.48 | 1.62-1.92 |
+| 8x8x8, flat 3x3 on each layer | 9 | 6.49-6.57 | 1.65-1.82 |
+| 8x8x8, faces | 27 (7) | 9.82-9.95 | 2.58-2.70 |
+| 8x8x8, 3x3x3 cube | 27 | 9.24-9.39 | 2.44-2.46 |
+| 8x8x8, ball reach 2 | 125 (33) | 22.4-22.6 | 6.4-7.6 |
+| 8x8x8, cube, blocks 16,16 | 27 | 34.1-39.2 | 13.6-14.5 |
+| 16x16x16, 3x3x3 cube | 27 | 77.0-77.7 | 20.7-21.2 |
+
+- A volume costs what a flat board of the same cells costs (flat 3x3 on
+  8x8x8 = 16x32 flat); depth itself is free.
+- A 3x3x3 cube is only 1.45x a flat 3x3 for 3x the window: with one input
+  channel the per-cell work (gather, softmax) dominates, not the dots.
+- A masked window costs its whole window (faces as much as the cube,
+  slightly more: the mask is checked per position). Gathering only seen
+  positions would make faces and the ball cheaper; not done (one input
+  channel: small gain until channels grow).
+- Time grows with cells: 16x16x16 is 8.3x 8x8x8 for 8x the cells.
+
+Flat speed after the change (blockspeed, old c45bf8f against new, runs
+interleaved, 2-7 runs each): first rewrite 5-11% slower on one thread
+(coordinates per window position); hoisting the depth and row sums cut
+that to 2-5%; compiling the fast paths separately for flat layers (a
+comptime switch, one source) brought every row to parity except 8x8 on
+one thread, 0.82-0.84 ms against 0.78-0.79 (4-6%; the pool column, which
+training uses, is at parity). Left as is. A third build at 4639146 (same
+conv code as c45bf8f) matched c45bf8f within 1%, so the gap was real, not
+code layout. The rows 16x16 blocks 16,16 and 32,32,32 swing 35-46 ms
+between runs of one binary: too noisy to judge.
 
 ## What users taught it
 

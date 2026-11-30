@@ -37,7 +37,7 @@ usage and exits 2.
 | `shapeproof [dry]` | do patch shapes help, against learning what to ignore, more neurons, unshared weights, walls (grid rules, 2-50 boards) | `shapeproof.tsv` |
 | `shapeproof dropout [dry]` | shapes against dropout on one challenge from 1 to 200 boards | `shapeproof-dropout.tsv` |
 | `patchview [BOARDS] [dry]` | data for the patch page (docs/view/patches.html): each grid rule's true cells, a trained 5x5's weight map, the read-off shape, test boards | `docs/view/patches.json` |
-| `blockspeed [fill \| profile]` | time per step of blocks on one thread, the pool and the card; `profile`: GPU time per kernel | (docs/measurements.md) |
+| `blockspeed [fill \| profile \| volume]` | time per step of blocks on one thread, the pool and the card; `profile`: GPU time per kernel; `volume`: blocks on 8x8x8 and 16x16x16 grids (CPU) | (docs/measurements.md; volume: docs/PLAN.md D1) |
 | `gradients [KNOB]`, `gradients matrix` | one setting at a time against every problem | (docs/PLAN.md) |
 | `blocksweep [size\|batch] [plain\|cpu]` | block sizes and batches on the grid rules | (docs/PLAN.md) |
 | `selfplay [ratchet] [dry]` | tic-tac-toe self-play rounds to a ceiling, graded by the oracle | `selfplay-two.tsv` |
@@ -134,6 +134,7 @@ const zneuro = b.dependency("zneuro", .{ .target = target, .optimize = optimize 
 | Stop or watch a training run from another thread | `fit` `cancel`, `progress` (`recipe.Where`) | schedulers, user interfaces |
 | Build a whole from parts the network scored, with your exact fit check: greedy or repair | `assemble.greedy`, `assemble.repair` | packings, placements, anything built piece by piece |
 | Blocks (conv layers) with any patch shape, on the CPU and the card; read which neighbourhood a trained block uses | `spec.Patch`, `Conv.mask`, `conv.weightMap`, `conv.maskFrom` | grids: train a big square block, read its map, keep that shape |
+| Volumes: grids D boards deep, blocks with 3D windows and named 3D shapes (reference and CPU; the card refuses for now) | `Grid.d`, `Conv.kd`, `spec.Solid`, `spec.Mask` (128 bits), `Recipe.block_solid`, `--grid DxHxWxC --block-solid NAME` | rules that read a neighbourhood in three dimensions; see docs/PLAN.md D1 for speed |
 | Locally connected blocks: the same window, every cell its own weights (reference and CPU; the card refuses) | `Conv.shared = false`, `Recipe.block_shared`, `vk_trainer.Trainer.supports` | the control for what sharing buys (it learned nothing in `shapeproof`) |
 | Grid rules with any neighbourhood, random ones nobody picked; the patch each seed's block reads off | `challenges.Rule.mask`, `randomRule`, `Job.read_mask` / `Outcome.mask` | testing shapes without choosing them |
 | GPU time per kernel of a training step | `vk_trainer.Trainer.profileStep` | finding where the card's time goes |

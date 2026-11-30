@@ -355,6 +355,57 @@ test "gradients match finite differences: conv layers (3x3 and 1x1, odd grid), t
     try gradCheck(s4, 6);
 }
 
+test "gradients match finite differences: volumes, solid windows (cube, faces, ball past 64 mask bits), flat windows on a volume" {
+    const g: spec_mod.Grid = .{ .d = 3, .h = 4, .w = 3, .c = 2 };
+    // A whole 3x3x3 cube, a ball reaching 2, a flat 3x3 on each layer, then a wall.
+    const s: Spec = .{ .inputs = g.size(), .grid = g, .layers = &.{
+        .convWith(g, .{ .channels = 3, .k = 3, .kd = 3 }, .tanh),
+        .convWith(g, spec_mod.Solid.ball.conv(2, 2), .elu),
+        .convOn(g, 2, 3, .sigmoid),
+        .{ .width = 3, .act = .identity },
+    }, .loss = .mse };
+    try s.validate();
+    try gradCheck(s, 7);
+    // A softmax per cell of the volume, through the 3D plus and a column.
+    const s2: Spec = .{ .inputs = g.size(), .grid = g, .layers = &.{
+        .convWith(g, spec_mod.Solid.faces.conv(3, 1), .relu),
+        .convWith(g, spec_mod.Solid.column.conv(2, 1), .identity),
+    }, .loss = .{ .softmax_groups = &cellGroups(36) } };
+    try s2.validate();
+    try gradCheck(s2, 8);
+    // Under dropout; and locally connected corners.
+    try gradCheckDrop(s, 9, spec_mod.Drop.of(.{ .dropout = 0.3 }, 7, 0, 2));
+    var local = spec_mod.Solid.corners.conv(2, 1);
+    local.shared = false;
+    const s3: Spec = .{ .inputs = g.size(), .grid = g, .layers = &.{
+        .convWith(g, local, .tanh),
+        .{ .width = 2, .act = .identity },
+    }, .loss = .mse };
+    try s3.validate();
+    // 36 cells x (27 window x 2 in x 2 out + 2 biases), then the wall.
+    try std.testing.expectEqual(36 * (27 * 2 * 2 + 2) + (72 * 2 + 2), s3.paramCount());
+    try gradCheck(s3, 10);
+}
+
+test "volume specs: what is refused" {
+    const g: spec_mod.Grid = .{ .d = 2, .h = 3, .w = 3, .c = 1 };
+    const ok: Spec = .{ .inputs = g.size(), .grid = g, .layers = &.{.convWith(g, .{ .channels = 1, .k = 3, .kd = 5 }, .identity)}, .loss = .mse };
+    try ok.validate();
+    // An even depth, a window deeper than 2·d + 1, a mask bit past the window.
+    for ([_]spec_mod.Conv{
+        .{ .channels = 1, .k = 3, .kd = 2 },
+        .{ .channels = 1, .k = 3, .kd = 7 },
+        .{ .channels = 1, .k = 3, .kd = 3, .mask = @as(spec_mod.Mask, 1) << 27 },
+        // 7x7x7 = 343 positions: past what a mask can hold.
+        .{ .channels = 1, .k = 7, .kd = 5, .mask = 1 },
+    }) |cv| {
+        const bad: Spec = .{ .inputs = g.size(), .grid = g, .layers = &.{.convWith(g, cv, .identity)}, .loss = .mse };
+        try std.testing.expectError(error.BadConv, bad.validate());
+    }
+    const zero: spec_mod.Grid = .{ .d = 0, .h = 3, .w = 3, .c = 1 };
+    try std.testing.expectError(error.BadGrid, zero.check());
+}
+
 fn cellGroups(comptime cells: u32) [cells]spec_mod.Group {
     var out: [cells]spec_mod.Group = undefined;
     for (&out, 0..) |*o, i| o.* = .{ .start = @intCast(2 * i), .len = 2 };
