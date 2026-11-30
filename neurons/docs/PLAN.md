@@ -1399,6 +1399,29 @@ product falls:
    200 games each side) was a ratchet run (seed 1), so finding 4 holds for
    five of the six runs.
 
+### Seeing it, and 3D volumes (2026-11-30, owner: "Do we have a visual page to show what its doing? ... experimenting on patches and 3d shapes?"; accepted the phases, V1 first)
+
+| # | What | Done when | Status |
+| --- | --- | --- | --- |
+| V1 | Patch page: `zig build patchview && zig-out/bin/patchview` writes docs/view/patches.json; docs/view/patches.html shows it (published as an artifact with the json beside it) | the read-off shapes on the page match the "Patch shapes on a flat board" table | done 2026-11-30 |
+| D1 | 3D blocks: grids with depth, masks past 64 bits, named 3D shapes (cube, 3D plus, corners, star, ball, slab, column); reference + CPU | finite differences pass; CPU equals reference; 8x8x8 speed measured | |
+| D2 | 3D challenges: 3D Life (B5/S45), face/edge/corner rules, flat Life with the last 3 boards as depth; which shape learns which rule; small -> big transfer | every rule learned by a covering shape; transfer holds | |
+| V2 | 3D on the page: rotatable volumes, the learned patch slice by slice | a trained cube's read-off shape is the rule's | |
+| D3 | 3D blocks on the card | card equals CPU; speed measured | |
+
+V1 findings (one seed, 50 training boards, 4,000 steps, 500 test boards,
+the 5 named rules and shapeproof's first 12 random ones):
+
+- The read-off shape had every needed cell for all 17 rules. 14 were exact
+  (wind's counted as exact: it drops the cell itself, which rule 110 never
+  reads); star +1 cell, random 8 +3, random 11 +1. The named rules match
+  the earlier table exactly (194 / 130 / 130 / 98 weights used).
+- Retrained on an exactly right shape, 4 random rules scored lower than the
+  plain 5x5 they were read from (random 0: 0.30 against 0.93; random 4,
+  6, 9 too). The shape is not the problem; training on it got stuck. This
+  is the open item "why the known shape gets stuck on some rules" (one
+  seed here; shapeproof's 5 seeds showed the same ceiling).
+
 ## What users taught it
 
 zneuro and the projects that use it improve each other: whatever a user

@@ -13,6 +13,7 @@ test {
     _ = @import("gradients.zig");
     _ = @import("history.zig");
     _ = @import("matrix.zig");
+    _ = @import("patchview.zig");
     _ = @import("placecost.zig");
     _ = @import("selfplay.zig");
     _ = @import("shapeproof.zig");
