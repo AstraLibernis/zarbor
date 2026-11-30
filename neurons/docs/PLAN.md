@@ -39,7 +39,10 @@ Not every start gets there: of eight starts with two to four detectors,
 two stuck at 88% of cells right. Two lopsided rules (wind, a random one)
 on the same page: each block's weight settles on the rule's own cells.
 
-Parked by the owner: zweave as a user of zneuro. Closed, not done: N5-N8
+Parked by the owner: zweave as a user of zneuro; a goal in Life ("which
+5x5 starting shape fills the most", 2026-11-30), kept on the local branch
+`parked/life-goal`: the exact answer for all 2^25 shapes works, the
+search does not compile. Closed, not done: N5-N8
 (small networks in registers, matrix units, data past video memory, more
 layer types); the archive lists them as ideas.
 
