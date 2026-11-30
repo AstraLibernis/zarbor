@@ -2,7 +2,7 @@
 // Copyright (C) 2026 AstraLibernis
 
 //! Multiclass (softmax) boosting. Tree-for-tree parity with XGBoost `multi:softprob` and LightGBM
-//! `multiclass` is checked outside the unit tests (`bench/parity/parity.py`); these pin what a
+//! `multiclass` is checked outside the unit tests (`zarbor/parity/parity.py` in zchecks); these pin what a
 //! wrong change would break silently: which class a tree adds to, whole rounds under early
 //! stopping, thread independence, the file round trip, label encoding and fold stratification.
 

@@ -34,7 +34,7 @@ Shared rules for every milestone, from how zarbor is already kept honest
 (docs/correctness.md section 5):
 
 - **Exact parity first.** Where a reference computes the same thing, extend
-  `bench/parity/parity.py` (synthetic data, every value its own bin) until predictions agree
+  `zarbor/parity/parity.py` in the checks repository (zchecks; synthetic data, every value its own bin) until predictions agree
   row for row within 1e-6. Where randomness differs, compare hold-out results over seeds.
 - **Settings at their extremes.** Every new knob is tested at its minimum and maximum with the
   mechanism asserted, and every new test is mutation-checked (break the code, watch it fail).

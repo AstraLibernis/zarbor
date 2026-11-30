@@ -1,11 +1,11 @@
 # Are we building the tool, or fitting the data?
 
-`bench/vs_lightgbm.py` exists to answer one question: does zarbor compute what
+`zarbor/vs_lightgbm.py` (checks repository, zchecks) exists to answer one question: does zarbor compute what
 an independent implementation computes, on data it was never shaped around.
 That comes apart from "does zarbor score well" exactly when a library has been
 tuned to one frame, which is the failure worth guarding against.
 
-Run it with `python bench/vs_lightgbm.py`. Every number below is from it.
+Run it with `python zarbor/vs_lightgbm.py` from a zchecks checkout. Every number below is from it.
 
 ## How the comparison is made honest
 

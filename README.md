@@ -52,8 +52,11 @@ CatBoost's default settings (2026-10-08 for the CatBoost rows):
 
 ![zarbor against the standard implementation of each model: model time and accuracy gap](bench/arena/fig_light.png)
 
-Evidence, method and the known differences are in [docs/correctness.md](docs/correctness.md);
-`python bench/parity/parity.py` reruns the tree-for-tree checks in under a minute.
+Evidence, method and the known differences are in [docs/correctness.md](docs/correctness.md).
+The comparisons against the reference libraries are Python second-source checks. They are not
+part of this repository: they live in the private checks repository `AstraLibernis/zchecks`,
+folder `zarbor/`, where `zarbor/parity/parity.py` reruns the tree-for-tree checks in under a
+minute. Nothing in zarbor's build, tests or tools calls them.
 
 ## When to use it
 
@@ -111,8 +114,13 @@ Requires Zig 0.17.0.
   `fitted.zig` puts them behind one interface, and `model.zig` is the file format.
 - Settings and evaluation: `config.zig`, `objective.zig`, `metric.zig`, `cv.zig`, `tune.zig`.
 - Runtime: `pool.zig` (thread pool), `prof.zig` (`--profile=1`).
-- Tests: `src/test/`; end to end, `test/golden/`. Benchmarks: `bench/` (`arena/arena.py`
-  for the table above).
+- Tests: `src/test/`; end to end, `test/golden/`. Benchmarks: `bench/` (Zig; `zig build tools`
+  runs `bench/tools.zig`). The table above was measured by `zarbor/arena/arena.py` in the checks
+  repository (`AstraLibernis/zchecks`, private); its recorded result is
+  `bench/arena/scoreboard.json`, from which `zig build tools -- figure` writes
+  `bench/arena/scoreboard.html`. `bench/arena/fig_light.png` is a screenshot of that page, committed
+  2026-10-08 and made with a headless browser (playwright's chromium, by the former
+  `bench/arena/render_figure.py`); the project no longer regenerates it.
 
 ## License
 

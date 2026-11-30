@@ -1,7 +1,7 @@
 # zarbor against the reference implementation of each model it ships
 
 Protocol pre-registered in `docs/archive/PROTOCOL-arena.md`. Harness:
-`bench/arena/arena.py`. Raw output: `bench/arena/results.json`.
+`zarbor/arena/arena.py`. Raw output: `zarbor/arena/results.json` (checks repository, zchecks).
 
 Dataset: Kaggle Playground S6E9 (EV purchases), 668,665 x 13, binary, ROC-AUC.
 534,932 train / 133,733 valid, one shared stratified split written as two
@@ -186,7 +186,7 @@ nothing and saves it the 224 ms sklearn spends on one-hot and scaling.
 
 `docs/archive/RESULTS.md` measured linear leaves against zarbor's own constant-leaf
 baseline. This is the check that was missing: against the other
-implementation of the same idea. `bench/arena/linear_leaves.py`, california,
+implementation of the same idea. `zarbor/arena/linear_leaves.py` (checks repository, zchecks), california,
 leafwise, 200 rounds.
 
 Both sides are swept over their leaf-ridge constant rather than compared at

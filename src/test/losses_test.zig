@@ -3,7 +3,7 @@
 
 //! The regression losses: absolute error and quantile (LightGBM's, with leaves renewed to a
 //! residual percentile), pseudo-Huber and Poisson (XGBoost's). Tree-for-tree parity with each is
-//! measured by `bench/parity/parity.py`; these pin the pieces a wrong change would break quietly.
+//! measured by `zarbor/parity/parity.py` in zchecks; these pin the pieces a wrong change would break quietly.
 
 const std = @import("std");
 const data = @import("../data.zig");

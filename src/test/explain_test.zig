@@ -2,7 +2,7 @@
 // Copyright (C) 2026 AstraLibernis
 
 //! Importance and SHAP. Agreement with XGBoost's `pred_contribs`, LightGBM's `pred_contrib` and
-//! CatBoost's `ShapValues` on the same trees is checked by `bench/parity/parity.py`; these pin the
+//! CatBoost's `ShapValues` on the same trees is checked by `zarbor/parity/parity.py` in zchecks; these pin the
 //! algebra on hand-built trees, the sum to the raw score for every model kind, and thread
 //! independence.
 

@@ -2,8 +2,11 @@
 // Copyright (C) 2026 AstraLibernis
 
 //! bench/tools.zig — zarbor's benchmark glue, in Zig. Replaces run.py, summarise.py,
-//! controls.sh, arena/make_figure.py and arena/solver_stress.py; the scripts that run
-//! a reference library (LightGBM, XGBoost, scikit-learn) stay Python, as baselines.
+//! controls.sh, arena/make_figure.py and arena/solver_stress.py. The Python scripts that run
+//! a reference library (LightGBM, XGBoost, CatBoost, scikit-learn) are second-source checks
+//! and live in the private checks repository (AstraLibernis/zchecks, folder zarbor/); nothing
+//! here calls them. `figure` reads bench/arena/scoreboard.json, the recorded result of those
+//! checks (copied in from zchecks zarbor/arena/scoreboard.json after a run).
 //!
 //!   zig build tools -- summarise <base.tsv> <new.tsv>    pair two grid runs (seeds)
 //!   zig build tools -- figure [scoreboard.json] [out.html]

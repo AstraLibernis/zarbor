@@ -3,7 +3,7 @@
 
 //! Sample weights (`--weight-col`). Tree-for-tree parity with XGBoost's and LightGBM's weighted
 //! fits, and the linear objectives against scikit-learn's `sample_weight`, are measured outside
-//! the unit tests (`bench/parity/parity.py`, docs/correctness.md); these pin the identities a
+//! the unit tests (`zarbor/parity/parity.py` in zchecks, docs/correctness.md); these pin the identities a
 //! weight must keep: 1 is no weight, 0 is a dropped row, 2 is a duplicated row.
 
 const std = @import("std");
@@ -282,7 +282,7 @@ test "CatBoost-style trees: weights of 1 change nothing, and scaling every weigh
     // boosting), so multiplying every weight by c multiplies derivatives, counts and L2 alike:
     // leaf values and the chosen splits stay put. Boosting without that scaling would not.
     // Which mean (the fold's or each prefix body's) and whether the prefix models' derivatives
-    // are weighted are invisible to this identity; `bench/parity/parity.py` (cat_weights) pins
+    // are weighted are invisible to this identity; `zarbor/parity/parity.py` in zchecks (cat_weights) pins
     // them against CatBoost row for row.
     const gpa = testing.allocator;
     const pool = try Pool.init(gpa, 3);

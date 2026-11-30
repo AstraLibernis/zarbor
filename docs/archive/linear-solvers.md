@@ -15,7 +15,7 @@ reassembled from flags.
 
 ## Against the standard implementations
 
-`bench/arena/linear_models.py`, n=5, 16 threads. Times in ms, accounted as in
+`zarbor/arena/linear_models.py` (checks repository, zchecks), n=5, 16 threads. Times in ms, accounted as in
 `docs/archive/PROTOCOL-arena.md`: prepare + fit + predict on both sides, parsing
 separate. Logistic is compared at `lambda=1` / `C=1`; regression is compared
 unregularised so no penalty-scaling convention has to be assumed to carry

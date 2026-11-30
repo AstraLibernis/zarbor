@@ -9,8 +9,8 @@ rather than trusting this page; it is a snapshot, and snapshots rot.
 
 ## First, the premise is wrong: LightGBM does not continually win
 
-Source: `docs/archive/arena.md`, harness `bench/arena/arena.py`, raw
-`bench/arena/results.json`. Kaggle Playground S6E9, 668,665 x 13, binary,
+Source: `docs/archive/arena.md`, harness `zarbor/arena/arena.py`, raw
+`zarbor/arena/results.json` (checks repository, zchecks). Kaggle Playground S6E9, 668,665 x 13, binary,
 ROC-AUC, one shared stratified split, n=5 medians, 16 threads.
 
 `parity` rows are the same algorithm in two implementations, judged against the
@@ -26,7 +26,7 @@ envelope is implementation variation, not a difference in quality.
 | logistic vs sklearn | 0.937713 | 0.937729 | — | agrees |
 
 Second source, different dataset, matched hyperparameters:
-`bench/vs_lightgbm.py --only=ames` puts LightGBM at 23936.09 RMSE and zarbor at
+`zarbor/vs_lightgbm.py --only=ames` (checks repository, zchecks) puts LightGBM at 23936.09 RMSE and zarbor at
 23273.58, a gap of 662.51 against a 1063.84 binning envelope -- 0.62 envelopes,
 zarbor ahead.
 
@@ -155,11 +155,12 @@ of entries that are not looking the answers up.
 
 ## How to re-derive everything here
 
+    # in a checkout of the checks repository (AstraLibernis/zchecks, private):
     # parity and speed across all five models
-    python bench/arena/arena.py
+    python zarbor/arena/arena.py
 
     # matched-hyperparameter agreement on five datasets
-    python bench/vs_lightgbm.py
+    python zarbor/vs_lightgbm.py
 
     # the competition work
     cd ../kaggle-house-prices

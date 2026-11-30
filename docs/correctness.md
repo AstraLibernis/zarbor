@@ -28,7 +28,9 @@ Machine: Ryzen 7 9800X3D, 16 threads, Fedora 44, ReleaseFast builds.
 
 ## 1. Exact parity: the same trees
 
-**Rerun it:** `python bench/parity/parity.py` (42 s; exits non-zero on any failure) runs the
+**Rerun it:** `python zarbor/parity/parity.py` in the checks repository (`AstraLibernis/zchecks`,
+private; the Python second-source checks live there, not in this repository, and nothing in
+zarbor's build or tests calls them) (42 s; exits non-zero on any failure) runs the
 core cases on seeded synthetic data. All 15 pass: XGBoost to 500 trees, LightGBM to 30 trees
 at 31 leaves and 50 at 15, CatBoost to 300 trees, with ordered boosting and target statistics,
 and multiclass: 4 classes against XGBoost `multi:softprob` (100 rounds, 400 trees, max
@@ -169,7 +171,8 @@ trees agree, and the cause is not found. zarbor's result is the better of the tw
 
 ## 3. Speed and accuracy on one benchmark
 
-**[MEASURED] 2026-10-07** at 23999ba. `bench/arena/arena.py`, raw `bench/arena/results.json`.
+**[MEASURED] 2026-10-07** at 23999ba. `zarbor/arena/arena.py`, raw `zarbor/arena/results.json`,
+both in the checks repository (`AstraLibernis/zchecks`, private).
 Kaggle S6E9 (EV purchases): 534,932 training rows x 13 columns, binary, ROC-AUC on 133,733
 held-out rows. Medians of 5 runs, all at 16 threads, 200 trees, depth 6, 256 bins.
 
@@ -265,6 +268,10 @@ The most expensive cases: 1M x 20 continuous columns at 65535 bins takes 274 s a
 - **Mutation checks**: each new test is checked by breaking the code it guards, watching the
   test fail, and restoring the code. A mutation that only causes a compile error proves
   nothing and is redone.
+- **Second-source checks** against XGBoost, LightGBM, CatBoost and scikit-learn are Python and
+  live in the private checks repository `AstraLibernis/zchecks`, folder `zarbor/` (parity,
+  arena, linear models, linear leaves, the LightGBM score comparison). They confirm or refute
+  the claims on this page; zarbor's own tests, tools and reporting are Zig and never call them.
 - **Debug vs release.** Correctness is judged in Debug/ReleaseSafe, where assertions run.
   Speed is measured only in ReleaseFast, and every run prints its build mode.
 
@@ -276,5 +283,5 @@ The most expensive cases: 1M x 20 continuous columns at 65535 bins takes 274 s a
 - On EEG data, hold-out error at 4096 bins varies more than 5x between binning policies;
   unexplained.
 - zarbor is 1.7x slower than CatBoost under CatBoost's defaults (section 3): the combinations.
-- `bench/parity/parity.py` covers the exact cases; the statistical (sampling) comparisons
-  still live outside the repo.
+- `zarbor/parity/parity.py` (checks repository) covers the exact cases; the statistical
+  (sampling) comparisons have no rerunnable check there yet.

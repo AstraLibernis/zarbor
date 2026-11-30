@@ -10,6 +10,12 @@ document disagrees, the current document wins.
 
 Archived 2026-10-07.
 
+The Python comparison scripts these pages name (`arena.py`, `linear_models.py`,
+`linear_leaves.py`, `vs_lightgbm.py`, `compare.py`, `parity.py`) were moved on 2026-11-30 from
+`bench/` to the private checks repository `AstraLibernis/zchecks`, folder `zarbor/`, with the raw
+`results.json` and run logs. Paths below were updated to the new location; run them from a
+zchecks checkout.
+
 | file | last changed | what it is | current summary in |
 |---|---|---|---|
 | [parity.md](parity.md) | 2026-10-07 | tree-for-tree parity with XGBoost and LightGBM: method, bisection traces, LightGBM's two shortcuts, linear models vs scikit-learn, sampling statistics | correctness §1–2 |
