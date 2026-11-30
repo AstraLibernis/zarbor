@@ -6,11 +6,13 @@ a fast CPU one, Vulkan compute on the GPU), chosen by measurement.
 
 The training methods are always the same; only the data and the targets
 change. Every method here earned its place by a measurement (most in
-zweave), recorded in `docs/PLAN.md` under "What users taught it".
+zweave), recorded in the archived plan under "What users taught it".
 
-Status and milestones: `docs/PLAN.md` (current state: `docs/STATUS-2026-11-25.md`, the evening section last).
-Numbers: `docs/PLAN.md` for everything measured (N1-N4 timings also in
-`docs/measurements.md`).
+Status: `docs/PLAN.md` (no open milestones; standing lessons, open notes).
+Numbers and findings: the archived plan of 2026-11-24 to 2026-11-30,
+`docs/archive/PLAN-2026-11-30.md`, which is what "docs/PLAN.md" with a
+section or milestone name means below and in the code (N1-N4 timings also
+in `docs/measurements.md`).
 
 ```
 zig build test                 # reference, gradient checks, card against reference, experiment logic (98 tests)
