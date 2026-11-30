@@ -90,6 +90,7 @@ const experiments = [_]struct { name: []const u8, what: []const u8, args: []cons
     .{ .name = "selfplay", .what = "self-play rounds on tic-tac-toe, graded by the oracle", .args = "[window N] [games N] [explore F] [lambda F] [seeds N] [ratchet] [dry]" },
     .{ .name = "placecost", .what = "a learned cost model for placement", .args = "collect N | repeat N | fit" },
     .{ .name = "volshape", .what = "does the shape of a stack of boards matter? (3D Life)", .args = "[focus | transfer] [dry]" },
+    .{ .name = "volwindow", .what = "which 3D window learns which 3D rule; data for docs/view/volumes.html", .args = "[dry]" },
     .{ .name = "patchview", .what = "data for the patch page (docs/view/patches.html)", .args = "[BOARDS] [dry]" },
     .{ .name = "goebel", .what = "the Goebel strip packing from scored parts", .args = "[OUT.csv | formula OUT.csv]" },
 };

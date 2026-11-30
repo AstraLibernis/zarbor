@@ -27,6 +27,7 @@ const zn = @import("zneuro");
 const ch = zn.challenges;
 const Recipe = zn.recipe.Recipe;
 const history = @import("history.zig");
+const json = @import("json.zig");
 
 const out_path = "docs/view/patches.json";
 const curves_path = "docs/history/shapeproof.tsv";
@@ -62,28 +63,9 @@ fn to5(mask: zn.spec.Mask, reach: u32) [win * win]bool {
     return cells;
 }
 
-fn writeCells(w: *std.Io.Writer, cells: []const bool) !void {
-    try w.writeAll("[");
-    for (cells, 0..) |c, i| try w.print("{s}{d}", .{ if (i > 0) "," else "", @intFromBool(c) });
-    try w.writeAll("]");
-}
-
-fn writeFloats(w: *std.Io.Writer, vals: anytype) !void {
-    try w.writeAll("[");
-    for (vals, 0..) |v, i| try w.print("{s}{d:.4}", .{ if (i > 0) "," else "", v });
-    try w.writeAll("]");
-}
-
-/// JSON string body: the rule names have no quotes or backslashes, but
-/// check rather than trust.
-fn writeStr(w: *std.Io.Writer, s: []const u8) !void {
-    try w.writeAll("\"");
-    for (s) |c| switch (c) {
-        '"', '\\' => try w.print("\\{c}", .{c}),
-        else => try w.writeByte(c),
-    };
-    try w.writeAll("\"");
-}
+const writeCells = json.bools;
+const writeFloats = json.floats;
+const writeStr = json.str;
 
 const Net = struct {
     tr: zn.recipe.Trained,

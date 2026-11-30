@@ -61,15 +61,18 @@ const full_sweep: Sweep = .{ .stacks = &stacks, .budgets = &.{ 512, 1024, 2048, 
 /// `focus`: the budgets where the full sweep moves from guessing to the
 /// rule (2,048 and 3,072 cells), 20 runs, the stacks that differed there.
 const focus_sweep: Sweep = .{ .stacks = &.{ stacks[0], stacks[2], stacks[3], stacks[5], stacks[7] }, .budgets = &.{ 2048, 3072 }, .runs = 20 };
-const steps = 3000;
-const cells_per_step = 4096;
-const test_cells = 131072;
+pub const steps = 3000;
+pub const cells_per_step = 4096;
+pub const test_cells = 131072;
 
-fn cellsOf(v: [3]u32) usize {
+pub fn cellsOf(v: [3]u32) usize {
     return @as(usize, v[0]) * v[1] * v[2];
 }
 
-fn recipeFor(train_vols: usize, cells: usize, n_steps: usize, run: usize) Recipe {
+/// One 3x3x3 cube block of 16 then a 1x1 answer per cell, about
+/// `cells_per_step` cells a step, nothing held back (volwindow changes
+/// the window).
+pub fn recipeFor(train_vols: usize, cells: usize, n_steps: usize, run: usize) Recipe {
     const per_step = @max(1, @min(train_vols, (cells_per_step + cells / 2) / cells));
     return .{
         .layers = &.{},
@@ -85,7 +88,7 @@ fn recipeFor(train_vols: usize, cells: usize, n_steps: usize, run: usize) Recipe
 }
 
 /// Share of the test cells whose answer is "dead".
-fn allDead(s: *const ch.Set) f64 {
+pub fn allDead(s: *const ch.Set) f64 {
     var dead: usize = 0;
     const n = s.challenge.test_rows * s.groups.len;
     for (0..n) |c| {

@@ -1407,7 +1407,7 @@ product falls:
 | D1 | 3D blocks: grids with depth, masks past 64 bits, named 3D shapes (cube, 3D plus, corners, star, ball, slab, column); reference + CPU | finite differences pass; CPU equals reference; 8x8x8 speed measured | done 2026-11-30 |
 | D2a | 3D rules as a challenge (kind `volume`): 3D Life B5/S45 over the 26 cube neighbours, and rules over faces (6), edges (12), corners (8); any d x h x w stack | oracle tests (a lone cell dies, exact birth counts, dead past every face); a 3x3x3 block learns 3D Life | done 2026-11-30 |
 | D2b | (done 2026-11-30, findings below) Does the shape of the stack matter? (owner 2026-11-30: "Im curious if stacking boards in different 3d shapes (start with cubes) makes any difference"; chose "both, data first") 3D Life, the same window (3x3x3 cube), stacks: cubes 4, 6, 8, then 512-cell boxes 8x8x8, 4x8x16, 16x8x4, 2x16x16; the same training cells for every stack; seeds; then cubes trained small, played big | scores and times per stack with spread; a stated answer: does shape matter, and why | |
-| D2c | Which window learns which rule (the planned D2): cube, faces, edges, corners, ball, slab, column against the 4 rules; read the shape off a trained 5x5x5 | every rule learned by a covering shape; read-off shapes match the rules | |
+| D2c | (done 2026-11-30, findings below) Which window learns which rule (the planned D2): cube, faces, edges, corners, ball, slab, column against the 4 rules; read the shape off a trained 5x5x5 | every rule learned by a covering shape; read-off shapes match the rules | |
 | V2 | 3D on the page: rotatable volumes, the learned patch slice by slice | a trained cube's read-off shape is the rule's | |
 | D3 | 3D blocks on the card | card equals CPU; speed measured | |
 
@@ -1474,6 +1474,42 @@ Answer to the owner's question:
   cells have every neighbour), played on 16x16x16: 0.9994 of cells right.
   8x8x8 training (216 of 512 such cells) carries over better (whole
   16x16x16 volumes 0.75 against 0.46).
+
+D2c (2026-11-30; owner: "Its not how we stack the data, its how the cells
+connect to read it right? So stacking them just allows us to undertand a
+3d reading shape"): `zig build volwindow && zig-out/bin/volwindow`
+(experiments/volwindow.zig; history docs/history/volwindow.tsv; page data
+docs/view/volumes.json for docs/view/volumes.html). Four rules on 8x8x8
+against seven windows, 5 runs, every window of a run on the same data;
+share of test cells right (* covers the rule):
+
+| rule (all dead) | cube 3x3x3 | faces | edges | corners | slab | column | cube 5x5x5 | read-off |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 32 volumes: 3D Life (0.871) | 1.0000* | 0.872 | 0.870 | 0.872 | 0.872 | 0.872 | 0.998* | 0.999 |
+| faces (0.680) | 1.0000* | 1.0000* | 0.718 | 0.719 | 0.770 | 0.736 | 1.0000* | 1.0000 |
+| edges (0.780) | 1.0000* | 0.783 | 1.0000* | 0.782 | 0.785 | 0.783 | 1.0000* | 1.0000 |
+| corners (0.827) | 1.0000* | 0.825 | 0.822 | 0.998* | 0.824 | 0.825 | 0.998* | 1.0000 |
+| 4 volumes: 3D Life (0.872) | 0.923* | 0.858 | 0.835 | 0.851 | 0.851 | 0.871 | 0.767* | 0.766 |
+| faces (0.685) | 0.988* | 0.9995* | 0.671 | 0.693 | 0.754 | 0.724 | 0.680* | 0.680 |
+| edges (0.783) | 0.940* | 0.754 | 0.9935* | 0.745 | 0.752 | 0.772 | 0.683* | 0.684 |
+| corners (0.831) | 0.876* | 0.817 | 0.793 | 0.987* | 0.806 | 0.825 | 0.804* | 0.805 |
+
+- All or nothing, as on flat boards: with 32 volumes every covering
+  window learns its rule (>= 0.998); every window missing one kind of
+  neighbour stays at "all dead" (slab, which sees the face neighbours
+  in its own layer, closes 28% of the gap on the faces rule, no more).
+- Little data rewards the exact shape: with 4 volumes faces 0.9995 against
+  the cube's 0.988, edges 0.9935 against 0.940, corners 0.987 against
+  0.876; the 5x5x5 (16 x 125 weights) learns nothing.
+- The 5x5x5 reads the shape itself, given data: kept cells (>= 0.3 of the
+  largest) were exactly the rule's for faces 5 of 5 runs, corners 4 of 5,
+  edges 2 of 5 (the rest 4 cells extra on average); never a missed cell.
+  3D Life kept its 27 and about 49 more (outer cells stay above the cut
+  when all 26 neighbours count). With 4 volumes it keeps the whole window:
+  nothing to read yet. Retrained on the kept shape: 0.999-1.000.
+- The owner's reading is right: stacking only decides which cells are
+  neighbours; the window has to match the neighbourhood the rule reads,
+  and training has to show cells whose neighbours exist on every side.
 
 D1 (2026-11-30): `spec.Grid.d` (depth, default 1), `spec.Conv.kd` (window
 depth, default 1), window position p = (kz·k + ky)·k + kx, masks are
