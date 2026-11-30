@@ -340,13 +340,6 @@ pub const Spec = struct {
         return s.weightOffset(s.layers.len);
     }
 
-    /// The widest layer, inputs included: the scratch one activation row needs.
-    pub fn maxWidth(s: Spec) u32 {
-        var m = s.inputs;
-        for (s.layers) |l| m = @max(m, l.width);
-        return m;
-    }
-
     /// Sum of all layer widths: one row's activations, every layer.
     pub fn totalWidth(s: Spec) usize {
         var t: usize = 0;

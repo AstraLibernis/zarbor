@@ -88,26 +88,6 @@ fn covers(win: Window, rule: zn.volumes.Rule) bool {
     return true;
 }
 
-const Stat = struct { mean: f64, sd: f64, whole: f64, ok: usize };
-
-fn stat(outs: []const ch.Outcome) Stat {
-    var s: Stat = .{ .mean = 0, .sd = 0, .whole = 0, .ok = 0 };
-    for (outs) |o| if (o.ok) {
-        s.mean += o.score.value;
-        s.whole += o.score.whole;
-        s.ok += 1;
-    };
-    if (s.ok == 0) return .{ .mean = std.math.nan(f64), .sd = std.math.nan(f64), .whole = std.math.nan(f64), .ok = 0 };
-    const n: f64 = @floatFromInt(s.ok);
-    s.mean /= n;
-    s.whole /= n;
-    for (outs) |o| if (o.ok) {
-        s.sd += (o.score.value - s.mean) * (o.score.value - s.mean);
-    };
-    s.sd = @sqrt(s.sd / @max(n - 1, 1));
-    return s;
-}
-
 pub fn main(init: std.process.Init) !void {
     const gpa = std.heap.smp_allocator;
     const arena = init.arena.allocator();
@@ -172,7 +152,7 @@ pub fn main(init: std.process.Init) !void {
 
     const stamp = try history.stampNow(arena, io);
     try out.print("# Which 3D window learns which 3D rule? 8x8x8 volumes, one block of 16\n\n{d} + {d} runs in {d:.1} s ({s}, {s}{s}). {d} steps, {d} runs per entry, the same data for every window of a run.\n\nShare of test cells right, mean of runs; * = the window covers the rule (sees every cell it reads). \"read-off\": the shape read off the 5x5x5, trained alone.\n", .{
-        jobs.len, jobs2.len, st1.wall_s + st2.wall_s, stamp.date, stamp.commit, if (stamp.dirty) ", uncommitted changes" else "", n_steps, n_runs,
+        jobs.len, jobs2.len, st1.wall_s + st2.wall_s, stamp.date, stamp.commit, stamp.note(), n_steps, n_runs,
     });
     var lines: std.Io.Writer.Allocating = .init(arena);
     const means = try arena.alloc(f64, n_rules * budgets.len * (windows.len + 1));
@@ -183,21 +163,21 @@ pub fn main(init: std.process.Init) !void {
         for (0..windows.len + 1) |_| try out.print(" ---: |", .{});
         try out.print("\n", .{});
         for (rules, 0..) |rule, li| {
-            try out.print("| {s} | {d:.3} |", .{ rule.name, vs.allDead(&sets[ix.set(li, bi, 0)]) });
+            try out.print("| {s} | {d:.3} |", .{ rule.name, ch.firstOptionShare(&sets[ix.set(li, bi, 0)]) });
             for (windows, 0..) |win, wi| {
-                const s = stat(first[ix.job(li, bi, wi, 0)..][0..n_runs]);
+                const s = ch.summarize(first[ix.job(li, bi, wi, 0)..][0..n_runs]);
                 means[(li * budgets.len + bi) * (windows.len + 1) + wi] = s.mean;
                 const cov = covers(win, rule);
                 try out.print(" {d:.4}{s} |", .{ s.mean, if (cov) "*" else "" });
                 try lines.writer.print("{s}\t{s}\t{s}\t{s}\t{d}\t{s}\t{s}\t{d}\t{d:.6}\t{d:.6}\t{d:.6}\n", .{
-                    stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no", rule.name, b, win.name, if (cov) "yes" else "no", s.ok, s.mean, s.sd, s.whole,
+                    stamp.date, stamp.commit, stamp.yesNo(), rule.name, b, win.name, if (cov) "yes" else "no", s.ok, s.mean, s.sd, s.whole,
                 });
             }
-            const s2 = stat(second[ix.set(li, bi, 0)..][0..n_runs]);
+            const s2 = ch.summarize(second[ix.set(li, bi, 0)..][0..n_runs]);
             means[(li * budgets.len + bi) * (windows.len + 1) + windows.len] = s2.mean;
             try out.print(" {d:.4} |\n", .{s2.mean});
             try lines.writer.print("{s}\t{s}\t{s}\t{s}\t{d}\tread-off\t-\t{d}\t{d:.6}\t{d:.6}\t{d:.6}\n", .{
-                stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no", rule.name, b, s2.ok, s2.mean, s2.sd, s2.whole,
+                stamp.date, stamp.commit, stamp.yesNo(), rule.name, b, s2.ok, s2.mean, s2.sd, s2.whole,
             });
         }
         try out.flush();
@@ -242,9 +222,9 @@ fn writeView(gpa: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, out: 
     const rules = zn.volumes.rules;
     var aw: std.Io.Writer.Allocating = .init(arena);
     const w = &aw.writer;
-    try w.print("{{\"date\":\"{s}\",\"commit\":\"{s}\",\"dirty\":{s},\"vol\":[8,8,8],\"steps\":{d},\"runs\":{d},\"read_cut\":{d},\"budgets\":[{d},{d}],\"windows\":[", .{
-        stamp.date, stamp.commit, if (stamp.dirty) "true" else "false", vs.steps, n_runs, read_cut, budgets[0], budgets[1],
-    });
+    try w.writeAll("{");
+    try stamp.writeJson(w);
+    try w.print(",\"vol\":[8,8,8],\"steps\":{d},\"runs\":{d},\"read_cut\":{d},\"budgets\":[{d},{d}],\"windows\":[", .{ vs.steps, n_runs, read_cut, budgets[0], budgets[1] });
     for (windows, 0..) |win, wi| {
         if (wi > 0) try w.writeAll(",");
         try w.writeAll("{\"name\":");
@@ -275,7 +255,7 @@ fn writeView(gpa: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, out: 
         try w.writeAll(",\"needs\":");
         const need = to125(rule.needs(), 1);
         try json.bools(w, &need);
-        try w.print(",\"all_dead\":{d:.4},\"map\":", .{vs.allDead(set)});
+        try w.print(",\"all_dead\":{d:.4},\"map\":", .{ch.firstOptionShare(set)});
         try json.floats(w, &shares);
         try w.writeAll(",\"read\":");
         const rd = to125(zn.conv.maskFrom(map, read_cut), 2);

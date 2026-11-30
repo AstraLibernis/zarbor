@@ -109,8 +109,11 @@ pub fn main(init: std.process.Init) !void {
 
     const stamp = try history.stampNow(arena, io);
     try out.print("# Does a hub help? 8x8x8 volumes, {d} runs in {d:.1} s ({s}, {s}{s})\n\n{d} steps, {d} runs per entry (the same data for every network of a run). Share of test cells right, mean (sd); whole volumes right in brackets.\n", .{
-        jobs.len, st.wall_s, stamp.date, stamp.commit, if (stamp.dirty) ", uncommitted changes" else "", n_steps, n_runs,
+        jobs.len, st.wall_s, stamp.date, stamp.commit, stamp.note(), n_steps, n_runs,
     });
+    // Each (rule, budget, network) as one line: its runs sit side by side in `outs`.
+    const sums = try arena.alloc(ch.Summary, n_sets / n_runs * nets.len);
+    for (sums, 0..) |*s, i| s.* = ch.summarize(outs[i * n_runs ..][0..n_runs]);
     var lines: std.Io.Writer.Allocating = .init(arena);
     for (budgets, 0..) |b, bi| {
         try out.print("\n## {d} training volumes ({d} cells)\n\n| rule | dead everywhere | unchanged |", .{ b / cells, b });
@@ -121,29 +124,12 @@ pub fn main(init: std.process.Init) !void {
         for (rule_levels, 0..) |lv, li| {
             const s0 = &sets[(li * budgets.len + bi) * n_runs];
             const rule = zn.volumes.rules[lv];
-            try out.print("| {s} | {d:.3} | {d:.3} |", .{ rule.name, vs.allDead(s0), unchanged(s0) });
+            try out.print("| {s} | {d:.3} | {d:.3} |", .{ rule.name, ch.firstOptionShare(s0), unchanged(s0) });
             for (nets, 0..) |_, ni| {
-                var sum: f64 = 0;
-                var whole: f64 = 0;
-                var ok: usize = 0;
-                for (0..n_runs) |ri| {
-                    const o = outs[jobAt(n_runs, li, bi, ni, ri)];
-                    if (!o.ok) continue;
-                    sum += o.score.value;
-                    whole += o.score.whole;
-                    ok += 1;
-                }
-                const okf: f64 = @floatFromInt(@max(ok, 1));
-                const mean = sum / okf;
-                var sd: f64 = 0;
-                for (0..n_runs) |ri| {
-                    const o = outs[jobAt(n_runs, li, bi, ni, ri)];
-                    if (o.ok) sd += (o.score.value - mean) * (o.score.value - mean);
-                }
-                sd = @sqrt(sd / @max(okf - 1, 1));
-                try out.print(" {d:.4} ({d:.4}) [{d:.2}] |", .{ mean, sd, whole / okf });
+                const s = sums[(li * budgets.len + bi) * nets.len + ni];
+                try out.print(" {d:.4} ({d:.4}) [{d:.2}] |", .{ s.mean, s.sd, s.whole });
                 try lines.writer.print("{s}\t{s}\t{s}\t{s}\t{d}\t{s}\t{d}\t{d:.6}\t{d:.6}\t{d:.6}\n", .{
-                    stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no", rule.name, b, net_names[ni], ok, mean, sd, whole / okf,
+                    stamp.date, stamp.commit, stamp.yesNo(), rule.name, b, net_names[ni], s.ok, s.mean, s.sd, s.whole,
                 });
             }
             try out.print("\n", .{});
@@ -153,18 +139,20 @@ pub fn main(init: std.process.Init) !void {
     if (dry) return;
     const old = try history.read(arena, io, history_path);
     try history.write(io, history_path, header, old, lines.written());
-    try writeView(arena, io, stamp, sets, outs, n_runs);
+    try writeView(arena, io, stamp, sets, sums, n_runs);
     try out.print("\nHistory: {s}; page data: {s}\n", .{ history_path, view_path });
     try out.flush();
 }
 
 /// docs/view/hub.json: per rule, the easy answers and each network's mean
 /// share of cells right per budget.
-fn writeView(arena: std.mem.Allocator, io: std.Io, stamp: history.Stamp, sets: []const ch.Set, outs: []const ch.Outcome, n_runs: usize) !void {
+fn writeView(arena: std.mem.Allocator, io: std.Io, stamp: history.Stamp, sets: []const ch.Set, sums: []const ch.Summary, n_runs: usize) !void {
     const nets = std.enums.values(Net);
     var aw: std.Io.Writer.Allocating = .init(arena);
     const w = &aw.writer;
-    try w.print("{{\"date\":\"{s}\",\"commit\":\"{s}\",\"dirty\":{s},\"runs\":{d},\"budgets\":[{d},{d}],\"nets\":[", .{ stamp.date, stamp.commit, if (stamp.dirty) "true" else "false", n_runs, budgets[0], budgets[1] });
+    try w.writeAll("{");
+    try stamp.writeJson(w);
+    try w.print(",\"runs\":{d},\"budgets\":[{d},{d}],\"nets\":[", .{ n_runs, budgets[0], budgets[1] });
     for (net_names, 0..) |nm, i| {
         if (i > 0) try w.writeAll(",");
         try json.str(w, nm);
@@ -176,22 +164,11 @@ fn writeView(arena: std.mem.Allocator, io: std.Io, stamp: history.Stamp, sets: [
         if (li > 0) try w.writeAll(",");
         try w.writeAll("{\"name\":");
         try json.str(w, rule.name);
-        try w.print(",\"global\":{s},\"all_dead\":{d:.4},\"unchanged\":{d:.4},\"results\":[", .{ if (rule.global()) "true" else "false", vs.allDead(s0), unchanged(s0) });
+        try w.print(",\"global\":{s},\"all_dead\":{d:.4},\"unchanged\":{d:.4},\"results\":[", .{ if (rule.global()) "true" else "false", ch.firstOptionShare(s0), unchanged(s0) });
         for (0..budgets.len) |bi| {
             if (bi > 0) try w.writeAll(",");
             var means: [nets.len]f64 = undefined;
-            for (0..nets.len) |ni| {
-                var sum: f64 = 0;
-                var ok: usize = 0;
-                for (0..n_runs) |ri| {
-                    const o = outs[((li * budgets.len + bi) * nets.len + ni) * n_runs + ri];
-                    if (o.ok) {
-                        sum += o.score.value;
-                        ok += 1;
-                    }
-                }
-                means[ni] = if (ok > 0) sum / @as(f64, @floatFromInt(ok)) else std.math.nan(f64);
-            }
+            for (&means, sums[(li * budgets.len + bi) * nets.len ..][0..nets.len]) |*m, s| m.* = s.mean;
             try json.floats(w, &means);
         }
         try w.writeAll("]}");

@@ -279,7 +279,7 @@ pub fn main(init: std.process.Init) !void {
     }
     const old = try history.upgrade(arena, try history.read(arena, io, history_path), header_v1, header, "\t0");
     try history.write(io, history_path, header, old, lines.written());
-    try out.print("Saved {d} seeds to {s} ({s}, commit {s}{s}).\n", .{ cfg.seeds, history_path, stamp.date, stamp.commit, if (stamp.dirty) ", with uncommitted changes" else "" });
+    try out.print("Saved {d} seeds to {s} ({s}, commit {s}{s}).\n", .{ cfg.seeds, history_path, stamp.date, stamp.commit, stamp.note() });
     try out.flush();
 }
 
@@ -368,7 +368,7 @@ fn runSeed(gpa: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, out: *s
         const secs = @as(f64, @floatFromInt(t0.durationTo(std.Io.Clock.awake.now(io)).nanoseconds)) / 1e9;
         try out.print("| {d} | {d} | {d:.4} | {d:.4} | {d:.4} | {s} | {d:.4} | {d} | {d} | {d:.1} |\n", .{ round, replay.count(), g.optimal, g.win_rate, product, if (kept) "" else "undone", g.winner, g.losses_x, g.losses_o, secs });
         try out.flush();
-        try lines.print("{s}\t{s}\t{s}\t{s}\t{d}\t{d}\t{d:.6}\t{d:.6}\t{d:.6}\t{s}\t{d:.6}\t{d}\t{d}\t{d:.2}\t{d}\n", .{ stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no", config, round, replay.count(), g.optimal, g.win_rate, product, if (kept) "yes" else "no", g.winner, g.losses_x, g.losses_o, secs, seed });
+        try lines.print("{s}\t{s}\t{s}\t{s}\t{d}\t{d}\t{d:.6}\t{d:.6}\t{d:.6}\t{s}\t{d:.6}\t{d}\t{d}\t{d:.2}\t{d}\n", .{ stamp.date, stamp.commit, stamp.yesNo(), config, round, replay.count(), g.optimal, g.win_rate, product, if (kept) "yes" else "no", g.winner, g.losses_x, g.losses_o, secs, seed });
         try rounds.append(arena, .{ .round = round, .g = g, .kept = kept });
         if (solved_at == null and g.losses_x == 0 and g.losses_o == 0) solved_at = round;
     }

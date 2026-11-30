@@ -270,9 +270,9 @@ pub fn main(init: std.process.Init) !void {
     var lines: std.Io.Writer.Allocating = .init(arena);
     for (items, 0..) |it, i| for (variants, 0..) |v, vi| {
         const r = rows[vi][i];
-        try lines.writer.print("{s}\t{s}\t{s}\t{s}\t{t}\t{s}\t{d}\t{d:.6}\t{d:.6}\t{d:.6}\t{d:.3}\t{d:.1}\t{t}\t{d:.6}\n", .{ stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no", it.name, v, settingOf(it, v).label, r.ok, r.score, r.worst, r.whole, r.secs, walls[vi], pinFor(it.challenge, dev != null), r.median });
+        try lines.writer.print("{s}\t{s}\t{s}\t{s}\t{t}\t{s}\t{d}\t{d:.6}\t{d:.6}\t{d:.6}\t{d:.3}\t{d:.1}\t{t}\t{d:.6}\n", .{ stamp.date, stamp.commit, stamp.yesNo(), it.name, v, settingOf(it, v).label, r.ok, r.score, r.worst, r.whole, r.secs, walls[vi], pinFor(it.challenge, dev != null), r.median });
     };
     try history.write(io, history_path, header, old, lines.written());
-    try out.print("Saved to {s} ({s}, commit {s}{s}).\n", .{ history_path, stamp.date, stamp.commit, if (stamp.dirty) ", with uncommitted changes" else "" });
+    try out.print("Saved to {s} ({s}, commit {s}{s}).\n", .{ history_path, stamp.date, stamp.commit, stamp.note() });
     try out.flush();
 }

@@ -350,7 +350,7 @@ pub fn run(init: std.process.Init, out: *std.Io.Writer, dry: bool) !void {
     const stamp = try history.stampNow(arena, io);
     const old = try readHistory(arena, io);
     try appendHistory(arena, io, old.text, stamp, rows);
-    try out.print("\nSaved {d} rows to {s} ({s}, commit {s}{s}).\n", .{ rows.len, history_path, stamp.date, stamp.commit, if (stamp.dirty) ", with uncommitted changes" else "" });
+    try out.print("\nSaved {d} rows to {s} ({s}, commit {s}{s}).\n", .{ rows.len, history_path, stamp.date, stamp.commit, stamp.note() });
     try compare(out, old.rows, rows);
     var all: std.ArrayList(HistRow) = .empty;
     try all.appendSlice(arena, old.rows);
@@ -438,7 +438,7 @@ fn readHistory(arena: std.mem.Allocator, io: std.Io) !Old {
 fn appendHistory(arena: std.mem.Allocator, io: std.Io, old: []const u8, stamp: Stamp, rows: []const Row) !void {
     var lines: std.Io.Writer.Allocating = .init(arena);
     for (rows) |r| {
-        try lines.writer.print("{s}\t{s}\t{s}\t{s}\t{s}\t{d}\t{d:.6}\t{d:.6}\t{d:.6}\t{d:.3}\t{d}\t{d:.6}\n", .{ stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no", r.problem, r.setting, r.seeds, r.score, r.sd, r.worst, r.secs, r.card, r.median });
+        try lines.writer.print("{s}\t{s}\t{s}\t{s}\t{s}\t{d}\t{d:.6}\t{d:.6}\t{d:.6}\t{d:.3}\t{d}\t{d:.6}\n", .{ stamp.date, stamp.commit, stamp.yesNo(), r.problem, r.setting, r.seeds, r.score, r.sd, r.worst, r.secs, r.card, r.median });
     }
     try history.write(io, history_path, header, old, lines.written());
 }

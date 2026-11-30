@@ -725,7 +725,7 @@ test "checkable sets: every input once in the test rows, targets match the oracl
     var seen: [1024]bool = @splat(false);
     for (0..1024) |i| {
         var v: usize = 0;
-        for (0..10) |b| v |= @as(usize, @intFromFloat(p.tx[i * 10 + b])) << @intCast(b);
+        for (0..10) |b| v |= @as(usize, @intFromBool(p.tx[i * 10 + b] > 0.5)) << @intCast(b);
         try std.testing.expect(!seen[v]);
         seen[v] = true;
         try std.testing.expectEqual(@as(f32, if (odd(@intCast(v))) 1 else 0), p.ty[i * 2 + 1]);
@@ -744,7 +744,7 @@ test "checkable sets: every input once in the test rows, targets match the oracl
     var b = try make(a, .{ .kind = .brackets, .level = 8, .rows = 100, .test_rows = 1 });
     defer b.deinit(a);
     var bal: usize = 0;
-    for (0..100) |i| bal += @intFromFloat(b.y[i * 2 + 1]);
+    for (0..100) |i| bal += @intFromBool(b.y[i * 2 + 1] > 0.5);
     try std.testing.expectEqual(50, bal);
     try std.testing.expectEqual(256, b.challenge.test_rows);
     // A perfect predictor scores 1; always "unbalanced" scores 0.5.

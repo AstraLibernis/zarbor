@@ -77,6 +77,45 @@ pub const Outcome = struct {
     ok: bool = false,
 };
 
+/// Several runs of one setting as one line: over the runs that finished
+/// (`ok` of them), the mean and sample deviation of the score, and the
+/// means of `whole` and of the seconds. NaN when none finished.
+pub const Summary = struct { mean: f64, sd: f64, whole: f64, secs: f64, ok: usize };
+
+pub fn summarize(outs: []const Outcome) Summary {
+    var s: Summary = .{ .mean = 0, .sd = 0, .whole = 0, .secs = 0, .ok = 0 };
+    for (outs) |o| if (o.ok) {
+        s.mean += o.score.value;
+        s.whole += o.score.whole;
+        s.secs += o.secs;
+        s.ok += 1;
+    };
+    if (s.ok == 0) {
+        const nan = std.math.nan(f64);
+        return .{ .mean = nan, .sd = nan, .whole = nan, .secs = nan, .ok = 0 };
+    }
+    const n: f64 = @floatFromInt(s.ok);
+    s.mean /= n;
+    s.whole /= n;
+    s.secs /= n;
+    for (outs) |o| if (o.ok) {
+        s.sd += (o.score.value - s.mean) * (o.score.value - s.mean);
+    };
+    s.sd = @sqrt(s.sd / @max(n - 1, 1));
+    return s;
+}
+
+/// The share of a two-way-per-group set's test answers that are the first
+/// option ("dead" on boards and volumes): what answering it everywhere
+/// scores. Groups may sit anywhere in the outputs.
+pub fn firstOptionShare(s: *const Set) f64 {
+    var first: usize = 0;
+    for (0..s.challenge.test_rows) |row| for (s.groups) |g| {
+        if (s.ty[row * s.outputs + g.start] > 0.5) first += 1;
+    };
+    return @as(f64, @floatFromInt(first)) / @as(f64, @floatFromInt(s.challenge.test_rows * s.groups.len));
+}
+
 /// Trains and scores every job from `seeds` seeds through `runner.run`
 /// (every CPU thread and the card, placed by trial). Job j, seed s lands
 /// in `out[j * seeds + s]`. The sets must outlive the call.
@@ -634,6 +673,29 @@ fn galaxy(windings: f32, x: []const f32) f32 {
     const c = 0.5 + 0.5 * @cos(2 * phase); // two arms
     const arm = c * c * c * c * @exp(-r / 0.6) * (1 - @exp(-r / 0.08));
     return bulge + arm;
+}
+
+test "summarize: mean, sample deviation and whole over the runs that finished; the first-option share of a set" {
+    const outs = [_]Outcome{
+        .{ .score = .{ .value = 0.8, .whole = 0.5 }, .secs = 1, .ok = true },
+        .{ .score = .{ .value = 0.3 }, .ok = false }, // failed: left out
+        .{ .score = .{ .value = 0.9, .whole = 0.7 }, .secs = 3, .ok = true },
+        .{ .score = .{ .value = 1.0, .whole = 0.9 }, .secs = 2, .ok = true },
+    };
+    const s = summarize(&outs);
+    try std.testing.expectEqual(3, s.ok);
+    try std.testing.expectApproxEqAbs(0.9, s.mean, 1e-12);
+    try std.testing.expectApproxEqAbs(0.1, s.sd, 1e-12); // sqrt((0.01 + 0 + 0.01) / 2)
+    try std.testing.expectApproxEqAbs(0.7, s.whole, 1e-12);
+    try std.testing.expectApproxEqAbs(2, s.secs, 1e-12);
+    try std.testing.expect(std.math.isNan(summarize(outs[1..2]).mean));
+    // Two test rows, two groups that start past the outputs' start: 3 of the
+    // 4 answers are the first option.
+    const groups = [_]spec_mod.Group{ .{ .start = 2, .len = 2 }, .{ .start = 4, .len = 2 } };
+    var ty = [_]f32{ 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 1 };
+    var none: [0]f32 = .{};
+    const set: Set = .{ .challenge = .{ .kind = .volume, .level = 0, .rows = 1, .test_rows = 2 }, .inputs = 1, .x = &none, .y = &none, .tx = &none, .ty = &ty, .outputs = 6, .groups = @constCast(&groups) };
+    try std.testing.expectApproxEqAbs(0.75, firstOptionShare(&set), 1e-12);
 }
 
 test "a maze is perfect: every cell open, exactly cells - 1 passages, all connected" {

@@ -228,7 +228,6 @@ pub const Trainer = struct {
     const n_pipes = std.enums.values(P).len;
     /// The kernels `profileStep` times, by index.
     pub const Kernel = P;
-    pub const kernel_count = n_pipes;
 
     /// Whether the card can train `s`: not unshared (locally connected)
     /// conv layers, which only the reference and the CPU have. Volumes,

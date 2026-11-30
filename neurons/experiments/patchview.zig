@@ -63,10 +63,6 @@ fn to5(mask: zn.spec.Mask, reach: u32) [win * win]bool {
     return cells;
 }
 
-const writeCells = json.bools;
-const writeFloats = json.floats;
-const writeStr = json.str;
-
 const Net = struct {
     tr: zn.recipe.Trained,
     score: ch.Score,
@@ -120,9 +116,9 @@ pub fn main(init: std.process.Init) !void {
     var aw: std.Io.Writer.Allocating = .init(arena);
     const w = &aw.writer;
     const stamp = try history.stampNow(arena, io);
-    try w.print("{{\"date\":\"{s}\",\"commit\":\"{s}\",\"dirty\":{s},\"boards\":{d},\"steps\":{d},\"test_boards\":{d},\"side\":{d},\"read_cut\":{d},\"rules\":[", .{
-        stamp.date, stamp.commit, if (stamp.dirty) "true" else "false", boards, steps, test_boards, ch.rule_side, read_cut,
-    });
+    try w.writeAll("{");
+    try stamp.writeJson(w);
+    try w.print(",\"boards\":{d},\"steps\":{d},\"test_boards\":{d},\"side\":{d},\"read_cut\":{d},\"rules\":[", .{ boards, steps, test_boards, ch.rule_side, read_cut });
 
     const t0 = std.Io.Clock.awake.now(io);
     for (levels.items, 0..) |lv, ri| {
@@ -152,17 +148,17 @@ pub fn main(init: std.process.Init) !void {
         try w.print("{{\"level\":{d},\"name\":", .{lv});
         if (lv >= ch.random_rules) {
             const nm = try arena.print("random {d}", .{lv - ch.random_rules});
-            try writeStr(w, nm);
-        } else try writeStr(w, rule.name);
+            try json.str(w, nm);
+        } else try json.str(w, rule.name);
         try w.print(",\"wind\":{s},\"born\":{d},\"survive\":{d},\"needs\":", .{ if (rule.wind) "true" else "false", rule.born, rule.survive });
-        try writeCells(w, &needs);
+        try json.bools(w, &needs);
         try w.writeAll(",\"weight_map\":");
         // Shares of the largest, so every rule reads on the same 0..1 scale.
         var shares: [win * win]f64 = undefined;
         for (&shares, map) |*s, m| s.* = if (top > 0) m / top else 0;
-        try writeFloats(w, &shares);
+        try json.floats(w, &shares);
         try w.writeAll(",\"read_off\":");
-        try writeCells(w, &read_cells);
+        try json.bools(w, &read_cells);
         try w.print(",\"square5\":{{\"weights\":{d},\"boards_right\":{d:.4},\"cells_right\":{d:.4},\"secs\":{d:.3}}}", .{
             sq.tr.spec.paramCount(), sq.score.whole, sq.score.value, sq.tr.secs,
         });
@@ -182,13 +178,13 @@ pub fn main(init: std.process.Init) !void {
                 truth[c] = set.ty[b * set.outputs + 2 * c + 1] > 0.5;
             }
             try w.writeAll("{\"board\":");
-            try writeCells(w, &board);
+            try json.bools(w, &board);
             try w.writeAll(",\"next\":");
-            try writeCells(w, &truth);
+            try json.bools(w, &truth);
             try w.writeAll(",\"square5\":");
-            try writeFloats(w, sq.alive[b * cells ..][0..cells]);
+            try json.floats(w, sq.alive[b * cells ..][0..cells]);
             try w.writeAll(",\"read\":");
-            try writeFloats(w, ro.alive[b * cells ..][0..cells]);
+            try json.floats(w, ro.alive[b * cells ..][0..cells]);
             try w.writeAll("}");
         }
         try w.writeAll("]}");
@@ -220,7 +216,7 @@ pub fn main(init: std.process.Init) !void {
         };
         if (n < 8 or !std.mem.eql(u8, col[0], latest)) continue;
         try w.print("{s}[{s},{s},", .{ if (first) "" else ",", col[3], col[4] });
-        try writeStr(w, col[5]);
+        try json.str(w, col[5]);
         try w.print(",{s}]", .{col[7]});
         first = false;
     }

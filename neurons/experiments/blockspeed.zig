@@ -107,14 +107,20 @@ fn timeOn(gpa: std.mem.Allocator, io: std.Io, s: spec.Spec, opts: zn.trainer.Opt
     return timePop(gpa, io, s, opts, set, batch, 1);
 }
 
-/// Time per step of a population of `pop` networks training together.
+/// Time per step of a population of `pop` networks training together on a
+/// challenge's rows.
 fn timePop(gpa: std.mem.Allocator, io: std.Io, s: spec.Spec, opts: zn.trainer.Options, set: *const zn.challenges.Set, batch: usize, pop: usize) !f64 {
+    return timeData(gpa, io, s, opts, set.x, set.y, set.challenge.rows, batch, pop);
+}
+
+/// Time per step of `pop` networks on rows the caller made.
+fn timeData(gpa: std.mem.Allocator, io: std.Io, s: spec.Spec, opts: zn.trainer.Options, x: []const f32, y: []const f32, rows: usize, batch: usize, pop: usize) !f64 {
     const lr = try gpa.alloc(f32, pop);
     defer gpa.free(lr);
     @memset(lr, 1e-3);
     var t: zn.Trainer = try .init(gpa, io, s, lr, 1, opts);
     defer t.deinit();
-    try t.setData(set.x, set.y, set.challenge.rows);
+    try t.setData(x, y, rows);
     return zn.placement.perStep(io, &t, batch, min_ns);
 }
 
@@ -357,20 +363,12 @@ fn volume(gpa: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, pool: *zn.cpu
             y[2 * i] = if (alive) 0 else 1;
             y[2 * i + 1] = if (alive) 1 else 0;
         }
-        const one = try timeData(gpa, io, s, .{ .backend = .cpu }, x, y, rows, batch);
-        const all = try timeData(gpa, io, s, .{ .backend = .cpu, .pool = pool }, x, y, rows, batch);
-        const card = try timeData(gpa, io, s, .{ .backend = .vk, .device = dev }, x, y, rows, batch);
+        const one = try timeData(gpa, io, s, .{ .backend = .cpu }, x, y, rows, batch, 1);
+        const all = try timeData(gpa, io, s, .{ .backend = .cpu, .pool = pool }, x, y, rows, batch, 1);
+        const card = try timeData(gpa, io, s, .{ .backend = .vk, .device = dev }, x, y, rows, batch, 1);
         try out.print("| {d}x{d}x{d} | {s} | {any} | {d} ({d}) | {d} | {d:.3} | {d:.3} | {d:.3} | {d:.1}x |\n", .{
             g.d, g.h, g.w, c.name, c.blocks, c.conv.window(), c.conv.seen(), s.paramCount(), one / 1e6, all / 1e6, card / 1e6, all / card,
         });
         try out.flush();
     }
-}
-
-/// Time per step of one network on rows the caller made.
-fn timeData(gpa: std.mem.Allocator, io: std.Io, s: spec.Spec, opts: zn.trainer.Options, x: []const f32, y: []const f32, rows: usize, batch: usize) !f64 {
-    var t: zn.Trainer = try .init(gpa, io, s, &.{1e-3}, 1, opts);
-    defer t.deinit();
-    try t.setData(x, y, rows);
-    return zn.placement.perStep(io, &t, batch, min_ns);
 }

@@ -154,13 +154,13 @@ fn collect(gpa: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, out: *s
         // Rows collected before 2026-11-29 recorded the seeds for ensembles.
         const card_pop = zn.runner.cardPopulation(t, true);
         const f = features(s, t.recipe.batch, card_pop, t.recipe.ensemble);
-        try lines.writer.print("{s}\t{s}\t{s}", .{ stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no" });
+        try lines.writer.print("{s}\t{s}\t{s}", .{ stamp.date, stamp.commit, stamp.yesNo() });
         for (f) |v| try lines.writer.print("\t{d:.4}", .{v});
         try lines.writer.print("\t{d:.0}\t{d:.0}\n", .{ tm.cpu_ns, tm.card_ns });
         kept += 1;
     }
     try history.write(io, data_path, header.written(), old, lines.written());
-    try out.print("Timed {d} shapes in {d:.1} s ({d} kept); appended to {s} (commit {s}{s}).\n", .{ n, secs, kept, data_path, stamp.commit, if (stamp.dirty) ", with uncommitted changes" else "" });
+    try out.print("Timed {d} shapes in {d:.1} s ({d} kept); appended to {s} (commit {s}{s}).\n", .{ n, secs, kept, data_path, stamp.commit, stamp.note() });
 }
 
 /// How repeatable are the trials? The same N shapes timed twice: the

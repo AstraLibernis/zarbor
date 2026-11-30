@@ -11,7 +11,28 @@
 const std = @import("std");
 const repo_root = @import("build_options").repo_root;
 
-pub const Stamp = struct { date: []const u8, commit: []const u8, dirty: bool };
+pub const Stamp = struct {
+    date: []const u8,
+    commit: []const u8,
+    dirty: bool,
+
+    /// The `dirty` column of a history row.
+    pub fn yesNo(s: Stamp) []const u8 {
+        return if (s.dirty) "yes" else "no";
+    }
+
+    /// For a report's first line, after the commit: empty, or a warning
+    /// that the tree had changes.
+    pub fn note(s: Stamp) []const u8 {
+        return if (s.dirty) ", uncommitted changes" else "";
+    }
+
+    /// `"date":"...","commit":"...","dirty":true` (no braces): the start
+    /// of a page's data file.
+    pub fn writeJson(s: Stamp, w: *std.Io.Writer) !void {
+        try w.print("\"date\":\"{s}\",\"commit\":\"{s}\",\"dirty\":{s}", .{ s.date, s.commit, if (s.dirty) "true" else "false" });
+    }
+};
 
 fn git(arena: std.mem.Allocator, io: std.Io, argv: []const []const u8) ?[]const u8 {
     const res = std.process.run(arena, io, .{ .argv = argv }) catch return null;

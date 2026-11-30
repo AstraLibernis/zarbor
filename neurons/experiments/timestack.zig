@@ -61,15 +61,6 @@ fn covers(arm: Arm, rule: ts.Rule) bool {
     return ts.needs(rule) & ~seen == 0;
 }
 
-/// Share of the test answers that are "dead".
-fn allDead(s: *const ch.Set) f64 {
-    var dead: usize = 0;
-    for (0..s.challenge.test_rows) |row| for (s.groups) |g| {
-        if (s.ty[row * s.outputs + g.start] > 0.5) dead += 1;
-    };
-    return @as(f64, @floatFromInt(dead)) / @as(f64, @floatFromInt(s.challenge.test_rows * s.groups.len));
-}
-
 pub fn main(init: std.process.Init) !void {
     const gpa = std.heap.smp_allocator;
     const arena = init.arena.allocator();
@@ -107,10 +98,11 @@ pub fn main(init: std.process.Init) !void {
         cc.channels = true;
         flat[keyAt(n_runs, li, bi, ri)] = try ch.make(arena, cc);
     };
+    // Jobs by (rule, budget, reading), a setting's runs side by side.
     const jobs = try arena.alloc(ch.Job, n_keys * arms.len);
     for (0..n_rules) |li| for (budgets, 0..) |b, bi| for (arms, 0..) |arm, ai| for (0..n_runs) |ri| {
         const k = keyAt(n_runs, li, bi, ri);
-        jobs[k * arms.len + ai] = .{ .recipe = recipeFor(arm, b, n_steps, ri), .set = if (arm == .channels) &flat[k] else &deep[k] };
+        jobs[((li * budgets.len + bi) * arms.len + ai) * n_runs + ri] = .{ .recipe = recipeFor(arm, b, n_steps, ri), .set = if (arm == .channels) &flat[k] else &deep[k] };
     };
     const dev: ?*zn.vulkan.Device = zn.vulkan.Device.init(gpa) catch null;
     defer if (dev) |d| d.deinit(gpa);
@@ -119,7 +111,7 @@ pub fn main(init: std.process.Init) !void {
 
     const stamp = try history.stampNow(arena, io);
     try out.print("# Time as the third axis: the next board from the last three ({d}x{d} boards)\n\n{d} runs in {d:.1} s ({s}, {s}{s}). {d} steps, {d} runs per entry, the same boards for every reading. Share of the next board's cells right, mean (sd), whole boards right in brackets; * = the reading holds every cell the rule reads.\n", .{
-        side, side, jobs.len, st.wall_s, stamp.date, stamp.commit, if (stamp.dirty) ", uncommitted changes" else "", n_steps, n_runs,
+        side, side, jobs.len, st.wall_s, stamp.date, stamp.commit, stamp.note(), n_steps, n_runs,
     });
     var lines: std.Io.Writer.Allocating = .init(arena);
     const means = try arena.alloc(f64, n_rules * budgets.len * arms.len);
@@ -131,31 +123,15 @@ pub fn main(init: std.process.Init) !void {
         for (arms) |_| try out.print(" ---: |", .{});
         try out.print("\n", .{});
         for (ts.rules, 0..) |rule, li| {
-            dead[li] = allDead(&deep[keyAt(n_runs, li, bi, 0)]);
+            dead[li] = ch.firstOptionShare(&deep[keyAt(n_runs, li, bi, 0)]);
             try out.print("| {s} | {d:.3} |", .{ rule.name(), dead[li] });
             for (arms, 0..) |arm, ai| {
-                var sum: f64 = 0;
-                var whole: f64 = 0;
-                var ok: usize = 0;
-                for (0..n_runs) |ri| {
-                    const o = outs[keyAt(n_runs, li, bi, ri) * arms.len + ai];
-                    if (!o.ok) continue;
-                    sum += o.score.value;
-                    whole += o.score.whole;
-                    ok += 1;
-                }
-                const okf: f64 = @floatFromInt(@max(ok, 1));
-                const mean = sum / okf;
-                var sd: f64 = 0;
-                for (0..n_runs) |ri| {
-                    const o = outs[keyAt(n_runs, li, bi, ri) * arms.len + ai];
-                    if (o.ok) sd += (o.score.value - mean) * (o.score.value - mean);
-                }
-                sd = @sqrt(sd / @max(okf - 1, 1));
-                means[(li * budgets.len + bi) * arms.len + ai] = if (ok > 0) mean else std.math.nan(f64);
-                try out.print(" {d:.4}{s} ({d:.4}) [{d:.2}] |", .{ mean, if (covers(arm, rule)) "*" else "", sd, whole / okf });
+                const at = (li * budgets.len + bi) * arms.len + ai;
+                const s = ch.summarize(outs[at * n_runs ..][0..n_runs]);
+                means[at] = s.mean;
+                try out.print(" {d:.4}{s} ({d:.4}) [{d:.2}] |", .{ s.mean, if (covers(arm, rule)) "*" else "", s.sd, s.whole });
                 try lines.writer.print("{s}\t{s}\t{s}\t{s}\t{d}\t{s}\t{d}\t{d:.6}\t{d:.6}\t{d:.6}\n", .{
-                    stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no", rule.name(), b, arm_names[ai], ok, mean, sd, whole / okf,
+                    stamp.date, stamp.commit, stamp.yesNo(), rule.name(), b, arm_names[ai], s.ok, s.mean, s.sd, s.whole,
                 });
             }
             try out.print("\n", .{});
@@ -190,7 +166,9 @@ pub fn main(init: std.process.Init) !void {
     // Page data: per rule, the baseline and [budget][reading] means; the times.
     var aw: std.Io.Writer.Allocating = .init(arena);
     const vw = &aw.writer;
-    try vw.print("{{\"date\":\"{s}\",\"commit\":\"{s}\",\"dirty\":{s},\"runs\":{d},\"side\":{d},\"budgets\":[{d},{d}],\"readings\":[", .{ stamp.date, stamp.commit, if (stamp.dirty) "true" else "false", n_runs, side, budgets[0], budgets[1] });
+    try vw.writeAll("{");
+    try stamp.writeJson(vw);
+    try vw.print(",\"runs\":{d},\"side\":{d},\"budgets\":[{d},{d}],\"readings\":[", .{ n_runs, side, budgets[0], budgets[1] });
     for (arm_names, 0..) |nm, i| {
         if (i > 0) try vw.writeAll(",");
         try json.str(vw, nm);

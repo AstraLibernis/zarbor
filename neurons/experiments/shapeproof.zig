@@ -389,10 +389,10 @@ pub fn main(init: std.process.Init) !void {
         }
         // NaN when no seed of this network finished.
         const nf: f64 = if (n == 0) std.math.nan(f64) else @floatFromInt(n);
-        try lines.writer.print("{s}\t{s}\t{s}\t{d}\t{d}\t{s}\t{d}\t{d:.6}\t{d:.6}\t{d:.3}\t{d:.6}\n", .{ stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no", lv, b, a.label(), n, sb / nf, sc / nf, ss / nf, history.median(&vals) });
+        try lines.writer.print("{s}\t{s}\t{s}\t{d}\t{d}\t{s}\t{d}\t{d:.6}\t{d:.6}\t{d:.3}\t{d:.6}\n", .{ stamp.date, stamp.commit, stamp.yesNo(), lv, b, a.label(), n, sb / nf, sc / nf, ss / nf, history.median(&vals) });
     };
     try history.write(io, mode.history, header, old, lines.written());
-    try out.print("Saved {d} rows to {s} ({s}, commit {s}{s}).\n", .{ levels.items.len * counts.len * mode.arms.len, mode.history, stamp.date, stamp.commit, if (stamp.dirty) ", with uncommitted changes" else "" });
+    try out.print("Saved {d} rows to {s} ({s}, commit {s}{s}).\n", .{ levels.items.len * counts.len * mode.arms.len, mode.history, stamp.date, stamp.commit, stamp.note() });
     try out.flush();
 }
 

@@ -87,16 +87,6 @@ pub fn recipeFor(train_vols: usize, cells: usize, n_steps: usize, run: usize) Re
     };
 }
 
-/// Share of the test cells whose answer is "dead".
-pub fn allDead(s: *const ch.Set) f64 {
-    var dead: usize = 0;
-    const n = s.challenge.test_rows * s.groups.len;
-    for (0..n) |c| {
-        if (s.ty[2 * c] > 0.5) dead += 1;
-    }
-    return @as(f64, @floatFromInt(dead)) / @as(f64, @floatFromInt(n));
-}
-
 pub fn main(init: std.process.Init) !void {
     const gpa = std.heap.smp_allocator;
     const arena = init.arena.allocator();
@@ -153,7 +143,7 @@ pub fn main(init: std.process.Init) !void {
     const stamp = try history.stampNow(arena, io);
     var lines: std.Io.Writer.Allocating = .init(arena);
     try out.print("# Does the stack's shape matter? 3D Life, one 3x3x3 block of 16 ({s})\n\n{d} runs in {d:.1} s ({s}, {s}{s}). {d} steps, about {d} cells per step, {d} test cells per stack, {d} runs per cell of the table (own data, own start).\n\nShare of test cells right: mean over runs, its 95% interval (mean +- 1.96 sd / sqrt(runs)), and errors per 1,000 cells. \"All dead\": what answering dead everywhere scores on the same test cells.\n\n", .{
-        if (focus) "focus" else "full", n_jobs, st.wall_s, stamp.date, stamp.commit, if (stamp.dirty) ", uncommitted changes" else "", n_steps, cells_per_step, test_cells, n_runs,
+        if (focus) "focus" else "full", n_jobs, st.wall_s, stamp.date, stamp.commit, stamp.note(), n_steps, cells_per_step, test_cells, n_runs,
     });
     try out.print("| stack | all dead |", .{});
     for (sw_budgets) |b| try out.print(" {d} cells |", .{b});
@@ -162,37 +152,18 @@ pub fn main(init: std.process.Init) !void {
     try out.print("\n", .{});
     const vals = try arena.alloc(f64, n_runs);
     for (0..n_stacks) |si| {
-        try out.print("| {s} | {d:.3} |", .{ sw_stacks[si].name, allDead(&sets[si * n_budgets * n_runs]) });
+        const dead = ch.firstOptionShare(&sets[si * n_budgets * n_runs]);
+        try out.print("| {s} | {d:.3} |", .{ sw_stacks[si].name, dead });
         for (0..n_budgets) |bi| {
-            var whole: f64 = 0;
-            var secs: f64 = 0;
-            var ok: usize = 0;
-            for (0..n_runs) |ri| {
-                const o = outcomes[(si * n_budgets + bi) * n_runs + ri];
-                vals[ri] = if (o.ok) o.score.value else std.math.nan(f64);
-                if (o.ok) {
-                    whole += o.score.whole;
-                    secs += o.secs;
-                    ok += 1;
-                }
-            }
-            var mean: f64 = 0;
-            for (vals[0..n_runs]) |v| if (!std.math.isNan(v)) {
-                mean += v;
-            };
-            const okf: f64 = @floatFromInt(@max(ok, 1));
-            mean /= okf;
-            var sd: f64 = 0;
-            for (vals[0..n_runs]) |v| if (!std.math.isNan(v)) {
-                sd += (v - mean) * (v - mean);
-            };
-            sd = @sqrt(sd / @max(okf - 1, 1));
-            const half = 1.96 * sd / @sqrt(okf);
-            const med = history.median(vals[0..n_runs]);
-            try out.print(" {d:.4} [{d:.4}, {d:.4}] {d:.1}/1k |", .{ mean, mean - half, @min(1, mean + half), (1 - mean) * 1000 });
+            const these = outcomes[(si * n_budgets + bi) * n_runs ..][0..n_runs];
+            const s = ch.summarize(these);
+            for (vals, these) |*v, o| v.* = if (o.ok) o.score.value else std.math.nan(f64);
+            const med = history.median(vals);
+            const half = 1.96 * s.sd / @sqrt(@as(f64, @floatFromInt(@max(s.ok, 1))));
+            try out.print(" {d:.4} [{d:.4}, {d:.4}] {d:.1}/1k |", .{ s.mean, s.mean - half, @min(1, s.mean + half), (1 - s.mean) * 1000 });
             try lines.writer.print("{s}\t{s}\t{s}\t{s}\t{d}\t{d}\t{d}\t{d:.6}\t{d:.6}\t{d:.6}\t{d:.6}\t{d:.6}\t{d:.3}\n", .{
-                stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no", sw_stacks[si].name, sw_budgets[bi],                          train_cells[si * n_budgets + bi], ok,
-                mean,       sd,           med,                              whole / okf,        allDead(&sets[si * n_budgets * n_runs]), secs / okf,
+                stamp.date, stamp.commit, stamp.yesNo(), sw_stacks[si].name, sw_budgets[bi], train_cells[si * n_budgets + bi], s.ok,
+                s.mean,     s.sd,         med,           s.whole,            dead,           s.secs,
             });
         }
         try out.print("\n", .{});
