@@ -19,5 +19,6 @@ test {
     _ = @import("shapeproof.zig");
     _ = @import("volshape.zig");
     _ = @import("volwindow.zig");
+    _ = @import("volhub.zig");
     _ = @import("json.zig");
 }

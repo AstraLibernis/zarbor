@@ -1409,8 +1409,8 @@ product falls:
 | D2b | (done 2026-11-30, findings below) Does the shape of the stack matter? (owner 2026-11-30: "Im curious if stacking boards in different 3d shapes (start with cubes) makes any difference"; chose "both, data first") 3D Life, the same window (3x3x3 cube), stacks: cubes 4, 6, 8, then 512-cell boxes 8x8x8, 4x8x16, 16x8x4, 2x16x16; the same training cells for every stack; seeds; then cubes trained small, played big | scores and times per stack with spread; a stated answer: does shape matter, and why | |
 | D2c | (done 2026-11-30, findings below) Which window learns which rule (the planned D2): cube, faces, edges, corners, ball, slab, column against the 4 rules; read the shape off a trained 5x5x5 | every rule learned by a covering shape; read-off shapes match the rules | |
 | V2 | 3D on the page: rotatable volumes, the learned patch slice by slice | a trained cube's read-off shape is the rule's | done 2026-11-30: docs/view/volumes.html, a rotatable 5x5x5 (connections per pattern, the learned 5x5x5 per rule) and the slices |
-| H1 (proposed) | A hub (owner 2026-11-30: "one cell in the middle connected to every other cell, then all the other cells in small cubes"): each block also reads the average of every cell of the layer below (per channel), broadcast to every cell; reference + CPU | finite differences pass; CPU equals reference; a hub of a constant input changes nothing | not started: waiting for the owner |
-| H2 (proposed) | Rules that need the whole volume (a local rule plus a global term, e.g. 3D Life where birth also needs the whole volume under 20% alive; flip when the total is odd) against local cube, hub + cube, wall | the hub learns what the cube cannot; on purely local 3D Life the hub costs nothing | not started |
+| H1 | A hub (owner 2026-11-30: "one cell in the middle connected to every other cell, then all the other cells in small cubes"; "Lets do the hub"): each block also reads the average of every cell of the layer below (per channel), broadcast to every cell; reference + CPU | finite differences pass; CPU equals reference; a hub alone gives every cell the grid's average | done 2026-11-30 (findings below) |
+| H2 | Rules that need the whole volume (3D Life with births only under 20% alive; survivors die over 30% alive; flip when the total is odd) against local cube, cube + hub, two blocks + hubs, a wall | the hub learns what the cube cannot; on purely local 3D Life the hub costs nothing | done 2026-11-30 (findings below) |
 | D3 | 3D blocks on the card | card equals CPU; speed measured | |
 
 V1 findings (one seed, 50 training boards, 4,000 steps, 500 test boards,
@@ -1476,6 +1476,46 @@ Answer to the owner's question:
   cells have every neighbour), played on 16x16x16: 0.9994 of cells right.
   8x8x8 training (216 of 512 such cells) carries over better (whole
   16x16x16 volumes 0.75 against 0.46).
+
+H1/H2 (2026-11-30): `spec.Conv.hub`: each block's row of weights per
+output channel is the window's then the hub's, W[c_out][window, then
+hub][c_in] (`Conv.row`); the hub's input is the average of every cell of
+the grid below, its gradient spread evenly back. Hub off: layout and
+speed unchanged (blockspeed rows within 1-2% of D1). Model file version 7,
+`Recipe.block_hub`, `--block-hub`; the card refuses hubs. Checks: finite
+differences (flat, volume, stacked, dropout, softmax per cell, unshared),
+CPU equals reference, fast equals plain, a hub-only 1x1 gives every cell
+the grid's average and spreads its gradient evenly; a deliberate break
+(average over one cell too few) was caught by that test and the
+gradient check.
+
+`zig build volhub && zig-out/bin/volhub` (history docs/history/volhub.tsv,
+page data docs/view/hub.json): 8x8x8, 5 runs, the same data for every
+network; share of test cells right (whole volumes right):
+
+| rule (dead everywhere) | cube | cube + hub | two blocks + hubs | wall (dense 256) |
+| --- | ---: | ---: | ---: | ---: |
+| 32 volumes: 3D Life (0.871) | 1.0000 (1.00) | 1.0000 (1.00) | 0.9993 (0.74) | 0.868 (0) |
+| births only under 20% alive (0.923) | 0.9774 (0.08) | 0.9949 (0.78) | 0.9858 (0.10) | 0.924 (0.01) |
+| survivors die over 30% alive (0.901) | 0.9733 (0.07) | 0.9954 (0.79) | 0.9868 (0.22) | 0.900 (0.01) |
+| flip when the total is odd (0.513) | 0.488 | 0.485 | 0.494 | 0.502 |
+| 128 volumes: births under 20% | 0.9810 (0.50) | 0.9944 (0.89) | 0.9946 (0.51) | 0.924 |
+| survivors die over 30% | 0.9749 (0.09) | 0.9965 (0.83) | 0.9961 (0.64) | 0.901 |
+
+(sd over runs 0.002-0.004 on the crowding rules.)
+
+- The hub does what the owner expected: on rules with a whole-volume term
+  it cuts wrong cells about 5x (22.6 -> 5.1 and 26.7 -> 4.6 per 1,000 at
+  32 volumes) and most volumes become entirely right; on plain 3D Life it
+  costs nothing. The cube alone does better than "all dead" because its
+  27 cells give a rough guess of how full the volume is.
+- A hub carries an average: how full, not which cells or whether the
+  count is odd. On the odd-total rule every network, the wall included,
+  stays at chance.
+- A second hubbed block did not beat one hub (it trains slower).
+- The wall learns none of these rules (no sharing, 400k weights).
+- Open: the remaining hub errors sit near the 20% / 30% thresholds (a
+  sharp step on the average); not investigated.
 
 D2c (2026-11-30; owner: "Its not how we stack the data, its how the cells
 connect to read it right? So stacking them just allows us to undertand a

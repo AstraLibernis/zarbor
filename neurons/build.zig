@@ -91,6 +91,7 @@ const experiments = [_]struct { name: []const u8, what: []const u8, args: []cons
     .{ .name = "placecost", .what = "a learned cost model for placement", .args = "collect N | repeat N | fit" },
     .{ .name = "volshape", .what = "does the shape of a stack of boards matter? (3D Life)", .args = "[focus | transfer] [dry]" },
     .{ .name = "volwindow", .what = "which 3D window learns which 3D rule; data for docs/view/volumes.html", .args = "[dry]" },
+    .{ .name = "volhub", .what = "does a hub help? local cube, cube + hub, two blocks + hubs, a wall on rules that need the whole volume", .args = "[dry]" },
     .{ .name = "patchview", .what = "data for the patch page (docs/view/patches.html)", .args = "[BOARDS] [dry]" },
     .{ .name = "goebel", .what = "the Goebel strip packing from scored parts", .args = "[OUT.csv | formula OUT.csv]" },
 };

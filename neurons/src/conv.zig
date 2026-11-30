@@ -133,9 +133,30 @@ fn scatterAdd(comptime T: type, comptime flat: bool, g: Grid, cv: Conv, at: Cell
 
 /// Where cell `cell`'s weights start in the layer's weights: 0 for a shared
 /// block (every cell uses the same); for an unshared one (locally
-/// connected, `Conv.shared` false) each cell has its own [co][window][ci].
+/// connected, `Conv.shared` false) each cell has its own [co][row].
 fn cellW(g: Grid, cv: Conv, cell: usize) usize {
-    return if (cv.shared) 0 else cell * cv.channels * cv.window() * g.c;
+    return if (cv.shared) 0 else cell * cv.channels * cv.row(g.c);
+}
+
+/// The hub's input: the average of every cell of `in`, per channel.
+fn hubMean(comptime T: type, g: Grid, in: []const T, out: []T) void {
+    @memset(out[0..g.c], 0);
+    const cells = g.cells();
+    for (0..cells) |cell| for (out[0..g.c], in[cell * g.c ..][0..g.c]) |*o, v| {
+        o.* += v;
+    };
+    const n: T = @floatFromInt(cells);
+    for (out[0..g.c]) |*o| o.* /= n;
+}
+
+/// Adds the hub's share of the input gradient: the hub averages every
+/// cell, so each cell gets `grad` (summed over every cell's reading of the
+/// hub) divided by the number of cells.
+fn hubSpread(comptime T: type, g: Grid, grad: []const T, d_in: []T) void {
+    const n: T = @floatFromInt(g.cells());
+    for (0..g.cells()) |cell| for (d_in[cell * g.c ..][0..g.c], grad[0..g.c]) |*o, v| {
+        o.* += v / n;
+    };
 }
 /// Where cell `cell`'s biases start (one per channel, per cell if unshared).
 fn cellB(cv: Conv, cell: usize) usize {
@@ -147,22 +168,25 @@ fn cellB(cv: Conv, cell: usize) usize {
 /// those of the cell when the layer is unshared). Cells in order
 /// (z·h + y)·w + x.
 pub fn forward(comptime T: type, g: Grid, cv: Conv, w: []const T, b: []const T, in: []const T, z: []T) void {
-    if (cv.window() * g.c > max_patch) return forwardPlain(T, g, cv, w, b, in, z);
+    if (cv.row(g.c) > max_patch) return forwardPlain(T, g, cv, w, b, in, z);
     if (isFlat(g, cv)) forwardFast(T, true, g, cv, w, b, in, z) else forwardFast(T, false, g, cv, w, b, in, z);
 }
 
 fn forwardFast(comptime T: type, comptime flat: bool, g: Grid, cv: Conv, w: []const T, b: []const T, in: []const T, z: []T) void {
     const plen = cv.window() * g.c;
+    // The row: the gathered window, then (with a hub) the average of every cell.
+    const rlen = cv.row(g.c);
     var buf: [max_patch]T = undefined;
-    const patch = buf[0..plen];
+    const patch = buf[0..rlen];
+    if (cv.hub) hubMean(T, g, in, patch[plen..]);
     const gd: u32 = if (flat) 1 else g.d;
     var cell: usize = 0;
     for (0..gd) |cz| for (0..g.h) |cy| for (0..g.w) |cx| {
-        gather(T, flat, g, cv, .{ .z = cz, .y = cy, .x = cx }, in, patch);
+        gather(T, flat, g, cv, .{ .z = cz, .y = cy, .x = cx }, in, patch[0..plen]);
         const wc = w[cellW(g, cv, cell)..];
         const bc = b[cellB(cv, cell)..];
         const zo = z[cell * cv.channels ..][0..cv.channels];
-        for (zo, 0..) |*o, co| o.* = bc[co] + vdot(T, wc[co * plen ..][0..plen], patch);
+        for (zo, 0..) |*o, co| o.* = bc[co] + vdot(T, wc[co * rlen ..][0..rlen], patch);
         cell += 1;
     };
 }
@@ -171,7 +195,10 @@ fn forwardFast(comptime T: type, comptime flat: bool, g: Grid, cv: Conv, w: []co
 /// of the fast path).
 fn forwardPlain(comptime T: type, g: Grid, cv: Conv, w: []const T, b: []const T, in: []const T, z: []T) void {
     const ci_n = g.c;
-    const win = cv.window();
+    const row = cv.row(ci_n);
+    var mbuf: [spec.max_hub_channels]T = undefined;
+    const mean = mbuf[0..if (cv.hub) ci_n else 0];
+    if (cv.hub) hubMean(T, g, in, mean);
     var cell: usize = 0;
     for (0..g.d) |cz| for (0..g.h) |cy| for (0..g.w) |cx| {
         const at: Cell = .{ .z = cz, .y = cy, .x = cx };
@@ -182,9 +209,11 @@ fn forwardPlain(comptime T: type, g: Grid, cv: Conv, w: []const T, b: []const T,
                 defer p += 1;
                 if (!cv.seesAt(p)) continue;
                 const s = source(g, cv, at, kz, ky, kx) orelse continue;
-                const bw = cellW(g, cv, cell) + (co * win + p) * ci_n;
+                const bw = cellW(g, cv, cell) + co * row + p * ci_n;
                 for (0..ci_n) |ci| sum += w[bw + ci] * in[s * ci_n + ci];
             };
+            const bh = cellW(g, cv, cell) + co * row + cv.window() * ci_n;
+            for (mean, 0..) |m, ci| sum += w[bh + ci] * m;
             z[cell * cv.channels + co] = sum;
         }
         cell += 1;
@@ -196,39 +225,56 @@ fn forwardPlain(comptime T: type, g: Grid, cv: Conv, w: []const T, b: []const T,
 /// `d_in` is given, sets it to the gradient at the layer's input (before
 /// the slope of the layer below is applied).
 pub fn backward(comptime T: type, g: Grid, cv: Conv, w: []const T, in: []const T, d: []const T, scale: T, gw: []T, gb: []T, d_in: ?[]T) void {
-    if (cv.window() * g.c > max_patch) return backwardPlain(T, g, cv, w, in, d, scale, gw, gb, d_in);
+    if (cv.row(g.c) > max_patch) return backwardPlain(T, g, cv, w, in, d, scale, gw, gb, d_in);
     if (isFlat(g, cv)) backwardFast(T, true, g, cv, w, in, d, scale, gw, gb, d_in) else backwardFast(T, false, g, cv, w, in, d, scale, gw, gb, d_in);
 }
 
 fn backwardFast(comptime T: type, comptime flat: bool, g: Grid, cv: Conv, w: []const T, in: []const T, d: []const T, scale: T, gw: []T, gb: []T, d_in: ?[]T) void {
     const plen = cv.window() * g.c;
+    const rlen = cv.row(g.c);
     var buf: [max_patch]T = undefined;
     var dbuf: [max_patch]T = undefined;
-    const patch = buf[0..plen];
-    const dpatch = dbuf[0..plen];
+    var hbuf: [max_patch]T = undefined;
+    const patch = buf[0..rlen];
+    const dpatch = dbuf[0..rlen];
+    // The hub's input (the average, as in forward), and its gradient summed
+    // over every cell's reading of it.
+    const hub_grad = hbuf[0..if (cv.hub) g.c else 0];
+    if (cv.hub) hubMean(T, g, in, patch[plen..]);
+    @memset(hub_grad, 0);
     if (d_in) |di| @memset(di[0..g.size()], 0);
     const gd: u32 = if (flat) 1 else g.d;
     var cell: usize = 0;
     for (0..gd) |cz| for (0..g.h) |cy| for (0..g.w) |cx| {
         const at: Cell = .{ .z = cz, .y = cy, .x = cx };
-        gather(T, flat, g, cv, at, in, patch);
+        gather(T, flat, g, cv, at, in, patch[0..plen]);
         if (d_in != null) @memset(dpatch, 0);
         const wo = cellW(g, cv, cell);
         const bo = cellB(cv, cell);
         const dc = d[cell * cv.channels ..][0..cv.channels];
         for (dc, 0..) |dv, co| {
             gb[bo + co] += scale * dv;
-            vaxpy(T, gw[wo + co * plen ..][0..plen], scale * dv, patch);
-            if (d_in != null) vaxpy(T, dpatch, dv, w[wo + co * plen ..][0..plen]);
+            vaxpy(T, gw[wo + co * rlen ..][0..rlen], scale * dv, patch);
+            if (d_in != null) vaxpy(T, dpatch, dv, w[wo + co * rlen ..][0..rlen]);
         }
-        if (d_in) |di| scatterAdd(T, flat, g, cv, at, dpatch, di);
+        if (d_in) |di| {
+            scatterAdd(T, flat, g, cv, at, dpatch[0..plen], di);
+            for (hub_grad, dpatch[plen..]) |*h, v| h.* += v;
+        }
         cell += 1;
     };
+    if (d_in) |di| if (cv.hub) hubSpread(T, g, hub_grad, di);
 }
 
 fn backwardPlain(comptime T: type, g: Grid, cv: Conv, w: []const T, in: []const T, d: []const T, scale: T, gw: []T, gb: []T, d_in: ?[]T) void {
     const ci_n = g.c;
-    const win = cv.window();
+    const row = cv.row(ci_n);
+    var mbuf: [spec.max_hub_channels]T = undefined;
+    var hbuf: [spec.max_hub_channels]T = undefined;
+    const mean = mbuf[0..if (cv.hub) ci_n else 0];
+    const hub_grad = hbuf[0..mean.len];
+    if (cv.hub) hubMean(T, g, in, mean);
+    @memset(hub_grad, 0);
     if (d_in) |di| @memset(di[0..g.size()], 0);
     var cell: usize = 0;
     for (0..g.d) |cz| for (0..g.h) |cy| for (0..g.w) |cx| {
@@ -241,15 +287,21 @@ fn backwardPlain(comptime T: type, g: Grid, cv: Conv, w: []const T, in: []const 
                 defer p += 1;
                 if (!cv.seesAt(p)) continue;
                 const s = source(g, cv, at, kz, ky, kx) orelse continue;
-                const bw = cellW(g, cv, cell) + (co * win + p) * ci_n;
+                const bw = cellW(g, cv, cell) + co * row + p * ci_n;
                 for (0..ci_n) |ci| gw[bw + ci] += scale * dv * in[s * ci_n + ci];
                 if (d_in) |di| for (0..ci_n) |ci| {
                     di[s * ci_n + ci] += w[bw + ci] * dv;
                 };
             };
+            const bh = cellW(g, cv, cell) + co * row + cv.window() * ci_n;
+            for (mean, hub_grad, 0..) |m, *h, ci| {
+                gw[bh + ci] += scale * dv * m;
+                h.* += w[bh + ci] * dv;
+            }
         }
         cell += 1;
     };
+    if (d_in) |di| if (cv.hub) hubSpread(T, g, hub_grad, di);
 }
 
 /// How much a trained conv layer `l` leans on each window position: the
@@ -266,9 +318,11 @@ pub fn weightMap(gpa: std.mem.Allocator, s: spec.Spec, params: []const f32, l: u
     @memset(map, 0);
     // Unshared: every cell's copy counts.
     const copies = s.convCopies(l);
-    const per = cv.channels * kk * cin;
+    // The window's weights only (a hub's follow them in each row).
+    const row = cv.row(cin);
+    const per = cv.channels * row;
     for (0..copies) |copy| for (0..cv.channels) |co| for (0..kk) |p| for (0..cin) |ci| {
-        map[p] += @abs(w[copy * per + (co * kk + p) * cin + ci]);
+        map[p] += @abs(w[copy * per + co * row + p * cin + ci]);
     };
     for (map) |*m| m.* /= @floatFromInt(copies * cv.channels * cin);
     return map;
@@ -330,10 +384,15 @@ test "the fast path (gathered patches, vector dots) equals the plain loops" {
             spec.Solid.ball.conv(2, 2),
             .{ .channels = 2, .k = 3, .kd = 3, .mask = spec.Solid.edges.mask(1), .shared = false },
             .{ .channels = 2, .k = 1, .kd = 3 },
+            // Hubs: on a square, a masked solid, unshared, and a 1x1.
+            .{ .channels = 3, .k = 3, .hub = true },
+            .{ .channels = 2, .k = 3, .kd = 3, .mask = spec.Solid.faces.mask(1), .hub = true },
+            .{ .channels = 2, .k = 3, .shared = false, .hub = true },
+            .{ .channels = 4, .k = 1, .hub = true },
         }) |cv| {
-            const plen = cv.window() * g.c;
+            const row = cv.row(g.c);
             const copies: usize = if (cv.shared) 1 else g.cells();
-            const w = try a.alloc(f64, plen * cv.channels * copies);
+            const w = try a.alloc(f64, row * cv.channels * copies);
             defer a.free(w);
             const b = try a.alloc(f64, cv.channels * copies);
             defer a.free(b);
@@ -567,4 +626,31 @@ test "solid shapes: counts at reach 1 and 2, the cell itself always in" {
     try std.testing.expectEqual(centre, f & e);
     try std.testing.expectEqual(centre, e & c);
     try std.testing.expectEqual(centre, f & c);
+}
+
+test "a hub gives every cell the average of the whole grid, however far, and spreads its gradient evenly" {
+    // A 1x1 window with weight 0 and a hub with weight 1: every cell's
+    // output is the grid's average, whatever its own cell holds.
+    const g: Grid = .{ .d = 2, .h = 4, .w = 4, .c = 1 };
+    const cv: Conv = .{ .channels = 1, .k = 1, .hub = true };
+    try std.testing.expectEqual(2, cv.row(1));
+    const w = [_]f32{ 0, 1 }; // window, then hub
+    const b = [_]f32{0};
+    var in: [32]f32 = @splat(0);
+    in[31] = 1; // one live cell, in the far corner
+    var z: [32]f32 = undefined;
+    forward(f32, g, cv, &w, &b, &in, &z);
+    for (z) |v| try std.testing.expectApproxEqAbs(1.0 / 32.0, v, 1e-7);
+    forwardPlain(f32, g, cv, &w, &b, &in, &z);
+    for (z) |v| try std.testing.expectApproxEqAbs(1.0 / 32.0, v, 1e-7);
+    // Gradient 1 at every output: the hub weight's gradient is the sum of
+    // every cell's average (32 / 32 = 1); every input gets 32 readings of
+    // the hub, each worth 1/32 of it: 1.
+    var gw: [2]f32 = @splat(0);
+    var gb = [_]f32{0};
+    var di: [32]f32 = undefined;
+    const d: [32]f32 = @splat(1);
+    backward(f32, g, cv, &w, &in, &d, 1, &gw, &gb, &di);
+    try std.testing.expectApproxEqAbs(1, gw[1], 1e-6);
+    for (di) |v| try std.testing.expectApproxEqAbs(1, v, 1e-6);
 }

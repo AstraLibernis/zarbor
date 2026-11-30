@@ -207,10 +207,10 @@ pub const Trainer = struct {
     /// Whether the card can train `s`: not unshared (locally connected)
     /// conv layers, which only the reference and the CPU have.
     pub fn supports(s: Spec) bool {
-        // Volumes and solid windows: reference and CPU only (docs/PLAN.md D3).
+        // Volumes, solid windows and hubs: reference and CPU only (docs/PLAN.md D3, H1).
         if (s.grid) |g| if (g.d != 1) return false;
         for (s.layers) |l| if (l.conv) |cv| {
-            if (!cv.shared or cv.kd != 1 or (cv.mask orelse 0) >> 64 != 0) return false;
+            if (!cv.shared or cv.hub or cv.kd != 1 or (cv.mask orelse 0) >> 64 != 0) return false;
         };
         return true;
     }

@@ -10,7 +10,11 @@
 //! the flat boards (cells right, volumes entirely right).
 //!
 //! Levels (`rules`): 3D Life B5/S45 over all 26 neighbours, and rules that
-//! read only the 6 face, 12 edge or 8 corner neighbours.
+//! read only the 6 face, 12 edge or 8 corner neighbours. Then rules that
+//! also need the whole volume (docs/PLAN.md H2), which no local window can
+//! see: 3D Life with births only while the volume is under 20% alive,
+//! 3D Life whose survivors die when the volume is over 30% alive, and
+//! every cell flipping when the total number of live cells is odd.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -25,11 +29,24 @@ pub const Rule = struct {
     solid: spec_mod.Solid,
     born: u32,
     survive: u32,
+    /// Whole-volume terms (H2), on the share of the volume alive now:
+    /// births only while it is below `born_below`; survivors die when it is
+    /// above `survive_below` (1: no such term).
+    born_below: f32 = 1,
+    survive_below: f32 = 1,
+    /// Every cell's next state is its own, flipped when the total number of
+    /// live cells is odd (neighbours play no part).
+    odd_flip: bool = false,
 
-    /// The window a block needs to see this rule: its neighbours and the
-    /// cell itself, over 3 x 3 x 3.
+    /// The window a block needs to see this rule's local part: its
+    /// neighbours and the cell itself, over 3 x 3 x 3.
     pub fn needs(r: Rule) spec_mod.Mask {
         return r.solid.mask(1);
+    }
+
+    /// Whether the rule needs the whole volume (no local window suffices).
+    pub fn global(r: Rule) bool {
+        return r.born_below < 1 or r.survive_below < 1 or r.odd_flip;
     }
 };
 
@@ -38,6 +55,9 @@ pub const rules = [_]Rule{
     .{ .name = "faces (6 neighbours) B2/S12", .solid = .faces, .born = 1 << 2, .survive = 1 << 1 | 1 << 2 },
     .{ .name = "edges (12 neighbours) B3/S23", .solid = .edges, .born = 1 << 3, .survive = 1 << 2 | 1 << 3 },
     .{ .name = "corners (8 neighbours) B3/S23", .solid = .corners, .born = 1 << 3, .survive = 1 << 2 | 1 << 3 },
+    .{ .name = "3D Life, births only while under 20% alive overall", .solid = .cube, .born = 1 << 5, .survive = 1 << 4 | 1 << 5, .born_below = 0.2 },
+    .{ .name = "3D Life, survivors die when over 30% alive overall", .solid = .cube, .born = 1 << 5, .survive = 1 << 4 | 1 << 5, .survive_below = 0.3 },
+    .{ .name = "flip every cell when the total alive is odd", .solid = .cube, .born = 0, .survive = 0, .odd_flip = true },
 };
 
 /// Largest side, and most cells, of a volume.
@@ -69,8 +89,19 @@ pub fn step(rule: Rule, g: spec_mod.Grid, vol: []const f32, target: []f32) void 
             return v[i] > 0.5;
         }
     }.f;
+    // The whole volume now: live cells and their share.
+    var total: usize = 0;
+    for (vol[0..g.cells()]) |v| total += @intFromBool(v > 0.5);
+    const share = @as(f32, @floatFromInt(total)) / @as(f32, @floatFromInt(g.cells()));
     var cell: usize = 0;
     for (0..g.d) |z| for (0..g.h) |y| for (0..g.w) |x| {
+        if (rule.odd_flip) {
+            const next = (vol[cell] > 0.5) != (total % 2 == 1);
+            target[2 * cell] = if (next) 0 else 1;
+            target[2 * cell + 1] = if (next) 1 else 0;
+            cell += 1;
+            continue;
+        }
         var live: u5 = 0;
         var p: u7 = 0;
         for (0..3) |kz| for (0..3) |ky| for (0..3) |kx| {
@@ -81,8 +112,10 @@ pub fn step(rule: Rule, g: spec_mod.Grid, vol: []const f32, target: []f32) void 
             const xx = @as(i64, @intCast(x)) + @as(i64, @intCast(kx)) - 1;
             if (at(vol, g, zz, yy, xx)) live += 1;
         };
-        const set = if (vol[cell] > 0.5) rule.survive else rule.born;
-        const next = (set >> live) & 1 == 1;
+        const alive_now = vol[cell] > 0.5;
+        const set = if (alive_now) rule.survive else rule.born;
+        const allowed = if (alive_now) share <= rule.survive_below else share < rule.born_below;
+        const next = (set >> live) & 1 == 1 and allowed;
         target[2 * cell] = if (next) 0 else 1;
         target[2 * cell + 1] = if (next) 1 else 0;
         cell += 1;
@@ -200,5 +233,44 @@ test "a volume set: shapes, grid, groups, both answers occur" {
     }
     try std.testing.expect(born > 0 and dead > 0);
     try std.testing.expect(!validLevel(.{ .kind = .volume, .level = 0, .vol = .{ 0, 4, 4 } }));
-    try std.testing.expect(!validLevel(.{ .kind = .volume, .level = 4 }));
+    try std.testing.expect(!validLevel(.{ .kind = .volume, .level = rules.len }));
+}
+
+test "whole-volume rules: the same neighbourhood, a different answer when the volume is crowded or the total odd" {
+    const g: spec_mod.Grid = .{ .d = 5, .h = 5, .w = 5, .c = 1 };
+    var t: [250]f32 = undefined;
+    const centre = 62;
+    // Five live cells around the dead centre (as in the 3D Life test): born
+    // under 3D Life. 5 of 125 alive (4%): born under the 20% rule too.
+    var vol: [125]f32 = @splat(0);
+    for ([_]usize{ 37, 32, 92, 31, 93 }) |c| vol[c] = 1;
+    step(rules[4], g, &vol, &t);
+    try std.testing.expect(alive(&t, centre));
+    // The same five, plus 26 live cells far away (31 of 125, 25%): the
+    // centre's neighbourhood is unchanged, but the 20% rule bars the birth.
+    var far = vol;
+    var added: usize = 0;
+    for (0..125) |c| {
+        if (added == 26) break;
+        const z = c / 25;
+        if (z == 4 and far[c] == 0) {
+            far[c] = 1;
+            added += 1;
+        }
+    }
+    // Layer 4 has 25 cells; the 26th comes from layer 0's far corner.
+    if (added < 26) far[0] = 1;
+    step(rules[0], g, &far, &t);
+    try std.testing.expect(alive(&t, centre)); // plain 3D Life: still born
+    step(rules[4], g, &far, &t);
+    try std.testing.expect(!alive(&t, centre)); // crowded: not born
+    // Odd total: every cell flips; even total: every cell stays.
+    vol = @splat(0);
+    vol[0] = 1;
+    step(rules[6], g, &vol, &t);
+    try std.testing.expect(!alive(&t, 0) and alive(&t, 1) and alive(&t, centre));
+    vol[124] = 1;
+    step(rules[6], g, &vol, &t);
+    try std.testing.expect(alive(&t, 0) and !alive(&t, 1) and alive(&t, 124));
+    try std.testing.expect(rules[4].global() and rules[6].global() and !rules[0].global());
 }

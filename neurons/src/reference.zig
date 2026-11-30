@@ -406,6 +406,36 @@ test "volume specs: what is refused" {
     try std.testing.expectError(error.BadGrid, zero.check());
 }
 
+test "gradients match finite differences: hubs (flat and volume, stacked, softmax per cell, dropout, unshared)" {
+    const g: spec_mod.Grid = .{ .d = 2, .h = 3, .w = 4, .c = 2 };
+    // A hub on a cube, then a hub on a 1x1 reading 3 channels, then a wall.
+    const s: Spec = .{ .inputs = g.size(), .grid = g, .layers = &.{
+        .convWith(g, .{ .channels = 3, .k = 3, .kd = 3, .hub = true }, .tanh),
+        .convWith(g, .{ .channels = 2, .k = 1, .hub = true }, .elu),
+        .{ .width = 3, .act = .identity },
+    }, .loss = .mse };
+    try s.validate();
+    try gradCheck(s, 11);
+    try gradCheckDrop(s, 12, spec_mod.Drop.of(.{ .dropout = 0.3 }, 7, 0, 2));
+    // Flat, masked, a softmax per cell.
+    const f: spec_mod.Grid = .{ .h = 4, .w = 5, .c = 1 };
+    const s2: Spec = .{ .inputs = f.size(), .grid = f, .layers = &.{
+        .convWith(f, .{ .channels = 3, .k = 3, .mask = spec_mod.Patch.plus.mask(1), .hub = true }, .relu),
+        .convOn(f, 2, 1, .identity),
+    }, .loss = .{ .softmax_groups = &cellGroups(20) } };
+    try s2.validate();
+    try gradCheck(s2, 13);
+    // Unshared with a hub: every cell its own hub weights too.
+    const s3: Spec = .{ .inputs = f.size(), .grid = f, .layers = &.{
+        .convWith(f, .{ .channels = 2, .k = 3, .shared = false, .hub = true }, .tanh),
+        .{ .width = 2, .act = .identity },
+    }, .loss = .mse };
+    try s3.validate();
+    // 20 cells x (2 out x (9 + 1 hub) + 2 biases), then the wall.
+    try std.testing.expectEqual(20 * (2 * 10 + 2) + (40 * 2 + 2), s3.paramCount());
+    try gradCheck(s3, 14);
+}
+
 fn cellGroups(comptime cells: u32) [cells]spec_mod.Group {
     var out: [cells]spec_mod.Group = undefined;
     for (&out, 0..) |*o, i| o.* = .{ .start = @intCast(2 * i), .len = 2 };

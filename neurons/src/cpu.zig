@@ -407,6 +407,12 @@ test "matches the reference: odd widths, partial chunks, both losses" {
             .convWith(vol_grid, spec_mod.Solid.ball.conv(2, 2), .elu),
             .{ .width = 3, .act = .identity },
         }, .loss = .mse }, .rows = 30, .batch = 23, .steps = 3 },
+        // Hubs: a cube with a hub, a 1x1 with a hub, then a wall.
+        .{ .spec = .{ .inputs = vol_grid.size(), .grid = vol_grid, .layers = &.{
+            .convWith(vol_grid, .{ .channels = 4, .k = 3, .kd = 3, .hub = true }, .relu),
+            .convWith(vol_grid, .{ .channels = 3, .k = 1, .hub = true }, .tanh),
+            .{ .width = 3, .act = .identity },
+        }, .loss = .mse }, .rows = 30, .batch = 23, .steps = 3 },
         // Locally connected solid edges on a volume, under a flat 1x1 slab.
         .{ .spec = .{ .inputs = vol_grid.size(), .grid = vol_grid, .layers = &.{
             .convWith(vol_grid, .{ .channels = 2, .k = 3, .kd = 3, .mask = spec_mod.Solid.edges.mask(1), .shared = false }, .relu),

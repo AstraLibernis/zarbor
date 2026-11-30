@@ -72,6 +72,9 @@ pub const Recipe = struct {
     /// False: every block locally connected (each cell its own weights,
     /// `spec.Conv.shared`); CPU only.
     block_shared: bool = true,
+    /// Every block also reads a hub: the average of every cell of the grid
+    /// below (spec.Conv.hub). CPU only.
+    block_hub: bool = false,
 };
 
 pub const Where = struct {
@@ -189,6 +192,7 @@ pub fn specFor(gpa: Allocator, r: Recipe, loss: spec_mod.Loss, n_in: u32, n_out:
             r.block_patch.conv(ch, r.block_k / 2);
         if (r.block_mask) |m| cv.mask = m;
         cv.shared = r.block_shared;
+        cv.hub = r.block_hub;
         layers[i] = .convWith(r.grid.?, cv, r.act);
     }
     for (r.layers, r.blocks.len..) |w, i| layers[i] = .{ .width = w, .act = r.act };

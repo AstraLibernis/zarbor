@@ -76,6 +76,9 @@ pub const Layer = struct {
 pub const Mask = u128;
 pub const max_mask_window = @bitSizeOf(Mask);
 
+/// Most input channels a hub reads (its average is kept on the stack).
+pub const max_hub_channels = 1024;
+
 pub const Conv = struct {
     channels: u32,
     /// Patch side across and down, odd (1, 3, 5, 7, ...).
@@ -93,10 +96,21 @@ pub const Conv = struct {
     /// [cell][co][ky][kx][ci] and biases [cell][co] (the control that tells
     /// sharing from shape). Reference and CPU only: the card refuses it.
     shared: bool = true,
+    /// A hub (docs/PLAN.md H1): every cell also reads the average of every
+    /// cell of the layer below (one value per input channel), with its own
+    /// weights after the window's: W[c_out][window, then hub][c_in]. News
+    /// from anywhere in the grid reaches every cell. Reference and CPU only.
+    hub: bool = false,
 
     /// Positions in the window: kd · k · k.
     pub fn window(cv: Conv) u32 {
         return cv.kd * cv.k * cv.k;
+    }
+
+    /// Weights of one output channel reading `cin` input channels: the
+    /// window's, then the hub's (one per input channel) when there is one.
+    pub fn row(cv: Conv, cin: u32) u32 {
+        return (cv.window() + @intFromBool(cv.hub)) * cin;
     }
 
     /// Whether window position p (= (kz·k + ky)·k + kx) is seen.
@@ -288,7 +302,7 @@ pub const Spec = struct {
     /// Weights of layer `l`.
     pub fn weightCount(s: Spec, l: usize) usize {
         const layer = s.layers[l];
-        if (layer.conv) |cv| return @as(usize, cv.window()) * s.gridIn(l).c * cv.channels * s.convCopies(l);
+        if (layer.conv) |cv| return @as(usize, cv.row(s.gridIn(l).c)) * cv.channels * s.convCopies(l);
         return @as(usize, s.fanIn(l)) * layer.width;
     }
 
@@ -355,12 +369,13 @@ pub const Spec = struct {
             if (g.size() != s.inputs) return error.BadGrid;
         }
         var dense_seen = false;
-        for (s.layers) |l| {
+        for (s.layers, 0..) |l, li| {
             if (l.conv) |cv| {
                 if (dense_seen) return error.ConvAfterDense;
                 const g = s.grid orelse return error.BadGrid;
                 if (cv.channels == 0 or cv.k % 2 == 0 or cv.k > 2 * @max(g.h, g.w) + 1) return error.BadConv;
                 if (cv.kd % 2 == 0 or cv.kd > 2 * g.d + 1) return error.BadConv;
+                if (cv.hub and s.gridIn(li).c > max_hub_channels) return error.BadConv;
                 // Bounds the window before anything multiplies by it.
                 if (@as(u64, cv.kd) * cv.k * cv.k > max_width) return error.BadConv;
                 if (cv.mask) |m| {
@@ -522,7 +537,8 @@ pub fn initParams(s: Spec, seed: u64, out: []f32) void {
     const r = prng.random();
     for (s.layers, 0..) |layer, l| {
         // What one unit sums over, and what one input feeds.
-        const fi: u32, const fo: u32 = if (layer.conv) |cv| .{ cv.seen() * s.gridIn(l).c, cv.seen() * cv.channels } else .{ s.fanIn(l), layer.width };
+        // A hub is one more input position per channel.
+        const fi: u32, const fo: u32 = if (layer.conv) |cv| .{ (cv.seen() + @intFromBool(cv.hub)) * s.gridIn(l).c, cv.seen() * cv.channels } else .{ s.fanIn(l), layer.width };
         const fan_in: f32 = @floatFromInt(fi);
         const fan_out: f32 = @floatFromInt(fo);
         const limit = if (layer.act.reluLike()) @sqrt(6.0 / fan_in) else @sqrt(6.0 / (fan_in + fan_out));
@@ -532,10 +548,11 @@ pub fn initParams(s: Spec, seed: u64, out: []f32) void {
         if (layer.conv) |cv| if (cv.mask != null) {
             const cin = s.gridIn(l).c;
             const win = cv.window();
-            const per = cv.channels * win * cin;
-            // Every cell's copy when unshared.
+            const row = cv.row(cin);
+            const per = cv.channels * row;
+            // Every cell's copy when unshared; the hub's weights are never masked.
             for (0..s.convCopies(l)) |copy| for (0..cv.channels) |co| for (0..win) |p| {
-                if (!cv.seesAt(p)) @memset(w[copy * per + (co * win + p) * cin ..][0..cin], 0);
+                if (!cv.seesAt(p)) @memset(w[copy * per + co * row + p * cin ..][0..cin], 0);
             };
         };
         @memset(out[s.biasOffset(l)..][0..s.biasCount(l)], 0);

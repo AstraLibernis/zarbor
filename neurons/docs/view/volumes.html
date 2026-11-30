@@ -139,6 +139,17 @@ code{font-size:13px;overflow-wrap:anywhere}
 </div></section>
 
 <section class="band"><div class="in sec">
+  <h2>The hub, measured: news from the whole volume</h2>
+  <p>Four rules on 8×8×8 volumes. Plain 3D Life needs only the 26 neighbours. Two rules add a whole-volume term: births only while the volume is under 20% alive, survivors die when it is over 30% alive. The last flips every cell when the total alive is odd. Four networks learn each, on the same data. Bars: wrong cells per 1,000 (shorter is better).</p>
+  <div class="seg" role="group" aria-label="Training data" id="hbud"><button data-v="0" aria-pressed="true">32 training volumes</button><button data-v="1" aria-pressed="false">128 training volumes</button></div>
+  <div id="hubbars"></div>
+  <div class="two" style="margin-top:18px">
+    <p><b>The hub does what you expected.</b> On the two crowding rules a plain cube can only guess how full the volume is from its 27 cells; the hub tells every cell exactly. About 5 times fewer wrong cells, and most volumes become entirely right. On plain 3D Life it costs nothing.</p>
+    <p><b>What a hub cannot carry.</b> It passes an average: how full, not which cells or whether the count is odd. On the odd-total rule every network stays at chance, the hub included. The wall, which sees everything, learns none of these rules: it has millions of weights and no sharing.</p>
+  </div>
+</div></section>
+
+<section class="band"><div class="in sec">
   <h2>The window decides what is read</h2>
   <p>Four 3D rules, each reading one kind of neighbour: all 26 (3D Life), only the 6 sharing a face, only the 12 sharing an edge, only the 8 sharing a corner. Seven windows try to learn each. A red frame means the window covers the rule's cells. Shade is how much of the gap between answering "dead" everywhere and perfect the window closed.</p>
   <div class="seg" role="group" aria-label="Training data"><button id="b0" aria-pressed="false">4 training volumes</button><button id="b1" aria-pressed="true">32 training volumes</button></div>
@@ -410,8 +421,8 @@ const MODES = [
     text: "Only the 8 cells touching at a corner. Reads diagonally, nothing straight ahead."},
   {id: "wall", name: "Everyone (a wall)", reads: null, n: 511, w: 4202496, shared: "no", built: true,
     text: "Every cell reads every other cell, each connection its own weight. It can see anything, but has millions of weights and no sharing: on flat boards bigger than 8×8 walls never learned Life."},
-  {id: "hub", name: "Hub + local cubes", reads: () => CUBE, n: "26 + hub", w: 464, shared: "yes", built: false,
-    text: "Your idea: each cell reads its local cube and one hub above the volume. The hub is the average of every cell, so news from anywhere reaches every cell through one shared connection (16 more weights). Almost free in weights. It would help rules that depend on the whole volume (\"too crowded overall\", \"an odd total\"), which no small cube can see; for a purely local rule like 3D Life it should add nothing."},
+  {id: "hub", name: "Hub + local cubes", reads: () => CUBE, n: "26 + hub", w: 464, shared: "yes", built: true,
+    text: "Your idea, built and measured: each cell reads its local cube and one hub above the volume. The hub is the average of every cell, so news from anywhere reaches every cell through one shared connection (16 more weights). On rules that depend on how full the whole volume is, it cut wrong cells about 5 times; on plain 3D Life it changed nothing; an odd-or-even total it cannot carry (see \"The hub, measured\" below)."},
 ];
 function inGrid(z, y, x) { return z >= 0 && y >= 0 && x >= 0 && z < 5 && y < 5 && x < 5; }
 function project(p, W, H) {
@@ -511,6 +522,27 @@ $("v3rule").addEventListener("click", e => { const b = e.target.closest("button"
   const ro3 = new ResizeObserver(draw3d); ro3.observe(el);
 }
 drawV3Text();
+
+// ---- the hub, measured (hub.json, volhub) ----
+let HB = null, hb = 0;
+const HSHORT = ["plain 3D Life", "births only under 20% alive", "survivors die over 30% alive", "flip when the total is odd"];
+function drawHub() {
+  if (!HB) return;
+  let h = `<div class="cost-bars" style="grid-template-columns:max-content minmax(0,1fr) max-content">`;
+  HB.rules.forEach((r, ri) => {
+    // Each rule on its own scale: a full bar is the worst of its answers and "dead everywhere".
+    const maxErr = Math.max(...[...r.results[hb], r.all_dead].filter(v => v != null).map(v => (1 - v) * 1000), 1);
+    h += `<div class="l" style="grid-column:1/-1;margin-top:10px"><b>${esc(HSHORT[ri] || r.name)}</b><small>${r.global ? "needs the whole volume" : "local only"}; answering "dead" everywhere: ${((1 - r.all_dead) * 1000).toFixed(0)} wrong per 1,000</small></div>`;
+    r.results[hb].forEach((v, ni) => {
+      const err = (1 - v) * 1000, hubnet = ni === 1;
+      h += `<div class="l">${esc(HB.nets[ni])}</div><div class="t"><i class="${hubnet ? "cube" : ""}" style="width:${(err / maxErr * 100).toFixed(1)}%"></i></div><div class="v">${err < 0.5 ? "0" : err.toFixed(err < 10 ? 1 : 0)} wrong</div>`;
+    });
+  });
+  $("hubbars").innerHTML = h + `</div><p class="mute" style="margin-top:8px">Mean of ${HB.runs} runs per bar. Red: cube + hub. Each rule has its own scale: a full bar is its worst answer. ${HB.date}, commit ${esc(HB.commit)}${HB.dirty ? " (uncommitted changes)" : ""}; <code>zig-out/bin/volhub</code>.</p>`;
+}
+$("hbud").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; hb = +b.dataset.v; for (const x of $("hbud").children) x.setAttribute("aria-pressed", x === b); drawHub(); });
+fetch("hub.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => { HB = d; drawHub(); })
+  .catch(err => { $("hubbars").textContent = "Could not load hub.json (" + err.message + ")."; });
 
 fetch("volumes.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
   D = d; drawMatrix(); drawPicker(); drawSlices(); drawStacks(); drawV3Learn(); draw3d();

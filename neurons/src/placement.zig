@@ -122,6 +122,7 @@ pub fn key(gpa: Allocator, s: Spec, pop: usize, batch: usize) ![]u8 {
             try w.writer.print("c{d}k{d}m{x}{s}", .{ cv.channels, cv.k, cv.mask orelse 0, if (cv.shared) "" else "u" });
             // Solid windows only, so flat keys (and cached trials) are unchanged.
             if (cv.kd != 1) try w.writer.print("z{d}", .{cv.kd});
+            if (cv.hub) try w.writer.writeAll("h");
         }
     }
     // A volume's depth: the same width can be a flat board or a volume.

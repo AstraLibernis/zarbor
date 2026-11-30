@@ -23,6 +23,8 @@ pub const train_usage =
     \\                         which cells of the patch a block sees (default square)
     \\  --block-solid cube|faces|edges|corners|star|ball|slab|column
     \\                         a 3D patch instead, --block-k deep too (volumes; k up to 5)
+    \\  --block-hub            every block also reads a hub: the average of every cell
+    \\                         below, so news from anywhere reaches every cell (CPU only)
     \\  --act relu|tanh|leaky_relu|sigmoid|softplus|elu|identity
     \\                         hidden activation (default relu: measured better than tanh)
     \\  --optimizer adam|momentum  --momentum 0.9
@@ -139,6 +141,10 @@ pub fn parseOptions(arena: Allocator, args: []const [:0]const u8, o: *TrainOpts)
         }
         if (std.mem.eql(u8, a, "--no-shuffle")) {
             r.shuffle = false;
+            continue;
+        }
+        if (std.mem.eql(u8, a, "--block-hub")) {
+            r.block_hub = true;
             continue;
         }
         if (i + 1 >= args.len) return error.MissingValue;
@@ -328,7 +334,9 @@ pub const challenge_usage =
     \\  rule LEVEL = 0 square (Life), 1 plus, 2 x, 3 star reach 2, 4 wind; 10x10 boards
     \\       100-199: random neighbourhoods in a 5x5 window
     \\  volume LEVEL = 0 3D Life B5/S45 (26 neighbours), 1 faces (6), 2 edges (12),
-    \\       3 corners (8); a stack of boards, --grid DxHxWx1 (default 8x8x8x1);
+    \\       3 corners (8); needing the whole volume: 4 births only under 20% alive,
+    \\       5 survivors die over 30% alive, 6 flip all when the total is odd;
+    \\       a stack of boards, --grid DxHxWx1 (default 8x8x8x1);
     \\       e.g. zneuro challenge volume 0 --blocks 16 --block-solid cube --layers none
     \\  exact answers, tested on every input where the space allows:
     \\  tictactoe 0: who wins with perfect play (all 5,478 positions); 1: a best move (4,520)
