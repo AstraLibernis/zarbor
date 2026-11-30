@@ -18,36 +18,12 @@ const Allocator = std.mem.Allocator;
 const spec_mod = @import("spec.zig");
 const Spec = spec_mod.Spec;
 const conv = @import("conv.zig");
+const rowmath = @import("rowmath.zig");
 
 pub fn Math(comptime T: type) type {
     return struct {
-        fn act(a: spec_mod.Activation, z: T) T {
-            return switch (a) {
-                .identity => z,
-                .relu => @max(z, 0),
-                .tanh => std.math.tanh(z),
-                .leaky_relu => if (z > 0) z else spec_mod.leaky_slope * z,
-                .sigmoid => 1 / (1 + @exp(-z)),
-                // Stable form: max(z, 0) + log(1 + e^-|z|).
-                .softplus => @max(z, 0) + @log(1 + @exp(-@abs(z))),
-                .elu => if (z > 0) z else @exp(z) - 1,
-            };
-        }
-
-        /// Derivative of the activation, written in terms of its output.
-        fn actGrad(a: spec_mod.Activation, out: T) T {
-            return switch (a) {
-                .identity => 1,
-                .relu => if (out > 0) 1 else 0,
-                .tanh => 1 - out * out,
-                .leaky_relu => if (out > 0) 1 else spec_mod.leaky_slope,
-                .sigmoid => out * (1 - out),
-                // d/dz log(1 + e^z) = sigmoid(z) = 1 - e^-softplus(z).
-                .softplus => 1 - @exp(-out),
-                // Below zero out = e^z - 1, so the slope e^z = out + 1.
-                .elu => if (out > 0) 1 else out + 1,
-            };
-        }
+        const O = rowmath.Ops(T);
+        const actGrad = O.actGrad;
 
         /// One row through the network. `acts` receives every layer's output
         /// back to back (length `s.totalWidth()`); the last `s.outputs()` are
@@ -57,59 +33,10 @@ pub fn Math(comptime T: type) type {
         }
 
         /// Training forward of batch row `row`: hidden outputs dropped by
-        /// `drop` and the kept ones scaled (stored scaled in `acts`).
+        /// `drop` and the kept ones scaled (stored scaled in `acts`). Every
+        /// dense sum in order (rowmath `.sequential`).
         pub fn forwardDrop(s: Spec, params: []const T, x: []const T, acts: []T, drop: spec_mod.Drop, row: u32) void {
-            const scale: T = drop.scale;
-            var in = x;
-            var at: usize = 0;
-            for (s.layers, 0..) |layer, l| {
-                const n_in = s.fanIn(l);
-                const w = params[s.weightOffset(l)..];
-                const b = params[s.biasOffset(l)..];
-                const out = acts[at .. at + layer.width];
-                const hidden = l + 1 < s.layers.len;
-                if (layer.conv) |cv| {
-                    conv.forward(T, s.gridIn(l), cv, w, b, in, out);
-                    for (out) |*o| o.* = act(layer.act, o.*);
-                } else for (out, 0..) |*o, k| {
-                    var z: T = b[k];
-                    for (0..n_in) |i| z += w[k * n_in + i] * in[i];
-                    o.* = act(layer.act, z);
-                }
-                if (hidden) for (out, 0..) |*o, k| {
-                    o.* = if (drop.keep(row, @intCast(at + k))) o.* * scale else 0;
-                };
-                in = out;
-                at += layer.width;
-            }
-        }
-
-        /// Loss of one row given its outputs (the last layer's activations).
-        fn rowLoss(s: Spec, out: []const T, y: []const T) T {
-            switch (s.loss) {
-                .mse => {
-                    var l: T = 0;
-                    for (out, y) |a, t| l += 0.5 * (a - t) * (a - t);
-                    return l;
-                },
-                .softmax_groups => |groups| {
-                    var l: T = 0;
-                    for (groups) |g| {
-                        const z = out[g.start .. g.start + g.len];
-                        const lse = logSumExp(z);
-                        for (z, y[g.start .. g.start + g.len]) |zi, t| l -= t * (zi - lse);
-                    }
-                    return l;
-                },
-            }
-        }
-
-        fn logSumExp(z: []const T) T {
-            var m = z[0];
-            for (z) |v| m = @max(m, v);
-            var s: T = 0;
-            for (z) |v| s += @exp(v - m);
-            return m + @log(s);
+            O.forwardRow(.sequential, s, params, x, acts, drop, row);
         }
 
         /// Mean loss over `rows` rows of `x` (row-major, `s.inputs` wide) and
@@ -133,28 +60,8 @@ pub fn Math(comptime T: type) type {
                 const yr = y[r * n_out ..][0..n_out];
                 forwardDrop(s, params, xr, acts, drop, @intCast(r));
                 const out = acts[tw - n_out ..];
-                total += rowLoss(s, out, yr);
-
-                // Output deltas: dLoss/dz of the last layer.
-                const last = s.layers.len - 1;
-                const d_out = delta[tw - n_out ..];
-                switch (s.loss) {
-                    .mse => for (d_out, out, yr) |*d, a, t| {
-                        d.* = (a - t) * actGrad(s.layers[last].act, a);
-                    },
-                    .softmax_groups => |groups| {
-                        @memset(d_out, 0);
-                        for (groups) |g| {
-                            const z = out[g.start .. g.start + g.len];
-                            const lse = logSumExp(z);
-                            var ysum: T = 0;
-                            for (yr[g.start .. g.start + g.len]) |t| ysum += t;
-                            for (d_out[g.start .. g.start + g.len], z, yr[g.start .. g.start + g.len]) |*d, zi, t| {
-                                d.* = @exp(zi - lse) * ysum - t;
-                            }
-                        }
-                    },
-                }
+                // Output deltas (dLoss/dz of the last layer) and the loss.
+                total += O.outputDelta(s, out, yr, delta[tw - n_out ..]);
 
                 // Back through the layers.
                 var l = s.layers.len;

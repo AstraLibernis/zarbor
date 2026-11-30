@@ -19,6 +19,7 @@ const simd = @import("simd.zig");
 const spec_mod = @import("spec.zig");
 const Spec = spec_mod.Spec;
 const conv = @import("conv.zig");
+const rowmath = @import("rowmath.zig");
 
 const n = simd.width(f32);
 const V = @Vector(n, f32);
@@ -32,61 +33,10 @@ inline fn load(s: []const f32, i: usize) V {
     return s[i..][0..n].*;
 }
 
-/// sum a[i] * b[i]
-fn dot(a: []const f32, b: []const f32) f32 {
-    std.debug.assert(a.len == b.len);
-    var acc: [4]V = @splat(@as(V, @splat(0)));
-    var i: usize = 0;
-    while (i + 4 * n <= a.len) : (i += 4 * n) {
-        inline for (0..4) |q| acc[q] = simd.mulAdd(V, load(a, i + q * n), load(b, i + q * n), acc[q]);
-    }
-    while (i + n <= a.len) : (i += n) acc[0] = simd.mulAdd(V, load(a, i), load(b, i), acc[0]);
-    var s = @reduce(.Add, (acc[0] + acc[1]) + (acc[2] + acc[3]));
-    while (i < a.len) : (i += 1) s += a[i] * b[i];
-    return s;
-}
-
-/// y += s * x
-fn axpy(y: []f32, s: f32, x: []const f32) void {
-    std.debug.assert(x.len == y.len);
-    const sv: V = @splat(s);
-    var i: usize = 0;
-    while (i + n <= x.len) : (i += n) y[i..][0..n].* = simd.mulAdd(V, sv, load(x, i), load(y, i));
-    while (i < x.len) : (i += 1) y[i] += s * x[i];
-}
-
-fn act(a: spec_mod.Activation, z: f32) f32 {
-    return switch (a) {
-        .identity => z,
-        .relu => @max(z, 0),
-        .tanh => std.math.tanh(z),
-        .leaky_relu => if (z > 0) z else spec_mod.leaky_slope * z,
-        .sigmoid => 1 / (1 + @exp(-z)),
-        .softplus => @max(z, 0) + @log(1 + @exp(-@abs(z))),
-        .elu => if (z > 0) z else @exp(z) - 1,
-    };
-}
-
-/// Derivative of the activation, in terms of its output (as the reference).
-fn actGrad(a: spec_mod.Activation, out: f32) f32 {
-    return switch (a) {
-        .identity => 1,
-        .relu => if (out > 0) 1 else 0,
-        .tanh => 1 - out * out,
-        .leaky_relu => if (out > 0) 1 else spec_mod.leaky_slope,
-        .sigmoid => out * (1 - out),
-        .softplus => 1 - @exp(-out),
-        .elu => if (out > 0) 1 else out + 1,
-    };
-}
-
-fn logSumExp(z: []const f32) f32 {
-    var m = z[0];
-    for (z) |v| m = @max(m, v);
-    var s: f32 = 0;
-    for (z) |v| s += @exp(v - m);
-    return m + @log(s);
-}
+const O = rowmath.Ops(f32);
+const dot = O.dot;
+const axpy = O.axpy;
+const actGrad = O.actGrad;
 
 pub const Trainer = struct {
     gpa: Allocator,
@@ -232,6 +182,10 @@ pub const Trainer = struct {
 
         for (0..count) |j| {
             const xr = t.x[row_index[j] * s.inputs ..][0..s.inputs];
+            // rowmath.Ops.forwardRow(.vector, ...) written out: called here it
+            // ran the same instructions in 3% more cycles (2-64-64-8 nets,
+            // one thread; 7% at 14 threads, where this loop is the critical
+            // path), measured 2026-11-29. Keep the two the same.
             var in: []const f32 = xr;
             var at: usize = 0;
             for (s.layers, 0..) |layer, l| {
@@ -241,9 +195,9 @@ pub const Trainer = struct {
                 const out = acts[j * tw + at ..][0..layer.width];
                 if (layer.conv) |cv| {
                     conv.forward(f32, s.gridIn(l), cv, w, b, in, out);
-                    for (out) |*o| o.* = act(layer.act, o.*);
+                    for (out) |*o| o.* = O.act(layer.act, o.*);
                 } else for (out, 0..) |*o, k| {
-                    o.* = act(layer.act, b[k] + dot(w[k * n_in ..][0..n_in], in));
+                    o.* = O.act(layer.act, b[k] + dot(w[k * n_in ..][0..n_in], in));
                 }
                 if (drop.threshold != 0 and l + 1 < s.layers.len) {
                     const row: u32 = @intCast(first + j);
@@ -254,27 +208,7 @@ pub const Trainer = struct {
             }
             const out = acts[j * tw + tw - n_out ..][0..n_out];
             const yr = t.y[row_index[j] * n_out ..][0..n_out];
-            const d_out = deltas[j * tw + tw - n_out ..][0..n_out];
-            switch (s.loss) {
-                .mse => for (d_out, out, yr) |*d, a, target| {
-                    loss += 0.5 * (a - target) * (a - target);
-                    d.* = (a - target) * actGrad(s.layers[s.layers.len - 1].act, a);
-                },
-                .softmax_groups => |groups| {
-                    @memset(d_out, 0);
-                    for (groups) |grp| {
-                        const z = out[grp.start..][0..grp.len];
-                        const ys = yr[grp.start..][0..grp.len];
-                        const lse = logSumExp(z);
-                        var ysum: f32 = 0;
-                        for (z, ys) |zi, target| {
-                            loss -= target * (zi - lse);
-                            ysum += target;
-                        }
-                        for (d_out[grp.start..][0..grp.len], z, ys) |*d, zi, target| d.* = @exp(zi - lse) * ysum - target;
-                    }
-                },
-            }
+            loss += O.outputDelta(s, out, yr, deltas[j * tw + tw - n_out ..][0..n_out]);
         }
 
         // Backward, layer by layer over the chunk's rows.
@@ -347,60 +281,48 @@ pub const Trainer = struct {
         const lr = t.lr[p];
         const base = p * t.pc;
         const parts = t.partial[p * t.n_chunks * t.pc ..];
-        const b1: V = @splat(cfg.beta1);
-        const b2: V = @splat(cfg.beta2);
-        const r1: V = @splat(1 - cfg.beta1);
-        const r2: V = @splat(1 - cfg.beta2);
-        const c1v: V = @splat(c1);
-        const c2v: V = @splat(c2);
-        const lrv: V = @splat(lr);
-        const epsv: V = @splat(cfg.eps);
-        const invv: V = @splat(inv);
-        const wdv: V = @splat(cfg.weight_decay);
-        const mov: V = @splat(cfg.momentum);
+        const k: AdamConsts = .{ .cfg = cfg, .c1 = c1, .c2 = c2, .lr = lr, .inv = inv };
         var i = lo;
-        while (i + n <= hi) : (i += n) {
-            var gsum: V = @splat(0);
-            for (0..t.n_chunks) |c| gsum += load(parts, c * t.pc + i);
-            const g = gsum * invv;
-            const w = load(t.params, base + i);
-            const step = switch (cfg.method) {
-                .adam => blk: {
-                    const mm = b1 * load(t.m, base + i) + r1 * g;
-                    const vv = b2 * load(t.v, base + i) + r2 * g * g;
-                    t.m[base + i ..][0..n].* = mm;
-                    t.v[base + i ..][0..n].* = vv;
-                    break :blk (mm * c1v) / (@sqrt(vv * c2v) + epsv);
-                },
-                .momentum => blk: {
-                    const mm = mov * load(t.m, base + i) + g;
-                    t.m[base + i ..][0..n].* = mm;
-                    break :blk mm;
-                },
-            };
-            t.params[base + i ..][0..n].* = w - lrv * (step + wdv * w);
-        }
-        while (i < hi) : (i += 1) {
-            var gsum: f32 = 0;
-            for (0..t.n_chunks) |c| gsum += parts[c * t.pc + i];
-            const g = gsum * inv;
-            const w = t.params[base + i];
-            const step = switch (cfg.method) {
-                .adam => blk: {
-                    const mm = cfg.beta1 * t.m[base + i] + (1 - cfg.beta1) * g;
-                    const vv = cfg.beta2 * t.v[base + i] + (1 - cfg.beta2) * g * g;
-                    t.m[base + i] = mm;
-                    t.v[base + i] = vv;
-                    break :blk (mm * c1) / (@sqrt(vv * c2) + cfg.eps);
-                },
-                .momentum => blk: {
-                    const mm = cfg.momentum * t.m[base + i] + g;
-                    t.m[base + i] = mm;
-                    break :blk mm;
-                },
-            };
-            t.params[base + i] = w - lr * (step + cfg.weight_decay * w);
-        }
+        while (i + n <= hi) : (i += n) adamAt(V, t, k, parts, base, i);
+        while (i < hi) : (i += 1) adamAt(f32, t, k, parts, base, i);
+    }
+
+    const AdamConsts = struct { cfg: spec_mod.Adam, c1: f32, c2: f32, lr: f32, inv: f32 };
+
+    /// Adam (or momentum) on the parameters at `base + i`: one vector of
+    /// them when W is V, one when W is f32 (the tail). One formula for both.
+    inline fn adamAt(comptime W: type, t: *Trainer, k: AdamConsts, parts: []const f32, base: usize, i: usize) void {
+        const S = struct {
+            inline fn sp(x: f32) W {
+                return if (W == f32) x else @splat(x);
+            }
+            inline fn get(sl: []const f32, at: usize) W {
+                return if (W == f32) sl[at] else sl[at..][0..n].*;
+            }
+            inline fn put(sl: []f32, at: usize, v: W) void {
+                if (W == f32) sl[at] = v else sl[at..][0..n].* = v;
+            }
+        };
+        const cfg = k.cfg;
+        var gsum: W = S.sp(0);
+        for (0..t.n_chunks) |c| gsum += S.get(parts, c * t.pc + i);
+        const g = gsum * S.sp(k.inv);
+        const w = S.get(t.params, base + i);
+        const step = switch (cfg.method) {
+            .adam => blk: {
+                const mm = S.sp(cfg.beta1) * S.get(t.m, base + i) + S.sp(1 - cfg.beta1) * g;
+                const vv = S.sp(cfg.beta2) * S.get(t.v, base + i) + S.sp(1 - cfg.beta2) * g * g;
+                S.put(t.m, base + i, mm);
+                S.put(t.v, base + i, vv);
+                break :blk (mm * S.sp(k.c1)) / (@sqrt(vv * S.sp(k.c2)) + S.sp(cfg.eps));
+            },
+            .momentum => blk: {
+                const mm = S.sp(cfg.momentum) * S.get(t.m, base + i) + g;
+                S.put(t.m, base + i, mm);
+                break :blk mm;
+            },
+        };
+        S.put(t.params, base + i, w - S.sp(k.lr) * (step + S.sp(cfg.weight_decay) * w));
     }
 
     /// Network p's gradient of the last step (the chunk partials added in
@@ -430,22 +352,7 @@ pub fn forward(s: Spec, params: []const f32, x: []const f32, rows: usize, out: [
     const tw = s.totalWidth();
     const n_out = s.outputs();
     for (0..rows) |r| {
-        var in: []const f32 = x[r * s.inputs ..][0..s.inputs];
-        var at: usize = 0;
-        for (s.layers, 0..) |layer, l| {
-            const n_in = s.fanIn(l);
-            const w = params[s.weightOffset(l)..];
-            const b = params[s.biasOffset(l)..];
-            const o = acts[at..][0..layer.width];
-            if (layer.conv) |cv| {
-                conv.forward(f32, s.gridIn(l), cv, w, b, in, o);
-                for (o) |*ov| ov.* = act(layer.act, ov.*);
-            } else for (o, 0..) |*ov, k| {
-                ov.* = act(layer.act, b[k] + dot(w[k * n_in ..][0..n_in], in));
-            }
-            in = o;
-            at += layer.width;
-        }
+        O.forwardRow(.vector, s, params, x[r * s.inputs ..][0..s.inputs], acts[0..tw], .{}, 0);
         @memcpy(out[r * n_out ..][0..n_out], acts[tw - n_out .. tw]);
     }
 }

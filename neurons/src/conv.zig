@@ -20,6 +20,8 @@ const Conv = spec.Conv;
 /// with its contiguous weights. Larger ones use the plain loops below.
 pub const max_patch = 1024;
 
+// Not rowmath's dot and axpy (four sums, fused multiply-add): with them the
+// CPU trained conv layers 2.2% slower (life 16, 8,8 blocks; 2026-11-29).
 fn vdot(comptime T: type, a: []const T, b: []const T) T {
     const n = 16;
     const V = @Vector(n, T);

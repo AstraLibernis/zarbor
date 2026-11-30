@@ -14,6 +14,7 @@ const Allocator = std.mem.Allocator;
 const spec_mod = @import("spec.zig");
 const Spec = spec_mod.Spec;
 const cpu = @import("cpu.zig");
+const rowmath = @import("rowmath.zig");
 
 /// Mean loss of one network over `rows` rows, the same loss training
 /// minimises. Caller frees nothing; `gpa` is used for scratch.
@@ -26,17 +27,8 @@ pub fn loss(gpa: Allocator, s: Spec, params: []const f32, x: []const f32, y: []c
     var total: f64 = 0;
     for (0..rows) |r| {
         cpu.forward(s, params, x[r * s.inputs ..][0..s.inputs], 1, out, acts);
-        const t = y[r * n_out ..][0..n_out];
-        switch (s.loss) {
-            .mse => for (out, t) |a, b| {
-                total += 0.5 * (a - b) * (a - b);
-            },
-            .softmax_groups => |groups| for (groups) |g| {
-                const z = out[g.start..][0..g.len];
-                const lse = logSumExp(z);
-                for (z, t[g.start..][0..g.len]) |zi, ti| total -= ti * (zi - lse);
-            },
-        }
+        // Each row's loss in f32 (as training computes it), summed in f64.
+        total += rowmath.Ops(f32).rowLoss(s, out, y[r * n_out ..][0..n_out]);
     }
     return @floatCast(total / @as(f64, @floatFromInt(@max(rows, 1))));
 }
@@ -116,13 +108,7 @@ test "predictMean of a population of one equals its single prediction; two avera
     for (m, o1, o2) |v, p, q| try std.testing.expectApproxEqAbs((p + q) / 2, v, 1e-6);
 }
 
-fn logSumExp(z: []const f32) f32 {
-    var m = z[0];
-    for (z) |v| m = @max(m, v);
-    var s: f32 = 0;
-    for (z) |v| s += @exp(v - m);
-    return m + @log(s);
-}
+const logSumExp = rowmath.Ops(f32).logSumExp;
 
 test "the evaluated loss equals the training loss on the same rows" {
     const a = std.testing.allocator;
