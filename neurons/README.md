@@ -101,6 +101,36 @@ zneuro train data.csv --inputs 32 --layers 128,128 --loss softmax --out model.zn
 zneuro predict model.zn new.csv          # outputs, or error and share right if targets are included
 ```
 
+### A raw table: text, empty fields, a named answer column
+
+A network reads only numbers, so a table with text has to be turned into
+numbers first. `--label` does that inside zneuro (`src/table.zig`) and
+saves how it was done in the model file, so `predict` reads another raw
+table exactly as the training one was read:
+
+```
+zneuro train train.csv --label Survived --out model.zn
+zneuro predict model.zn test.csv         # columns found by name; one line per row under a header of the classes
+```
+
+| In the table | Becomes |
+| --- | --- |
+| a number column | one input: the value minus the training mean, over the training spread |
+| an empty number field | the value input is 0 (the mean); if training had empty fields in that column, one more input says "empty" |
+| a text column | one input per value seen in training, plus one input "other" for an empty field or a value training never saw |
+| `--bins B` | each number column also as up to B bins, one input each, cut so each holds about the same number of training rows |
+| the answer column | one output per class (the default), or a number with `--loss mse` |
+
+Nothing is judged for you: an identifier or a name column goes in like any
+other, with one input per different value. `--drop COLUMN` leaves a column
+out; `--max-levels L` leaves out text columns with more than L values. The
+table is read by zarbor's reader (quoted fields, empty fields, text or
+number decided per column), which zneuro uses as a dependency.
+
+`zig build tablecv && zig-out/bin/tablecv TABLE.csv LABEL` scores a
+network on a raw table over the five parts zarbor's `cv` uses, the
+encoding fitted on the other four parts each time.
+
 | Option | Default | What it does |
 | --- | --- | --- |
 | `--layers 64,64` | 64,64 | hidden layer widths |

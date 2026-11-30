@@ -12,7 +12,20 @@ const zneuro = @import("zneuro");
 
 pub const train_usage =
     \\usage: zneuro train DATA.csv --inputs N [options]
-    \\  the first N columns are inputs, the rest targets; a header line is skipped
+    \\       zneuro train TABLE.csv --label COLUMN [options]
+    \\  --inputs N             DATA.csv holds only numbers: the first N columns are
+    \\                         inputs, the rest targets; a header line is skipped
+    \\  --label COLUMN         TABLE.csv has a header and may hold text and empty
+    \\                         fields: COLUMN is the answer, every other column an
+    \\                         input. A number is scaled (and flagged when empty), a
+    \\                         text column gets one input per value. The encoding is
+    \\                         saved in the model, so predict reads a raw table too.
+    \\                         The answer is a class (--loss softmax, the default
+    \\                         here) or a number (--loss mse)
+    \\  --drop COLUMN          with --label: leave a column out (repeatable)
+    \\  --bins B               with --label: each number column also as B bins
+    \\  --max-levels L         with --label: leave out text columns with more than
+    \\                         L different values (default 65000)
     \\  --layers 64,64         hidden dense layers ("walls"), widths (default 64,64; none for none)
     \\  --grid HxWxC           the inputs are an H x W grid with C values per cell;
     \\                         DxHxWxC: a volume, D such boards deep
@@ -52,6 +65,9 @@ pub const predict_usage =
     \\usage: zneuro predict MODEL DATA.csv
     \\  inputs only: prints the outputs as CSV (probabilities for softmax)
     \\  inputs and targets: prints the error and, for softmax, the share right
+    \\  a model trained with --label reads a raw table, columns found by name:
+    \\  with the answer column it prints the share right, without it one line
+    \\  per row under a header naming the classes
     \\
 ;
 
@@ -96,7 +112,14 @@ pub const TrainOpts = struct {
     /// The CSV file (empty for `zneuro challenge`).
     data: []const u8 = "",
     inputs: u32 = 0,
-    loss: []const u8 = "mse",
+    /// Empty: mse, or softmax for a table (`label`).
+    loss: []const u8 = "",
+    /// A raw table: the answer column, columns left out, bins per number
+    /// column, the most values a text column may have.
+    label: []const u8 = "",
+    drop: []const []const u8 = &.{},
+    bins: u32 = 0,
+    max_levels: u32 = 65_000,
     backend: zneuro.trainer.Backend = .cpu,
     out: []const u8 = "model.zn",
     recipe: zneuro.recipe.Recipe = .{},
@@ -125,7 +148,8 @@ fn parseTrain(arena: Allocator, args: []const [:0]const u8) !TrainOpts {
     if (args.len == 0) return error.NoData;
     var o: TrainOpts = .{ .data = args[0] };
     try parseOptions(arena, args[1..], &o);
-    if (o.inputs == 0) return error.NoInputs;
+    if (o.inputs == 0 and o.label.len == 0) return error.NoInputs;
+    if (o.inputs != 0 and o.label.len != 0) return error.InputsOrLabelNotBoth;
     return o;
 }
 
@@ -180,6 +204,17 @@ pub fn parseOptions(arena: Allocator, args: []const [:0]const u8, o: *TrainOpts)
             r.act = std.meta.stringToEnum(zneuro.spec.Activation, v) orelse return error.BadActivation;
         } else if (std.mem.eql(u8, a, "--loss")) {
             o.loss = v;
+        } else if (std.mem.eql(u8, a, "--label")) {
+            o.label = v;
+        } else if (std.mem.eql(u8, a, "--drop")) {
+            const more = try arena.alloc([]const u8, o.drop.len + 1);
+            @memcpy(more[0..o.drop.len], o.drop);
+            more[o.drop.len] = v;
+            o.drop = more;
+        } else if (std.mem.eql(u8, a, "--bins")) {
+            o.bins = try std.fmt.parseInt(u32, v, 10);
+        } else if (std.mem.eql(u8, a, "--max-levels")) {
+            o.max_levels = try std.fmt.parseInt(u32, v, 10);
         } else if (std.mem.eql(u8, a, "--lr")) {
             r.lr = try std.fmt.parseFloat(f32, v);
         } else if (std.mem.eql(u8, a, "--batch")) {
@@ -293,6 +328,7 @@ pub fn train(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]cons
         try out.print("{s}\n{s}", .{ @errorName(e), train_usage });
         return error.Usage;
     };
+    if (o.label.len != 0) return trainTable(init, out, o);
     const tab = try readCsv(arena, io, o.data);
     if (tab.cols <= o.inputs) return error.NoTargetColumns;
     const n_out: u32 = @intCast(tab.cols - o.inputs);
@@ -303,7 +339,7 @@ pub fn train(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]cons
         @memcpy(raw[r * o.inputs ..][0..o.inputs], tab.values[r * tab.cols ..][0..o.inputs]);
         @memcpy(y[r * n_out ..][0..n_out], tab.values[r * tab.cols + o.inputs ..][0..n_out]);
     }
-    const loss = try parseLoss(arena, o.loss, n_out);
+    const loss = try parseLoss(arena, if (o.loss.len == 0) "mse" else o.loss, n_out);
     var place: Place = try .open(gpa, o.backend);
     defer place.close(gpa);
     var tr = try zneuro.recipe.train(gpa, io, o.recipe, loss, raw, y, o.inputs, n_out, tab.rows, place.where());
@@ -318,6 +354,101 @@ pub fn train(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]cons
     const sp = tr.held();
     if (sp.held_rows > 0) try report(gpa, out, tr.spec, tr.params, sp.held_x, sp.held_y, sp.held_rows, "held back");
     try out.print("saved {s}\n", .{o.out});
+}
+
+/// `zneuro train TABLE.csv --label COLUMN`: a raw table through
+/// `zneuro.table`, the encoding saved in the model.
+fn trainTable(init: std.process.Init, out: *std.Io.Writer, o: TrainOpts) !void {
+    const arena = init.arena.allocator();
+    const gpa = init.gpa;
+    const io = init.io;
+    const classes = !std.mem.eql(u8, o.loss, "mse");
+    if (classes and o.loss.len != 0 and !std.mem.eql(u8, o.loss, "softmax")) return error.BadLoss;
+    var frame = try zneuro.table.readFile(gpa, io, o.data, null);
+    defer frame.deinit();
+    const rows = try zneuro.table.allRows(arena, frame.n_rows);
+    var t = zneuro.table.Table.fit(gpa, &frame, rows, .{ .label = o.label, .drop = o.drop, .bins = o.bins, .max_levels = o.max_levels, .classes = classes }) catch |e| {
+        switch (e) {
+            error.NoLabelColumn => try out.print("{s} has no column named {s}\n", .{ o.data, o.label }),
+            error.OneClass => try out.print("column {s} holds fewer than two different answers\n", .{o.label}),
+            else => {},
+        }
+        return e;
+    };
+    defer t.deinit(gpa);
+    const n_in = t.width();
+    const n_out = t.outputs();
+    const raw = try arena.alloc(f32, rows.len * n_in);
+    const y = try arena.alloc(f32, rows.len * n_out);
+    try t.apply(gpa, &frame, rows, raw);
+    t.targets(gpa, &frame, rows, y) catch |e| {
+        if (e == error.UnknownClass) try out.print("column {s} has rows with no answer\n", .{o.label});
+        return e;
+    };
+    const loss = try parseLoss(arena, if (classes) "softmax" else "mse", n_out);
+    var place: Place = try .open(gpa, o.backend);
+    defer place.close(gpa);
+    var tr = try zneuro.recipe.train(gpa, io, o.recipe, loss, raw, y, n_in, n_out, rows.len, place.where());
+    defer tr.deinit(gpa);
+
+    const bytes = try zneuro.model.encodeTable(gpa, tr.encoding, tr.spec, tr.params, &t);
+    defer gpa.free(bytes);
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = o.out, .data = bytes });
+
+    try out.print("{d} rows: {d} columns became {d} inputs ({d} after encoding), on the {s}\n", .{ rows.len, t.columns.len, n_in, tr.spec.inputs, @tagName(o.backend) });
+    for (t.columns) |col| switch (col.what) {
+        .number => |n| try out.print("  {s}: number, {d} input{s}{s}\n", .{ col.name, col.width(), if (col.width() == 1) "" else "s", if (n.flag) " (one says: empty)" else "" }),
+        .text => |levels| try out.print("  {s}: text, {d} values + other\n", .{ col.name, levels.len }),
+    };
+    for (t.left_out) |name| try out.print("  {s}: left out (more than {d} values)\n", .{ name, o.max_levels });
+    if (classes) {
+        try out.print("answer {s}:", .{t.label});
+        for (t.classes) |c| try out.print(" {s}", .{c});
+        try out.writeByte('\n');
+    } else try out.print("answer {s}: a number\n", .{t.label});
+    try printRun(out, &tr, o.recipe.keep_best);
+    const sp = tr.held();
+    if (sp.held_rows > 0) try report(gpa, out, tr.spec, tr.params, sp.held_x, sp.held_y, sp.held_rows, "held back");
+    try out.print("saved {s}\n", .{o.out});
+}
+
+/// `zneuro predict` for a model that carries a table encoding.
+fn predictTable(init: std.process.Init, out: *std.Io.Writer, m: *const zneuro.model.Model, path: []const u8) !void {
+    const arena = init.arena.allocator();
+    const gpa = init.gpa;
+    const t = &m.table.?;
+    var frame = try zneuro.table.readFile(gpa, init.io, path, t);
+    defer frame.deinit();
+    const rows = try zneuro.table.allRows(arena, frame.n_rows);
+    const n_out = t.outputs();
+    const raw = try arena.alloc(f32, rows.len * t.width());
+    t.apply(gpa, &frame, rows, raw) catch |e| {
+        switch (e) {
+            error.MissingColumn => for (t.columns) |col| {
+                if (frame.columnIndex(col.name) == null) try out.print("{s} lacks the column {s} the model was trained on\n", .{ path, col.name });
+            },
+            else => {},
+        }
+        return e;
+    };
+    const x = try m.encoding.applyAll(arena, raw, rows.len);
+    if (t.hasAnswers(&frame)) {
+        const y = try arena.alloc(f32, rows.len * n_out);
+        try t.targets(gpa, &frame, rows, y);
+        return report(gpa, out, m.spec, m.params, x, y, rows.len, "these rows");
+    }
+    const pred = try arena.alloc(f32, rows.len * n_out);
+    try zneuro.eval.predictMean(gpa, m.spec, m.params, x, rows.len, pred);
+    if (t.classes.len == 0) try out.print("{s}\n", .{t.label}) else for (t.classes, 0..) |c, k| {
+        try out.print("{s}{s}={s}", .{ if (k > 0) "," else "", t.label, c });
+    } else try out.writeByte('\n');
+    for (0..rows.len) |r| {
+        for (pred[r * n_out ..][0..n_out], 0..) |v, k| {
+            if (k > 0) try out.writeByte(',');
+            try out.print("{d:.6}", .{v});
+        }
+        try out.writeByte('\n');
+    }
 }
 
 pub const challenge_usage =
@@ -436,6 +567,7 @@ pub fn predict(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]co
     const bytes = try std.Io.Dir.cwd().readFileAlloc(io, args[0], arena, .limited(1 << 30));
     var m = try zneuro.model.decode(gpa, bytes);
     defer m.deinit(gpa);
+    if (m.table != null) return predictTable(init, out, &m, args[1]);
     const s = m.spec;
     const tab = try readCsv(arena, io, args[1]);
     const n_out = s.outputs();

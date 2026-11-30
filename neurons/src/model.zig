@@ -5,7 +5,7 @@
 //! activations, loss) and every network's parameters (an ensemble keeps all
 //! of them). Little-endian:
 //!
-//!   "ZNRO", version u32 = 7, raw inputs u32, fourier bands u32, and when
+//!   "ZNRO", version u32 = 8, raw inputs u32, fourier bands u32, and when
 //!   the bands are not 0, the raw columns' lo and hi as f32 (raw each);
 //!   then inputs u32, the input grid's h, w, c, d u32 (all 0: no grid),
 //!   layers u32, then per layer width u32, activation u32, conv channels
@@ -14,9 +14,11 @@
 //!   whether the block is shared u32 (1; 0: locally connected), whether it
 //!   reads a hub u32 (0 or 1); loss u32 (0 mse, 1 softmax groups), groups
 //!   u32, then per group start u32 and len u32; networks u32, parameters
-//!   per network u32; then the parameters as f32. That is version 7.
+//!   per network u32; then the parameters as f32; then u32 1 and a table
+//!   encoding (table.zig `Table.write`: how a table with text and empty
+//!   fields became the raw inputs), or u32 0 for none. That is version 8.
 //!
-//! Older files still load: version 6 has no hub word (no hubs), 5 no depths (flat: d = kd = 1) and
+//! Older files still load: version 7 has no table part, 6 has no hub word (no hubs), 5 no depths (flat: d = kd = 1) and
 //! a mask of two u32, 4 also no shared word (every block shared), 3 no
 //! masks, 2 no grid and no conv fields, 1 also no encoding part (the
 //! identity).
@@ -28,7 +30,8 @@ const Spec = spec_mod.Spec;
 const Encoding = @import("data.zig").Encoding;
 
 const magic = "ZNRO";
-const version: u32 = 7;
+const Table = @import("table.zig").Table;
+const version: u32 = 8;
 
 pub const Model = struct {
     /// Raw columns → the spec's inputs (owned).
@@ -40,8 +43,12 @@ pub const Model = struct {
     /// Owned copies the spec points into.
     layers: []spec_mod.Layer,
     groups: []spec_mod.Group,
+    /// How a table became the encoding's raw columns (owned); null when the
+    /// model was trained on plain numbers.
+    table: ?Table = null,
 
     pub fn deinit(m: *Model, gpa: Allocator) void {
+        if (m.table) |*t| t.deinit(gpa);
         m.encoding.deinit(gpa);
         gpa.free(m.params);
         gpa.free(m.layers);
@@ -53,13 +60,25 @@ pub const Model = struct {
 /// The bytes of a model file. `enc.width()` must equal `s.inputs`. Caller
 /// frees.
 pub fn encode(gpa: Allocator, enc: Encoding, s: Spec, params: []const f32) Allocator.Error![]u8 {
-    return encodeAs(gpa, version, enc, s, params);
+    return encodeFull(gpa, version, enc, s, params, null);
+}
+
+/// The same with the table encoding the raw columns came through:
+/// `table.width()` must equal `enc.raw`.
+pub fn encodeTable(gpa: Allocator, enc: Encoding, s: Spec, params: []const f32, table: *const Table) Allocator.Error![]u8 {
+    std.debug.assert(table.width() == enc.raw and table.outputs() == s.outputs());
+    return encodeFull(gpa, version, enc, s, params, table);
 }
 
 /// The bytes in an older version's format (tests prove old files load).
 /// Versions below 3 cannot hold a grid or conv layers.
 fn encodeAs(gpa: Allocator, ver: u32, enc: Encoding, s: Spec, params: []const f32) Allocator.Error![]u8 {
+    return encodeFull(gpa, ver, enc, s, params, null);
+}
+
+fn encodeFull(gpa: Allocator, ver: u32, enc: Encoding, s: Spec, params: []const f32, table: ?*const Table) Allocator.Error![]u8 {
     std.debug.assert(enc.width() == s.inputs);
+    std.debug.assert(ver >= 8 or table == null);
     std.debug.assert(ver >= 3 or (s.grid == null and !s.hasConv()));
     if (ver < 4) for (s.layers) |l| if (l.conv) |cv| std.debug.assert(cv.mask == null);
     if (ver < 5) for (s.layers) |l| if (l.conv) |cv| std.debug.assert(cv.shared);
@@ -130,6 +149,10 @@ fn encodeAs(gpa: Allocator, ver: u32, enc: Encoding, s: Spec, params: []const f3
     try put(&out, gpa, @intCast(params.len / pc));
     try put(&out, gpa, @intCast(pc));
     for (params) |p| try put(&out, gpa, @bitCast(p));
+    if (ver >= 8) {
+        try put(&out, gpa, @intFromBool(table != null));
+        if (table) |t| try t.write(gpa, &out);
+    }
     return out.toOwnedSlice(gpa);
 }
 
@@ -229,10 +252,25 @@ pub fn decode(gpa: Allocator, bytes: []const u8) DecodeError!Model {
     if (networks == 0 or pc != s.paramCount()) return error.BadSpec;
     const n = @as(usize, networks) * pc;
     // Compared by division: n * 4 can overflow for a crafted header.
-    if ((bytes.len - at) % 4 != 0 or (bytes.len - at) / 4 != n) return error.Truncated;
+    if (ver < 8 and ((bytes.len - at) % 4 != 0 or (bytes.len - at) / 4 != n)) return error.Truncated;
+    if ((bytes.len - at) / 4 < n) return error.Truncated;
     const params = try gpa.alloc(f32, n);
+    errdefer gpa.free(params);
     for (params) |*p| p.* = @bitCast(try get(bytes, &at));
-    return .{ .encoding = enc, .spec = s, .params = params, .networks = networks, .layers = layers, .groups = groups };
+    var table: ?Table = null;
+    errdefer if (table) |*t| t.deinit(gpa);
+    if (ver >= 8) {
+        switch (try get(bytes, &at)) {
+            0 => {},
+            1 => {
+                table = try Table.read(gpa, bytes, &at);
+                if (table.?.width() != enc.raw or table.?.outputs() != s.outputs()) return error.BadSpec;
+            },
+            else => return error.BadSpec,
+        }
+        if (at != bytes.len) return error.BadSpec;
+    }
+    return .{ .encoding = enc, .spec = s, .params = params, .networks = networks, .layers = layers, .groups = groups, .table = table };
 }
 
 test "a crafted file with huge layers is refused, not overflowed" {
@@ -386,4 +424,49 @@ test "a model keeps a volume grid and a solid block (mask bits past 64); version
     try std.testing.expectEqual(fg, old.spec.grid.?);
     try std.testing.expectEqual(spec_mod.Patch.x.conv(2, 1), old.spec.layers[0].conv.?);
     try std.testing.expectEqualSlices(f32, fp, old.params);
+}
+
+test "a model keeps its table encoding; version 7 files load without one" {
+    const a = std.testing.allocator;
+    // One text column with two values (three inputs with "other"), two classes.
+    const table_bytes = [_]u8{ 1, 0, 0, 0 } ++ [_]u8{ 4, 0, 0, 0 } ++ "port".* ++ [_]u8{ 1, 0, 0, 0 } ++
+        [_]u8{ 2, 0, 0, 0 } ++ [_]u8{ 1, 0, 0, 0 } ++ "S".* ++ [_]u8{ 1, 0, 0, 0 } ++ "C".* ++
+        [_]u8{ 2, 0, 0, 0 } ++ "ok".* ++ [_]u8{ 1, 0, 0, 0 } ++
+        [_]u8{ 2, 0, 0, 0 } ++ [_]u8{ 2, 0, 0, 0 } ++ "no".* ++ [_]u8{ 3, 0, 0, 0 } ++ "yes".*;
+    var at: usize = 0;
+    var t = try Table.read(a, &table_bytes, &at);
+    defer t.deinit(a);
+    try std.testing.expectEqual(table_bytes.len, at);
+    const s: Spec = .{ .inputs = 3, .layers = &.{ .{ .width = 4, .act = .relu }, .{ .width = 2, .act = .identity } }, .loss = .{ .softmax_groups = &.{.{ .start = 0, .len = 2 }} } };
+    const params = try a.alloc(f32, s.paramCount());
+    defer a.free(params);
+    spec_mod.initParams(s, 1, params);
+
+    const bytes = try encodeTable(a, .identity(3), s, params, &t);
+    defer a.free(bytes);
+    var m = try decode(a, bytes);
+    defer m.deinit(a);
+    try std.testing.expectEqualSlices(f32, params, m.params);
+    try std.testing.expectEqualStrings("port", m.table.?.columns[0].name);
+    try std.testing.expectEqualStrings("C", m.table.?.columns[0].what.text[1]);
+    try std.testing.expectEqualStrings("yes", m.table.?.classes[1]);
+    // Cut anywhere, or with bytes after the end, it is refused.
+    try std.testing.expectError(error.Truncated, decode(a, bytes[0 .. bytes.len - 1]));
+    const longer = try std.mem.concat(a, u8, &.{ bytes, &.{ 0, 0, 0, 0 } });
+    defer a.free(longer);
+    try std.testing.expectError(error.BadSpec, decode(a, longer));
+
+    // A model without a table says so, and a version 7 file has no table part at all.
+    const plain = try encode(a, .identity(3), s, params);
+    defer a.free(plain);
+    var p = try decode(a, plain);
+    defer p.deinit(a);
+    try std.testing.expectEqual(null, p.table);
+    const v7 = try encodeAs(a, 7, .identity(3), s, params);
+    defer a.free(v7);
+    try std.testing.expectEqual(plain.len - 4, v7.len);
+    var old = try decode(a, v7);
+    defer old.deinit(a);
+    try std.testing.expectEqual(null, old.table);
+    try std.testing.expectEqualSlices(f32, params, old.params);
 }

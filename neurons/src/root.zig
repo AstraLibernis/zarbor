@@ -20,6 +20,7 @@ pub const data = @import("data.zig");
 pub const fit = @import("fit.zig");
 pub const targets = @import("targets.zig");
 pub const model = @import("model.zig");
+pub const table = @import("table.zig");
 pub const recipe = @import("recipe.zig");
 pub const challenges = @import("challenges.zig");
 pub const checkable = @import("checkable.zig");
@@ -42,6 +43,7 @@ test {
     _ = fit;
     _ = targets;
     _ = model;
+    _ = table;
     _ = sweep;
     _ = eval;
     _ = trainer;

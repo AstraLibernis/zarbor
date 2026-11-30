@@ -12,6 +12,55 @@ cite "docs/PLAN.md" with a section or milestone name (N1, D3, H2, "What
 fills the card", ...) mean that file. A new idea starts a new section
 here: phases with a check that says each is done, then the build.
 
+## Tables: a network on raw competition data (2026-11-30)
+
+Owner: take a Kaggle competition that runs easily on boosted trees and
+give the same data to a network; the encoding of text and empty fields
+belongs in zneuro, saved with the model, not in a separate preparation
+step. The competitions are kept outside every repository, as Kaggle gives
+them (`~/workspace/kaggle/competitions/`, made by `zkaggle competitions
+pull`).
+
+| # | What | Done when | Status |
+| --- | --- | --- | --- |
+| E1 | `src/table.zig`: fit an encoding on a table's rows, apply it to any table (zarbor's reader as a dependency) | the same rows encoded twice are identical; an unseen value and an empty field each land on a defined input; tests | done |
+| E2 | The encoding in the model file (version 8); `zneuro train --label`, `predict` on a raw table | train on Kaggle's `train.csv`, predict on its raw `test.csv` with no step between | done: Titanic, 418 lines for 418 passengers |
+| E3 | `tablecv`: the network on the five parts zarbor's `cv` uses, both Titanics | a table of both, with the spread | done, below |
+
+How a table becomes inputs is in the README ("A raw table"). Results of E3
+(accuracy, the competitions' own measure; five parts, the encoding fitted
+on the other four each time; network: the defaults, two walls of 64, three
+starts; trees: zarbor's defaults, `--eval_metric=accuracy`; EPP
+performance, nothing else running; `docs/history/tablecv.tsv`):
+
+| Share of rows right | Titanic (891 rows) | spread between parts | Spaceship Titanic (8,693 rows) | spread between parts |
+| --- | ---: | ---: | ---: | ---: |
+| The same answer for every row | 61.62% | | 50.36% | |
+| "Women survive, men do not" | 78.68% | | | |
+| Trees, every column (`--max_cat_levels=65000`) | 78.56% | 2.77 | 78.55% | 0.37 |
+| Trees, without text columns over 255 values | 79.12% | 3.42 | 78.43% | 0.25 |
+| Network, every column | 81.22% (79.91 to 82.49) | 2.59 | 78.73% (78.59 to 78.83) | 0.87 |
+| Network, every column, numbers also in 8 bins | 80.13% (79.01 to 81.03) | 2.76 | 79.10% (78.96 to 79.32) | 0.77 |
+| Network, without text columns over 255 values | 81.67% (81.26 to 82.27) | 2.14 | 79.14% (79.02 to 79.29) | 0.72 |
+| Network, without those, numbers also in 8 bins | 81.71% (81.14 to 82.15) | 2.78 | 79.02% (78.88 to 79.18) | 0.80 |
+
+In brackets: the least and most of the three starts. Inputs: Titanic 1,420
+with every column and 137 without Name and Ticket; Spaceship Titanic
+12,243 and 27 (without Cabin and Name).
+
+- Titanic: the network is 2.1 to 3.2 points ahead of the trees in every
+  row, on 891 rows where one part differs from another by about 2.7
+  points. Not compared part by part, and neither side was tuned: a lead
+  to test, not a result.
+- Spaceship Titanic: all within 0.7 points, the size of the spread
+  between parts. Level.
+- The columns with a different value in nearly every row (Name, Ticket,
+  Cabin) cost the network nothing in score on either table and 4 to 50
+  times the training time (Spaceship Titanic: 43 s against 0.9 s a start).
+- Bins for the number columns: no clear gain on either table.
+
+Not done: tuning either side, a submission to Kaggle, a page.
+
 ## What was built (all in the archive)
 
 | Milestones | What | Result |
