@@ -82,10 +82,12 @@ Measured in zneuro itself (2026-11-25, "What fills the card" below):
 | N3 | Populations of P networks | P nets agree with P separate runs | done 2026-11-24: bit-identical; card wins from ~256 small nets |
 | N4 | Placement by measurement | the measured winner is picked on the grid | done 2026-11-24: trials of the real job, cached (`placement.trial`); right on every clear case. Many runs: `zneuro.runner` (2026-11-25) |
 
-After v0, toward the whole GPU (each step only when a project needs it, and
-each judged by measurement against the step before):
+Marked off by the owner on 2026-11-30 ("mark all of them off"): N5 to N8,
+the "toward the whole GPU" steps. None was started; they are not
+milestones any more. Kept here as ideas, each with what was measured
+elsewhere, should a project ever need one:
 
-| # | What | Why |
+| # (closed, not done) | What | Why it was listed |
 | --- | --- | --- |
 | N5 | Small networks fast on the card: weights in registers, several small nets per subgroup, wave64 | zvklab M10 measured 2-7x from packing nets below width 64; wave64 doubles fp32 |
 | N6 | Matrix units (cooperative matrix, fp16/bf16 with fp32 sums) for big layers | zvklab measured 210 TFLOP/s fp16 against 49.8 fp32 |
@@ -1407,8 +1409,8 @@ product falls:
 | V1 | Patch page: `zig build patchview && zig-out/bin/patchview` writes docs/view/patches.json; docs/view/patches.html shows it (published as an artifact with the json beside it) | the read-off shapes on the page match the "Patch shapes on a flat board" table | done 2026-11-30 |
 | D1 | 3D blocks: grids with depth, masks past 64 bits, named 3D shapes (cube, 3D plus, corners, star, ball, slab, column); reference + CPU | finite differences pass; CPU equals reference; 8x8x8 speed measured | done 2026-11-30 |
 | D2a | 3D rules as a challenge (kind `volume`): 3D Life B5/S45 over the 26 cube neighbours, and rules over faces (6), edges (12), corners (8); any d x h x w stack | oracle tests (a lone cell dies, exact birth counts, dead past every face); a 3x3x3 block learns 3D Life | done 2026-11-30 |
-| D2b | (done 2026-11-30, findings below) Does the shape of the stack matter? (owner 2026-11-30: "Im curious if stacking boards in different 3d shapes (start with cubes) makes any difference"; chose "both, data first") 3D Life, the same window (3x3x3 cube), stacks: cubes 4, 6, 8, then 512-cell boxes 8x8x8, 4x8x16, 16x8x4, 2x16x16; the same training cells for every stack; seeds; then cubes trained small, played big | scores and times per stack with spread; a stated answer: does shape matter, and why | |
-| D2c | (done 2026-11-30, findings below) Which window learns which rule (the planned D2): cube, faces, edges, corners, ball, slab, column against the 4 rules; read the shape off a trained 5x5x5 | every rule learned by a covering shape; read-off shapes match the rules | |
+| D2b | (done 2026-11-30, findings below) Does the shape of the stack matter? (owner 2026-11-30: "Im curious if stacking boards in different 3d shapes (start with cubes) makes any difference"; chose "both, data first") 3D Life, the same window (3x3x3 cube), stacks: cubes 4, 6, 8, then 512-cell boxes 8x8x8, 4x8x16, 16x8x4, 2x16x16; the same training cells for every stack; seeds; then cubes trained small, played big | scores and times per stack with spread; a stated answer: does shape matter, and why | done 2026-11-30 |
+| D2c | (done 2026-11-30, findings below) Which window learns which rule (the planned D2): cube, faces, edges, corners, ball, slab, column against the 4 rules; read the shape off a trained 5x5x5 | every rule learned by a covering shape; read-off shapes match the rules | done 2026-11-30 |
 | D2d | Left out when D2 was split into a/b/c (found 2026-11-30; owner: "finish the d2"): the last 3 boards of a flat game stacked as depth, rules that depend on the past (challenge kind `history`: plain Life on the current board, Life with memory, Life over space and time); time as depth (cube, current board only, current board + the cell's own past) against the same boards as 3 channels of one flat board | windows that see the past learn the rules that need it, the others do not; time as depth compared with time as channels in score and in time | done 2026-11-30 (findings below) |
 | V2 | 3D on the page: rotatable volumes, the learned patch slice by slice | a trained cube's read-off shape is the rule's | done 2026-11-30: docs/view/volumes.html, a rotatable 5x5x5 (connections per pattern, the learned 5x5x5 per rule) and the slices |
 | H1 | A hub (owner 2026-11-30: "one cell in the middle connected to every other cell, then all the other cells in small cubes"; "Lets do the hub"): each block also reads the average of every cell of the layer below (per channel), broadcast to every cell; reference + CPU | finite differences pass; CPU equals reference; a hub alone gives every cell the grid's average | done 2026-11-30 (findings below) |
