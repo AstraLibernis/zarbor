@@ -1,0 +1,327 @@
+<title>Life network walkthrough</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* Layout: a walkthrough in reading order under one sticky training slider that drives every picture:
+   the boards (what goes in, what comes out), one cell's arithmetic, the weights as they form, the shapes that emerge.
+   Same sheet as the other zneuro pages: white, ink, signal red, Archivo. */
+:root{--bg:#fff;--ink:#111;--mute:#6b6b6b;--rule:#d6d6d2;--red:#e4002b;--soft:#f3f3f1;--display:Archivo,system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e0e0e;--ink:#f1f1ef;--mute:#9a9a96;--rule:#333;--red:#ff4d5e;--soft:#1a1a19;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e0e0e;--ink:#f1f1ef;--mute:#9a9a96;--rule:#333;--red:#ff4d5e;--soft:#1a1a19;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--display);overflow-x:clip}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.band{padding-block:clamp(22px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.in{max-width:1180px;margin:0 auto}
+header.band{border-top:8px solid var(--ink);padding-bottom:10px}
+h1{font-size:clamp(28px,4vw,46px);line-height:1.05;letter-spacing:-.02em;font-weight:800;font-stretch:112%;margin:0 0 12px;text-wrap:balance;max-width:20ch}
+h2{font-size:clamp(21px,2.4vw,27px);line-height:1.12;font-weight:800;font-stretch:112%;margin:0 0 8px;text-wrap:balance}
+p{margin:0 0 12px;max-width:66ch}
+.mute{color:var(--mute);font-size:14px}
+.sec{border-top:2px solid var(--ink);padding-top:18px}
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:1px solid var(--rule);padding-block:10px}
+.bar .in{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.bar button{font:inherit;font-weight:700;cursor:pointer;border:1px solid var(--ink);background:var(--ink);color:var(--bg);padding:6px 14px;min-height:36px}
+.bar button:focus-visible,.seg button:focus-visible,.cellbtn:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.bar input[type=range]{flex:1 1 220px;accent-color:var(--red);height:28px}
+.bar output{font-variant-numeric:tabular-nums;font-size:15px;flex:1 1 100%;line-height:1.3}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(18px,3.5vw,48px);align-items:start}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:12px;margin-top:6px}
+.num{font-size:clamp(26px,3.2vw,38px);font-weight:800;font-stretch:112%;line-height:1;font-variant-numeric:tabular-nums}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.trio figure,.maps figure,.pipe figure{margin:0}
+figcaption{font-size:14px;line-height:1.3;margin-top:6px}
+.g{display:grid;gap:1px;background:var(--rule);border:1px solid var(--rule)}
+.g>*{aspect-ratio:1;background:var(--bg);position:relative;border:0;padding:0;display:grid;place-items:center;font:600 12px var(--display);font-variant-numeric:tabular-nums;color:var(--ink)}
+.g .on{background:var(--ink)}
+.g .wrong{box-shadow:inset 0 0 0 3px var(--red)}
+.g .pick{outline:3px solid var(--red);outline-offset:-1px;z-index:1}
+.g .off{background:repeating-linear-gradient(45deg,var(--soft) 0 4px,var(--bg) 4px 8px)}
+.g .live::after{content:"";position:absolute;inset:36%;border-radius:50%;background:var(--bg);border:2px solid var(--ink)}
+.g .need{box-shadow:inset 0 0 0 2px var(--red)}
+.b8{grid-template-columns:repeat(8,1fr)}
+.b5{grid-template-columns:repeat(5,1fr)}
+.cellbtn{cursor:pointer}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--ink);margin-bottom:10px}
+.seg button{all:unset;cursor:pointer;padding:6px 12px;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.pipe{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start;margin-top:12px}
+.sum{font-size:15px;line-height:1.45;margin-top:8px;font-variant-numeric:tabular-nums}
+.sum b{font-weight:700}
+.fire{color:var(--red);font-weight:700}
+.verdict{border-left:4px solid var(--red);padding:4px 0 4px 12px;margin-top:14px;font-size:16px;max-width:70ch}
+.maps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:12px}
+.fig{position:relative;height:210px;margin-top:8px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:13px var(--display);fill:var(--ink)}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute);margin-top:10px}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.key b{display:inline-block;width:14px;height:14px;border:1px solid var(--rule)}
+.words{display:grid;gap:10px;margin-top:8px}
+.words div{border-left:4px solid var(--ink);padding:2px 0 2px 12px;max-width:70ch}
+footer{font-size:14px;color:var(--mute)}
+code{font-size:13px;overflow-wrap:anywhere}
+#warn{color:var(--red);font-weight:700}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}.pipe{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.pipe figure:first-child{grid-column:1/-1;max-width:260px}}
+@media(max-width:560px){.g>*{font-size:10px}.maps{gap:8px}.trio{gap:8px}}
+</style>
+
+<header class="band"><div class="in">
+  <h1>Watching a small network learn the Game of Life</h1>
+  <p>Nobody tells it the rule. It gets boards and the boards that follow them, and 58 numbers it may adjust. Drag the slider to move through its training; every picture on this page follows.</p>
+  <p id="warn" hidden></p>
+</div></header>
+
+<div class="bar band"><div class="in">
+  <button id="play" type="button">Play training</button>
+  <input id="step" type="range" min="0" max="0" value="0" aria-label="Training step">
+  <output id="readout" for="step">loading</output>
+</div></div>
+
+<main>
+<section class="band"><div class="in sec">
+  <h2>What we give it: a board, and the board that follows</h2>
+  <div class="two">
+    <div>
+      <div class="seg" role="group" aria-label="Test board" id="bpick"></div>
+      <div class="trio">
+        <figure><div class="g b8" id="g-now"></div><figcaption>The board now. This is all it sees: 64 cells, each 1 (alive) or 0 (dead).</figcaption></figure>
+        <figure><div class="g b8" id="g-next"></div><figcaption>The next board by the real rule: the answer it is graded against.</figcaption></figure>
+        <figure><div class="g b8" id="g-net"></div><figcaption id="netcap">The network's answer.</figcaption></figure>
+      </div>
+      <p class="mute" style="margin-top:10px">Click any cell of the first board to follow that cell below. A red edge in the third board is a cell the network gets wrong at this point in its training.</p>
+    </div>
+    <div>
+      <p><b>The data.</b> 400 pairs like these, from random boards. For every cell the training says only "this one should be alive next" or "dead next". The rule itself (alive with 3 neighbours, or 2 if already alive) is never given.</p>
+      <p><b>The variables.</b> The network is one small machine applied at every cell. It looks at the 5×5 window around the cell through two detectors, each a set of 25 weights and one offset, then turns the two detector outputs into a score for "dead" and a score for "alive".</p>
+      <div class="facts" id="facts"></div>
+      <p class="mute" style="margin-top:10px">Life only needs the inner 3×3. The window is 5×5 on purpose: the outer 16 cells are there so you can watch the network learn to ignore them.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band"><div class="in sec">
+  <h2 id="celltitle">What happens at one cell</h2>
+  <p class="mute">Each detector multiplies every cell of the window by its weight, adds up the live ones, adds its offset, and passes the total on only if it is above zero. Black is a positive weight, red a negative one; a ring marks a live cell in the window.</p>
+  <div class="pipe">
+    <figure><div class="g b5" id="win"></div><figcaption>The 5×5 window around the cell. Hatched: past the board's edge, counted as dead.</figcaption></figure>
+    <figure><div class="g b5" id="d0"></div><div class="sum" id="s0"></div></figure>
+    <figure><div class="g b5" id="d1"></div><div class="sum" id="s1"></div></figure>
+  </div>
+  <div class="verdict" id="verdict"></div>
+</div></section>
+
+<section class="band"><div class="in sec">
+  <h2>How it learns what to weigh</h2>
+  <div class="two">
+    <div>
+      <p>It starts with random weights and answers badly. After every 16 boards it measures how wrong it was, and every one of the 58 numbers is nudged a little in the direction that would have made those answers less wrong. That is all training is: several thousand small nudges.</p>
+      <p>A weight on a cell that really predicts the answer gets pushed the same way board after board, so it grows. A weight on a cell that predicts nothing gets pushed up by one board and down by the next. Those pushes cancel, and what is left of the weight only adds noise to the answer, so the nudges wear it down to zero.</p>
+      <div class="fig" id="chart"></div>
+      <p class="mute">Top line: share of test cells right. Red line: how wrong it is (the loss the nudges reduce). The steps are evenly spaced up to 600, then compressed.</p>
+    </div>
+    <div>
+      <p class="mute" id="wcap"></p>
+      <div class="maps" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+        <figure><div class="g b5" id="w0"></div><figcaption id="w0c"></figcaption></figure>
+        <figure><div class="g b5" id="w1"></div><figcaption id="w1c"></figcaption></figure>
+      </div>
+      <div class="key"><span><b style="background:var(--ink)"></b>positive weight</span><span><b style="background:var(--red)"></b>negative weight</span><span>stronger colour: larger weight</span></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band"><div class="in sec">
+  <h2>Does the shape fit itself? Yes, inside the window it is given</h2>
+  <div class="two">
+    <div>
+      <p><b>Automatically?</b> We fix the window (5×5 here); the network cannot reach past it. Inside it, nobody says which cells matter. The maps on the right show how much weight each window cell carries. A red edge marks the cells the rule really reads.</p>
+      <p><b>Irregularly?</b> Yes. The middle rule reads only the three cells above, and the right one four scattered cells. Each network's weight settles on exactly those.</p>
+      <p><b>Does it change over time?</b> Drag the slider. Every map starts as a random smear over all 25 cells, then the useful cells sharpen and the rest fade. Once training stops the weights are frozen, and so is the shape.</p>
+      <p class="mute">Two limits. With too little data the fade does not happen: there is not enough evidence to tell useful cells from useless ones. And faded weights are still multiplied, as near-zeros; cutting them out for speed is a separate step we run afterwards.</p>
+    </div>
+    <div>
+      <div class="maps" id="shapes"></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band"><div class="in sec">
+  <h2>What it ended up as, in plain words</h2>
+  <div class="two">
+    <div class="words" id="words"></div>
+    <div>
+      <p>That is the rule of Life, found from examples and readable straight off the numbers: a cell is alive next unless it is too crowded or too lonely.</p>
+      <p class="mute">What this page does not show. Two detectors are the bare minimum, and not every random start gets there: of eight starts tried with two to four detectors, two got stuck at 88% of cells right with almost no board entirely right. Larger networks get stuck less often, but are harder to read. The numbers here are one run, the one saved in the data file.</p>
+    </div>
+  </div>
+</div></section>
+</main>
+
+<footer class="band"><div class="in" id="foot">zneuro: <code>zig build lifewalk &amp;&amp; zig-out/bin/lifewalk</code> writes this page's data.</div></footer>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+let D = null, m = 0, bi = 0, sel = 27, timer = null, wmax = 1, roChart = null;
+const K = 5, KK = 25;
+const P = () => D.moments[m].params;
+const W = (p, d, pos) => p[d * KK + pos];
+const B = (p, d) => p[D.detectors * KK + d];
+const OW = (p, o, d) => p[D.detectors * (KK + 1) + o * D.detectors + d];
+const OB = (p, o) => p[D.detectors * (KK + 1) + 2 * D.detectors + o];
+
+// The network at one cell: each detector's total and output, the two scores, the chance alive.
+function calc(p, board, c) {
+  const S = D.side, y = Math.floor(c / S), x = c % S, dets = [];
+  for (let d = 0; d < D.detectors; d++) {
+    let sum = 0, live = 0;
+    for (let pos = 0; pos < KK; pos++) {
+      const yy = y + Math.floor(pos / K) - 2, xx = x + pos % K - 2;
+      if (yy < 0 || xx < 0 || yy >= S || xx >= S || !board[yy * S + xx]) continue;
+      sum += W(p, d, pos); live++;
+    }
+    const z = sum + B(p, d);
+    dets.push({sum, live, bias: B(p, d), z, out: Math.max(0, z)});
+  }
+  let dead = OB(p, 0), alive = OB(p, 1);
+  dets.forEach((t, d) => { dead += OW(p, 0, d) * t.out; alive += OW(p, 1, d) * t.out; });
+  return {dets, dead, alive, chance: 1 / (1 + Math.exp(dead - alive))};
+}
+const shade = v => `color-mix(in srgb,${v >= 0 ? "var(--ink)" : "var(--red)"} ${Math.min(100, Math.round(Math.abs(v) / wmax * 100))}%,var(--bg))`;
+const f2 = v => (Math.abs(v) < 0.005 ? "0.00" : v.toFixed(2));
+
+function drawBoards() {
+  const b = D.boards[bi], p = P(), S = D.side;
+  $("g-now").innerHTML = b.board.map((v, i) => `<button type="button" class="cellbtn ${v ? "on" : ""} ${i === sel ? "pick" : ""}" data-i="${i}" aria-label="cell ${i}"></button>`).join("");
+  $("g-next").innerHTML = b.next.map((v, i) => `<i class="${v ? "on" : ""} ${i === sel ? "pick" : ""}"></i>`).join("");
+  let wrong = 0;
+  $("g-net").innerHTML = b.board.map((_, i) => {
+    const r = calc(p, b.board, i), bad = (r.chance > 0.5) !== !!b.next[i];
+    if (bad) wrong++;
+    return `<i class="${bad ? "wrong" : ""} ${i === sel ? "pick" : ""}" style="background:color-mix(in srgb,var(--ink) ${Math.round(r.chance * 100)}%,var(--bg))" title="${Math.round(r.chance * 100)}% alive"></i>`;
+  }).join("");
+  $("netcap").textContent = `The network's answer at step ${D.moments[m].step}: ${wrong ? wrong + " of " + S * S + " cells wrong" : "every cell right"}. Shade is how sure it is.`;
+}
+
+function drawCell() {
+  const b = D.boards[bi], p = P(), S = D.side, y = Math.floor(sel / S), x = sel % S, r = calc(p, b.board, sel);
+  $("celltitle").textContent = `What happens at one cell: row ${y + 1}, column ${x + 1}`;
+  const inWin = pos => { const yy = y + Math.floor(pos / K) - 2, xx = x + pos % K - 2; return yy < 0 || xx < 0 || yy >= S || xx >= S ? null : b.board[yy * S + xx]; };
+  $("win").innerHTML = Array.from({length: KK}, (_, pos) => { const v = inWin(pos); return `<i class="${v === null ? "off" : v ? "on" : ""} ${pos === 12 ? "pick" : ""}"></i>`; }).join("");
+  r.dets.forEach((t, d) => {
+    $("d" + d).innerHTML = Array.from({length: KK}, (_, pos) => {
+      const w = W(p, d, pos), live = inWin(pos) === 1;
+      return `<i class="${live ? "live" : ""}" style="background:${shade(w)}" title="weight ${f2(w)}${live ? ", cell alive" : ""}"></i>`;
+    }).join("");
+    $("s" + d).innerHTML = `<b>Detector ${d + 1}</b><br>weights under the ${t.live} live cell${t.live === 1 ? "" : "s"}: ${f2(t.sum)}<br>offset: ${f2(t.bias)}<br>total: ${f2(t.z)} → passes on <span class="${t.out > 0 ? "fire" : ""}">${f2(t.out)}</span>${t.out > 0 ? " (fires)" : " (silent)"}`;
+  });
+  const truth = !!b.next[sel], says = r.chance > 0.5;
+  $("verdict").innerHTML = `Score for alive ${f2(r.alive)}, for dead ${f2(r.dead)}: the network says <b>${says ? "alive" : "dead"}</b> (${Math.round(r.chance * 100)}% alive). The rule says <b>${truth ? "alive" : "dead"}</b>. ${says === truth ? "Right." : `<span class="fire">Wrong, at step ${D.moments[m].step}.</span>`}`;
+}
+
+function drawWeights() {
+  const p = P();
+  for (let d = 0; d < D.detectors; d++) {
+    $("w" + d).innerHTML = Array.from({length: KK}, (_, pos) => { const w = W(p, d, pos); const strong = Math.abs(w) / wmax > 0.55; return `<i style="background:${shade(w)};color:${strong ? "var(--bg)" : "var(--ink)"}">${f2(w)}</i>`; }).join("");
+    $("w" + d + "c").textContent = `Detector ${d + 1}: 25 weights, offset ${f2(B(p, d))}. To "alive" it counts ${f2(OW(p, 1, d))}, to "dead" ${f2(OW(p, 0, d))}.`;
+  }
+  $("wcap").textContent = `Every weight at step ${D.moments[m].step}. At step 0 these are the random starting values.`;
+}
+
+function drawShapes() {
+  // Life's own map: mean |weight| of the two detectors per window cell.
+  const p = P(), life = Array.from({length: KK}, (_, pos) => { let s = 0; for (let d = 0; d < D.detectors; d++) s += Math.abs(W(p, d, pos)); return s / D.detectors; });
+  const lifeReads = Array.from({length: KK}, (_, pos) => { const yy = Math.floor(pos / K), xx = pos % K; return yy >= 1 && yy <= 3 && xx >= 1 && xx <= 3; });
+  const items = [{name: "Life: the 3×3 around the cell", map: life, reads: lifeReads, right: D.moments[m].cells_right}]
+    .concat(D.shapes.map(s => ({name: s.name, map: s.moments[m].map, reads: s.reads.map(Boolean), right: s.moments[m].cells_right})));
+  $("shapes").innerHTML = items.map(it => {
+    const top = Math.max(...it.map, 1e-9);
+    return `<figure><div class="g b5">${it.map.map((v, i) => `<i class="${it.reads[i] ? "need" : ""}" style="background:color-mix(in srgb,var(--ink) ${Math.round(v / top * 100)}%,var(--bg))" title="${Math.round(v / top * 100)}% of the largest"></i>`).join("")}</div><figcaption>${esc(it.name)}<br><span class="mute">${(it.right * 100).toFixed(1)}% of cells right</span></figcaption></figure>`;
+  }).join("");
+}
+
+function drawChart() {
+  const s = $("chart"), Wd = s.clientWidth, H = s.clientHeight;
+  if (!Wd) return;
+  const L = 44, R = 12, T = 10, Bm = 26, n = D.moments.length;
+  const X = i => L + i / (n - 1) * (Wd - L - R);
+  const Ya = v => T + (1 - (v - 0.5) / 0.5) * (H - T - Bm);
+  const lmax = Math.max(...D.moments.map(q => q.loss));
+  const Yl = v => T + (1 - v / lmax) * (H - T - Bm);
+  let g = "";
+  for (const v of [0.5, 0.75, 1]) g += `<line x1="${L}" x2="${Wd - R}" y1="${Ya(v)}" y2="${Ya(v)}" stroke="var(--rule)"/><text x="${L - 6}" y="${Ya(v) + 4}" text-anchor="end">${v * 100}%</text>`;
+  const want = Wd < 420 ? [0, 400, 4000] : [0, 200, 400, 600, 4000];
+  D.moments.forEach((q, i) => { if (want.includes(q.step)) g += `<text x="${X(i)}" y="${H - 8}" text-anchor="${i === n - 1 ? "end" : "middle"}">${q.step}</text>`; });
+  const path = f => D.moments.map((q, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${f(q).toFixed(1)}`).join("");
+  g += `<path d="${path(q => Yl(q.loss))}" fill="none" stroke="var(--red)" stroke-width="2"/>`;
+  g += `<path d="${path(q => Ya(q.cells_right))}" fill="none" stroke="var(--ink)" stroke-width="3"/>`;
+  g += `<line x1="${X(m)}" x2="${X(m)}" y1="${T}" y2="${H - Bm}" stroke="var(--ink)" stroke-dasharray="4 3"/>`;
+  g += `<circle cx="${X(m)}" cy="${Ya(D.moments[m].cells_right)}" r="5" fill="var(--ink)"/><circle cx="${X(m)}" cy="${Yl(D.moments[m].loss)}" r="4" fill="var(--red)"/>`;
+  s.innerHTML = `<svg role="img" aria-label="Share of cells right and loss over training">${g}</svg>`;
+}
+
+function drawWords() {
+  const p = D.moments[D.moments.length - 1].params, out = [];
+  for (let d = 0; d < D.detectors; d++) {
+    let nb = 0; for (let pos = 0; pos < KK; pos++) { const yy = Math.floor(pos / K), xx = pos % K; if (yy >= 1 && yy <= 3 && xx >= 1 && xx <= 3 && pos !== 12) nb += W(p, d, pos) / 8; }
+    let ring = 0; for (let pos = 0; pos < KK; pos++) { const yy = Math.floor(pos / K), xx = pos % K; if (!(yy >= 1 && yy <= 3 && xx >= 1 && xx <= 3)) ring += Math.abs(W(p, d, pos)) / 16; }
+    const self = W(p, d, 12), bias = B(p, d), kills = OW(p, 0, d) > OW(p, 1, d);
+    const countsSelf = Math.abs(self) > Math.abs(nb) / 2;
+    const thr = -bias / nb; // the count at which the total crosses zero
+    const what = nb > 0
+      ? `fires when ${countsSelf ? "the cell and its neighbours together" : "the neighbours"} number more than ${thr.toFixed(1)}: <b>too crowded</b>`
+      : `fires when ${countsSelf ? "the cell and its neighbours together" : "the neighbours"} number fewer than ${thr.toFixed(1)}: <b>too lonely</b>`;
+    out.push(`<div><b>Detector ${d + 1}</b> gives each of the 8 neighbours a weight of ${f2(nb)}, the cell itself ${f2(self)}, the outer ring ${f2(ring)} on average, with an offset of ${f2(bias)}. It ${what}. When it fires it votes for <b>${kills ? "dead" : "alive"}</b>.</div>`);
+  }
+  out.push(`<div><b>The answer.</b> With neither detector firing, "alive" starts ${f2(OB(p, 1) - OB(p, 0))} ahead of "dead". So the cell lives unless a detector fires.</div>`);
+  $("words").innerHTML = out.join("");
+}
+
+function drawAll() {
+  $("step").value = m;
+  const q = D.moments[m];
+  $("readout").textContent = `step ${q.step.toLocaleString()} of ${D.moments[D.moments.length - 1].step.toLocaleString()} · ${(q.cells_right * 100).toFixed(1)}% of cells right · ${Math.round(q.boards_right * 100)}% of boards entirely right`;
+  drawBoards(); drawCell(); drawWeights(); drawShapes(); drawChart();
+}
+function stop() { if (timer) { clearInterval(timer); timer = null; $("play").textContent = "Play training"; } }
+
+function start(d) {
+  D = d;
+  wmax = 0;
+  for (const q of D.moments) for (let i = 0; i < D.detectors * KK; i++) wmax = Math.max(wmax, Math.abs(q.params[i]));
+  $("step").max = D.moments.length - 1;
+  m = D.moments.length - 1;
+  // Open on a cell that is alive next, away from the edge: a birth if the
+  // first board has one, else a survivor.
+  const b0 = D.boards[0], S = D.side;
+  const inside = i => { const y = Math.floor(i / S), x = i % S; return y > 0 && y < S - 1 && x > 0 && x < S - 1; };
+  const all = [...Array(S * S).keys()].filter(inside);
+  sel = all.find(i => b0.next[i] && !b0.board[i]) ?? all.find(i => b0.next[i]) ?? sel;
+  $("bpick").innerHTML = D.boards.map((_, i) => `<button type="button" data-i="${i}" aria-pressed="${i === 0}">Board ${i + 1}</button>`).join("");
+  $("facts").innerHTML = [["Training pairs", D.train_boards], ["Numbers it may adjust", D.weights], ["Of those, per detector", "25 + 1"], ["Nudges (steps)", D.moments[D.moments.length - 1].step.toLocaleString()]]
+    .map(([k, v]) => `<div><div class="mute">${k}</div><div class="num">${v}</div></div>`).join("");
+  // Self-check: this page's arithmetic must agree with zneuro's on the trained network.
+  let bad = 0; const pf = D.moments[D.moments.length - 1].params;
+  for (const b of D.boards) b.board.forEach((_, i) => { if ((calc(pf, b.board, i).chance > 0.5) !== !!b.next[i]) bad++; });
+  if (bad && D.moments[D.moments.length - 1].cells_right === 1) { $("warn").hidden = false; $("warn").textContent = `Check failed: this page's arithmetic gets ${bad} cells wrong where zneuro's trained network gets none. Do not trust the numbers below.`; }
+  $("foot").insertAdjacentText("beforeend", ` Run of ${D.date}, commit ${D.commit}${D.dirty ? " (uncommitted changes)" : ""}: ${D.detectors} detectors on a ${K}×${K} window, ${D.side}×${D.side} boards, ${D.batch} boards a step, seed ${D.seed}.`);
+  $("step").addEventListener("input", e => { stop(); m = +e.target.value; drawAll(); });
+  $("play").addEventListener("click", () => {
+    if (timer) return stop();
+    if (m >= D.moments.length - 1) m = 0;
+    $("play").textContent = "Pause";
+    timer = setInterval(() => { if (m >= D.moments.length - 1) return stop(); m++; drawAll(); }, 260);
+    drawAll();
+  });
+  $("g-now").addEventListener("click", e => { const t = e.target.closest("[data-i]"); if (!t) return; sel = +t.dataset.i; drawBoards(); drawCell(); });
+  $("bpick").addEventListener("click", e => { const t = e.target.closest("button"); if (!t) return; bi = +t.dataset.i; for (const x of $("bpick").children) x.setAttribute("aria-pressed", x === t); drawBoards(); drawCell(); });
+  drawWords(); drawAll();
+  roChart = new ResizeObserver(drawChart); roChart.observe($("chart"));
+}
+fetch("lifewalk.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(start)
+  .catch(err => { $("readout").textContent = "Could not load lifewalk.json (" + err.message + ")"; });
+}
+</script>

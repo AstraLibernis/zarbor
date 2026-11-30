@@ -54,13 +54,7 @@ fn used(s: zn.Spec, mask: zn.spec.Mask) usize {
 
 /// A mask over a (2·reach + 1)² window as 25 cells of the 5x5 window.
 fn to5(mask: zn.spec.Mask, reach: u32) [win * win]bool {
-    var cells: [win * win]bool = @splat(false);
-    const k = 2 * reach + 1;
-    const off = 2 - reach;
-    for (0..k) |y| for (0..k) |x| {
-        if ((mask >> @intCast(y * k + x)) & 1 == 1) cells[(y + off) * win + x + off] = true;
-    };
-    return cells;
+    return zn.conv.recentre(win, false, mask, reach);
 }
 
 const Net = struct {

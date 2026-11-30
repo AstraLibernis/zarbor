@@ -12,6 +12,7 @@ test {
     _ = @import("goebel.zig");
     _ = @import("gradients.zig");
     _ = @import("history.zig");
+    _ = @import("lifewalk.zig");
     _ = @import("matrix.zig");
     _ = @import("patchview.zig");
     _ = @import("placecost.zig");

@@ -328,6 +328,42 @@ pub fn weightMap(gpa: std.mem.Allocator, s: spec.Spec, params: []const f32, l: u
     return map;
 }
 
+/// A mask over a small window, side 2·reach + 1, as the cells of a wider
+/// one of side `k` with the same centre (flat, or a cube when `solid`):
+/// `out[(z·k + y)·k + x]`. For laying shapes of different reach side by
+/// side (a rule's cells next to a read-off 5 x 5).
+pub fn recentre(comptime k: u32, comptime solid: bool, mask: spec.Mask, reach: u32) [if (solid) k * k * k else k * k]bool {
+    var cells: [if (solid) k * k * k else k * k]bool = @splat(false);
+    const small = 2 * reach + 1;
+    std.debug.assert(small <= k);
+    const off = (k - small) / 2;
+    const deep: u32 = if (solid) small else 1;
+    var p: usize = 0;
+    for (0..deep) |z| for (0..small) |y| for (0..small) |x| {
+        const zz = if (solid) z + off else 0;
+        if ((mask >> @intCast(p)) & 1 == 1) cells[(zz * k + y + off) * k + x + off] = true;
+        p += 1;
+    };
+    return cells;
+}
+
+test "recentre: a plus of reach 1 in a 5x5, the 3D plus in a 5x5x5" {
+    const flat = recentre(5, false, spec.Patch.plus.mask(1), 1);
+    var n: usize = 0;
+    for (flat) |c| n += @intFromBool(c);
+    try std.testing.expectEqual(5, n);
+    try std.testing.expect(flat[12] and flat[7] and flat[11] and flat[13] and flat[17] and !flat[6] and !flat[0]);
+    const cube = recentre(5, true, spec.Solid.faces.mask(1), 1);
+    n = 0;
+    for (cube) |c| n += @intFromBool(c);
+    try std.testing.expectEqual(7, n);
+    // The centre (2,2,2) and its six face neighbours.
+    for ([_]usize{ 62, 37, 87, 57, 67, 61, 63 }) |i| try std.testing.expect(cube[i]);
+    // A window as wide as the target is itself.
+    const same = recentre(5, false, spec.Patch.star.mask(2), 2);
+    try std.testing.expect(same[0] and same[24] and same[12] and !same[1]);
+}
+
 /// The window positions carrying at least `frac` of the largest weight in
 /// `map`, as a patch mask (spec.Conv.mask).
 pub fn maskFrom(map: []const f64, frac: f64) spec.Mask {

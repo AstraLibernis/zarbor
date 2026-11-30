@@ -70,15 +70,7 @@ fn maskOf(win: Window) spec.Mask {
 
 /// A mask over a (2·reach + 1)³ window as the 125 cells of the 5x5x5.
 fn to125(mask: spec.Mask, reach: u32) [125]bool {
-    var cells: [125]bool = @splat(false);
-    const k = 2 * reach + 1;
-    const off = 2 - reach;
-    var p: usize = 0;
-    for (0..k) |z| for (0..k) |y| for (0..k) |x| {
-        if ((mask >> @intCast(p)) & 1 == 1) cells[((z + off) * 5 + y + off) * 5 + x + off] = true;
-        p += 1;
-    };
-    return cells;
+    return zn.conv.recentre(5, true, mask, reach);
 }
 
 fn covers(win: Window, rule: zn.volumes.Rule) bool {

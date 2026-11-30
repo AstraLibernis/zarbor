@@ -93,6 +93,7 @@ const experiments = [_]struct { name: []const u8, what: []const u8, args: []cons
     .{ .name = "volwindow", .what = "which 3D window learns which 3D rule; data for docs/view/volumes.html", .args = "[dry]" },
     .{ .name = "volhub", .what = "does a hub help? local cube, cube + hub, two blocks + hubs, a wall on rules that need the whole volume", .args = "[dry]" },
     .{ .name = "timestack", .what = "time as the third axis: the next board from the last three, as depth or as channels", .args = "[dry]" },
+    .{ .name = "lifewalk", .what = "data for the Life walkthrough page (docs/view/lifewalk.html)", .args = "[DETECTORS [DECAY [SEED]]]" },
     .{ .name = "patchview", .what = "data for the patch page (docs/view/patches.html)", .args = "[BOARDS] [dry]" },
     .{ .name = "goebel", .what = "the Goebel strip packing from scored parts", .args = "[OUT.csv | formula OUT.csv]" },
 };

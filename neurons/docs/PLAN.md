@@ -25,6 +25,20 @@ here: phases with a check that says each is done, then the build.
 | H1-H2 | Hubs: every cell also reads the average of the whole grid | about 5x fewer wrong cells on rules with a whole-grid term; nothing on local rules; an average cannot say odd or even |
 | D3 | Volumes, solid windows and hubs on the card | the card 10-25x the whole CPU on volumes |
 
+Added after the archive (2026-11-30, owner: "a walkthrough visual of how
+the NN is thinking and playing your life game ... how is the NN learning
+what to weigh or ignore"): `lifewalk` writes docs/view/lifewalk.json for
+docs/view/lifewalk.html. A 58-number network (two detectors on a 5x5
+window, 8x8 boards) learns Life exactly; its weights are saved at 37
+moments and the page runs the network itself. Trained, it reads as the
+rule: one detector fires when the 8 neighbours number more than 3 (each
+weighted 1.61, the cell itself 0), the other when the cell and its
+neighbours number fewer than 3 (all nine weighted -1.39); either one
+votes dead; the outer ring's 16 weights end at 0.00 with no weight decay.
+Not every start gets there: of eight starts with two to four detectors,
+two stuck at 88% of cells right. Two lopsided rules (wind, a random one)
+on the same page: each block's weight settles on the rule's own cells.
+
 Parked by the owner: zweave as a user of zneuro. Closed, not done: N5-N8
 (small networks in registers, matrix units, data past video memory, more
 layer types); the archive lists them as ideas.
