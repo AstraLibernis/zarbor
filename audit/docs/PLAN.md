@@ -17,7 +17,7 @@ milestone ships its text and HTML sections together.
   checks, its report section, and tests. The stubs exist already: no new files
   without updating this plan.
 - **Done** means: `zig build test` green; every new test mutation-checked with
-  `tools/mutate.sh` (break, watch it fail, restore); the airline data
+  `zig build mutate` (break, watch it fail, restore); the airline data
   (a local copy of the airline-satisfaction dataset) run in ReleaseFast and the
   output read; time and peak RSS recorded in [measurements.md](measurements.md).
 - Thresholds borrowed from another tool are quoted with their source file and

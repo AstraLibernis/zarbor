@@ -49,6 +49,16 @@ pub fn build(b: *std.Build) void {
     });
     b.step("test-tsan", "Run unit tests under ThreadSanitizer (data races)").dependOn(&b.addRunArtifact(tsan_tests).step);
 
+    // Mutation check for the tests (tools/mutate.zig): break one line, run the tests, restore.
+    const mutate = b.addRunArtifact(b.addExecutable(.{ .name = "mutate", .root_module = b.createModule(.{
+        .root_source_file = b.path("tools/mutate.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) }));
+    mutate.setCwd(b.path("."));
+    mutate.addPassthruArgs();
+    b.step("mutate", "Mutation check: zig build mutate -- <file> <old> <new> <label>").dependOn(&mutate.step);
+
     const check = b.addExecutable(.{ .name = "zscour", .root_module = mod });
     b.step("check", "Type-check without installing").dependOn(&check.step);
 }
