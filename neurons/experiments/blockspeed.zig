@@ -73,7 +73,7 @@ pub fn main(init: std.process.Init) !void {
         return out.flush();
     }
     if (args.len > 1 and std.mem.eql(u8, args[1], "volume")) {
-        try volume(gpa, io, out, pool, threads);
+        try volume(gpa, io, out, pool, dev, threads);
         return out.flush();
     }
 
@@ -317,15 +317,17 @@ const volume_cases = [_]VolumeCase{
     .{ .name = "8x8x8, ball reach 2 (33 of 125)", .grid = .{ .d = 8, .h = 8, .w = 8, .c = 1 }, .conv = spec.Solid.ball.conv(0, 2) },
     .{ .name = "8x8x8, cube, blocks 16,16", .grid = .{ .d = 8, .h = 8, .w = 8, .c = 1 }, .conv = spec.Solid.cube.conv(0, 1), .blocks = &.{ 16, 16 } },
     .{ .name = "16x16x16, 3x3x3 cube", .grid = .{ .d = 16, .h = 16, .w = 16, .c = 1 }, .conv = spec.Solid.cube.conv(0, 1) },
+    .{ .name = "8x8x8, 3x3x3 cube + hub", .grid = .{ .d = 8, .h = 8, .w = 8, .c = 1 }, .conv = .{ .channels = 0, .k = 3, .kd = 3, .hub = true } },
+    .{ .name = "8x8x8, cube + hub, blocks 16,16", .grid = .{ .d = 8, .h = 8, .w = 8, .c = 1 }, .conv = .{ .channels = 0, .k = 3, .kd = 3, .hub = true }, .blocks = &.{ 16, 16 } },
 };
 
-/// Time per step (one thread, the pool) of a block stack and a 1x1 answer
-/// per cell (two-way softmax) on each volume case, batch 64.
-fn volume(gpa: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, pool: *zn.cpu.Pool, threads: u32) !void {
+/// Time per step (one thread, the pool, the card) of a block stack and a
+/// 1x1 answer per cell (two-way softmax) on each volume case, batch 64.
+fn volume(gpa: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, pool: *zn.cpu.Pool, dev: *zn.vulkan.Device, threads: u32) !void {
     const batch = 64;
     const rows = 512;
-    try out.print("# Blocks on volumes: time per step (ms), CPU, batch {d}\n\nOne thread and the pool ({d} threads); a block stack then a 1x1 answer per cell. Masked positions are still multiplied (as zeros), so a window costs its full size.\n\n", .{ batch, threads });
-    try out.print("| grid | window | blocks | window cells (seen) | knobs | 1 thread | pool | 1 thread per cell (us) |\n| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |\n", .{});
+    try out.print("# Blocks on volumes: time per step (ms), batch {d}\n\nOne CPU thread, the pool ({d} threads) and the card ({s}); a block stack then a 1x1 answer per cell. Masked positions are still multiplied (as zeros), so a window costs its full size.\n\n", .{ batch, threads, dev.name() });
+    try out.print("| grid | window | blocks | window cells (seen) | knobs | 1 thread | pool | card | card vs pool |\n| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |\n", .{});
     try out.flush();
     var prng: std.Random.DefaultPrng = .init(4);
     const r = prng.random();
@@ -357,8 +359,9 @@ fn volume(gpa: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, pool: *zn.cpu
         }
         const one = try timeData(gpa, io, s, .{ .backend = .cpu }, x, y, rows, batch);
         const all = try timeData(gpa, io, s, .{ .backend = .cpu, .pool = pool }, x, y, rows, batch);
-        try out.print("| {d}x{d}x{d} | {s} | {any} | {d} ({d}) | {d} | {d:.3} | {d:.3} | {d:.3} |\n", .{
-            g.d, g.h, g.w, c.name, c.blocks, c.conv.window(), c.conv.seen(), s.paramCount(), one / 1e6, all / 1e6, one / 1e3 / @as(f64, @floatFromInt(cells)),
+        const card = try timeData(gpa, io, s, .{ .backend = .vk, .device = dev }, x, y, rows, batch);
+        try out.print("| {d}x{d}x{d} | {s} | {any} | {d} ({d}) | {d} | {d:.3} | {d:.3} | {d:.3} | {d:.1}x |\n", .{
+            g.d, g.h, g.w, c.name, c.blocks, c.conv.window(), c.conv.seen(), s.paramCount(), one / 1e6, all / 1e6, card / 1e6, all / card,
         });
         try out.flush();
     }

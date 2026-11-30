@@ -99,7 +99,7 @@ pub const Conv = struct {
     /// A hub (docs/PLAN.md H1): every cell also reads the average of every
     /// cell of the layer below (one value per input channel), with its own
     /// weights after the window's: W[c_out][window, then hub][c_in]. News
-    /// from anywhere in the grid reaches every cell. Reference and CPU only.
+    /// from anywhere in the grid reaches every cell. Every backend (card: D3).
     hub: bool = false,
 
     /// Positions in the window: kd · k · k.

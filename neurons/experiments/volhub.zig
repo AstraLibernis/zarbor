@@ -102,7 +102,10 @@ pub fn main(init: std.process.Init) !void {
         jobs[jobAt(n_runs, li, bi, ni, ri)] = .{ .recipe = recipeFor(net, b / cells, n_steps, ri), .set = &sets[(li * budgets.len + bi) * n_runs + ri] };
     };
     const outs = try arena.alloc(ch.Outcome, jobs.len);
-    const st = try ch.runMany(gpa, io, jobs, 1, outs, .{});
+    // Every CPU thread and the card (volumes and hubs run there since D3).
+    const dev: ?*zn.vulkan.Device = zn.vulkan.Device.init(gpa) catch null;
+    defer if (dev) |d| d.deinit(gpa);
+    const st = try ch.runMany(gpa, io, jobs, 1, outs, .{ .device = dev });
 
     const stamp = try history.stampNow(arena, io);
     try out.print("# Does a hub help? 8x8x8 volumes, {d} runs in {d:.1} s ({s}, {s}{s})\n\n{d} steps, {d} runs per entry (the same data for every network of a run). Share of test cells right, mean (sd); whole volumes right in brackets.\n", .{

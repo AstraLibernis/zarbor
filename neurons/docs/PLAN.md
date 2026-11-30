@@ -1411,7 +1411,10 @@ product falls:
 | V2 | 3D on the page: rotatable volumes, the learned patch slice by slice | a trained cube's read-off shape is the rule's | done 2026-11-30: docs/view/volumes.html, a rotatable 5x5x5 (connections per pattern, the learned 5x5x5 per rule) and the slices |
 | H1 | A hub (owner 2026-11-30: "one cell in the middle connected to every other cell, then all the other cells in small cubes"; "Lets do the hub"): each block also reads the average of every cell of the layer below (per channel), broadcast to every cell; reference + CPU | finite differences pass; CPU equals reference; a hub alone gives every cell the grid's average | done 2026-11-30 (findings below) |
 | H2 | Rules that need the whole volume (3D Life with births only under 20% alive; survivors die over 30% alive; flip when the total is odd) against local cube, cube + hub, two blocks + hubs, a wall | the hub learns what the cube cannot; on purely local 3D Life the hub costs nothing | done 2026-11-30 (findings below) |
-| D3 | 3D blocks on the card | card equals CPU; speed measured | |
+| D3 | 3D blocks on the card (owner 2026-11-30: "Lets move on to D3. We can experiment on hubs and shapes later") | card equals CPU; speed measured | done 2026-11-30 (findings below) |
+| D3a | Volumes, solid windows and masks past 64 bits on the card: conv geometry 8 -> 16 values per layer (D, KD, mask words 2-3, hub fields); every conv shader walks (kz, ky, kx) windows over (z, y, x) cells | the card's gradient and training equal the reference's on volume specs; flat card specs unchanged and their speed too | done; flat speed 1-6% behind on most rows, 8% on deep stacks (below) |
+| D3b | Hubs on the card: a kernel for the per-row average (kept for the backward pass) and one for the hub's gradient; the hub as extra columns of each weight row in the existing kernels | the card equals the reference on hub specs | done |
+| D3c | Speed: blockspeed volume gains a card column; volwindow / volhub through the runner with the card | card vs CPU measured on 8x8x8 and 16x16x16 | done |
 
 V1 findings (one seed, 50 training boards, 4,000 steps, 500 test boards,
 the 5 named rules and shapeproof's first 12 random ones):
@@ -1476,6 +1479,51 @@ Answer to the owner's question:
   cells have every neighbour), played on 16x16x16: 0.9994 of cells right.
   8x8x8 training (216 of 512 such cells) carries over better (whole
   16x16x16 volumes 0.75 against 0.46).
+
+D3 (2026-11-30): the card trains every block but locally connected ones
+(`vk_trainer.Trainer.supports`). shaders/nn_common.glsl: ConvInfo of 16
+values (H, W, CIN, COUT, K, mask words 0-1, masked, D, KD, mask words 2-3,
+HUB, HUB_OFF), helpers convIn / convOut (3D cells and windows, with a flat
+fast path), convInput (window columns, then the hub's), convRow,
+convColumnOn. New kernels nn_conv_hub_mean (per row and channel, before a
+hub layer's forward) and nn_conv_hub_grad (before its deltas); the hub's
+average and gradient sit in extra slots at the end of every acts / deltas
+row (`cardWidth`), so scoring (evalLoss) needed nothing new. Checks: the
+card's gradient and training equal the reference's on a narrow volume
+(cube, then faces + hub), a wide one (reach-2 ball, mask bits past 64,
+then a 1x1 of 17 with a hub: the tiled kernels) and a flat hub; masked
+weights stay zero with nonzero values loaded. Three deliberate shader
+breaks (depth offset in convOut, the hub's share in each delta kernel)
+were each caught. End to end: `zneuro challenge volume 4 --block-hub`,
+CPU 0.9918 / card 0.9917 of cells right, 3.83 s against 0.42 s.
+
+Speed, `blockspeed volume` (batch 64, one block of 16, 3 runs, spread
+1-2%; ms per step):
+
+| grid, window | 1 thread | pool (15) | card | card vs pool |
+| --- | ---: | ---: | ---: | ---: |
+| flat 16x32, 3x3 | 6.4 | 1.6-2.0 | 0.123 | 13-16x |
+| 8x8x8, 3x3x3 cube | 9.3 | 2.43 | 0.139 | 17.5x |
+| 8x8x8, ball reach 2 | 22.3 | 6.5-7.3 | 0.357 | 18-20x |
+| 8x8x8, cube, blocks 16,16 | 38.8 | 12.6-14.3 | 1.40 | 9-10x |
+| 16x16x16, cube | 77.4 | 20.0-23.5 | 0.93 | 22-25x |
+| 8x8x8, cube + hub | 9.7 | 2.55 | 0.189 | 13.5x |
+| 8x8x8, cube + hub, 16,16 | 40.4 | 12.8-14.3 | 1.95 | 6.5-7.3x |
+
+- volhub through the runner with the card: 114 s -> 66 s, the same
+  results to the 4th decimal.
+- The hub costs 35-40% on the card (0.139 -> 0.189 ms): its two kernels
+  give each (row, channel) one invocation that walks every cell; a
+  parallel sum would cut that. Open.
+- Flat card speed (blockspeed, 4cb7f21 against D3, 2 runs each): the
+  general 3D index arithmetic first cost 12-25%; a flat fast path in
+  convIn / convOut (uniform per layer, no divergence) brought most rows
+  within 1-6% (32x32: 0.229 against 0.226 ms; 64x64: 0.82 against 0.81).
+  Left: 16x16 blocks 32,32,32 0.947 against 0.879 ms (+8%); `blockspeed
+  profile` puts it in the delta kernel (+8%), forward +2.5%, gradient +4%
+  (whole step +4%). Not chased further (stop rule); a guess, not
+  measured: the larger ConvInfo raising register pressure in the tiled
+  kernels.
 
 H1/H2 (2026-11-30): `spec.Conv.hub`: each block's row of weights per
 output channel is the window's then the hub's, W[c_out][window, then

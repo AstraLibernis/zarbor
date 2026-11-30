@@ -73,7 +73,7 @@ pub const Recipe = struct {
     /// `spec.Conv.shared`); CPU only.
     block_shared: bool = true,
     /// Every block also reads a hub: the average of every cell of the grid
-    /// below (spec.Conv.hub). CPU only.
+    /// below (spec.Conv.hub). Reference, CPU and card.
     block_hub: bool = false,
 };
 

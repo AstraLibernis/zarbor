@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 AstraLibernis
+//
+// A hub's gradient (spec.Conv.hub): invocation (ci, j, p) sums, over every
+// cell and out channel of row j, the layer's delta times the hub weight
+// [co][ci], into the deltas row's hub slots. nn_conv_delta and
+// nn_conv_delta_narrow then give every input cell its share (divided by
+// the cells: each fed the average equally).
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "nn_common.glsl"
+
+layout(local_size_x = 64) in;
+
+void main() {
+    uint ci = gl_GlobalInvocationID.x;
+    uint j = gl_GlobalInvocationID.y;
+    uint p = gl_GlobalInvocationID.z;
+    ConvInfo cv = convInfo();
+    if (ci >= cv.CIN || j >= pc.B || p >= pc.P) return;
+    uint cells = convCells(cv);
+    uint row = convRow(cv);
+    uint drow = (p * pc.B + j) * pc.TW;
+    uint wh = p * pc.PC + pc.w_off + convWin(cv) * cv.CIN + ci;
+    float s = 0.0;
+    for (uint cell = 0u; cell < cells; cell++) {
+        uint d = drow + pc.out_off + cell * cv.COUT;
+        for (uint co = 0u; co < cv.COUT; co++) s += deltas[d + co] * params[wh + co * row];
+    }
+    deltas[drow + cv.HUB_OFF + ci] = s;
+}

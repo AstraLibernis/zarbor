@@ -3,8 +3,9 @@
 //
 // One conv layer forward for narrow layers (fewer than `wide_channels`
 // out channels, src/vk_trainer.zig), where a tile of nn_conv_forward would
-// sit mostly idle. Invocation (u, j, p): unit u = (y*W + x)*COUT + co
-// of row j of network p. Zero padding, stride 1, the patch mask honoured.
+// sit mostly idle. Invocation (u, j, p): unit u = cell*COUT + co of row j
+// of network p. Zero padding, stride 1, the patch mask honoured, then the
+// hub's average when the layer has one.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #include "nn_common.glsl"
@@ -19,22 +20,22 @@ void main() {
     ConvInfo cv = convInfo();
     uint cell = u / cv.COUT;
     uint co = u % cv.COUT;
-    int y = int(cell / cv.W);
-    int x = int(cell % cv.W);
-    int r = int(cv.K / 2u);
     uint base = p * pc.PC;
     float z = params[base + pc.b_off + co];
-    uint wrow = base + pc.w_off + co * cv.K * cv.K * cv.CIN;
-    for (uint ky = 0u; ky < cv.K; ky++) {
-        int iy = y + int(ky) - r;
-        if (iy < 0 || iy >= int(cv.H)) continue;
-        for (uint kx = 0u; kx < cv.K; kx++) {
-            int ix = x + int(kx) - r;
-            if (ix < 0 || ix >= int(cv.W) || !convSees(cv, ky * cv.K + kx)) continue;
-            uint wi = wrow + (ky * cv.K + kx) * cv.CIN;
-            uint ii = (uint(iy) * cv.W + uint(ix)) * cv.CIN;
-            for (uint ci = 0u; ci < cv.CIN; ci++) z += params[wi + ci] * layerInput(p, j, ii + ci);
-        }
+    uint wrow = base + pc.w_off + co * convRow(cv);
+    uint win = convWin(cv);
+    for (uint pos = 0u; pos < win; pos++) {
+        if (!convSees(cv, pos)) continue;
+        int ic = convIn(cv, cell, pos);
+        if (ic < 0) continue;
+        uint wi = wrow + pos * cv.CIN;
+        uint ii = uint(ic) * cv.CIN;
+        for (uint ci = 0u; ci < cv.CIN; ci++) z += params[wi + ci] * layerInput(p, j, ii + ci);
+    }
+    if (cv.HUB != 0u) {
+        uint hrow = (p * pc.B + j) * pc.TW + cv.HUB_OFF;
+        uint wi = wrow + win * cv.CIN;
+        for (uint ci = 0u; ci < cv.CIN; ci++) z += params[wi + ci] * acts[hrow + ci];
     }
     float o = activate(pc.act, z);
     if (pc.drop_below != 0u) o = keepUnit(p, j, pc.out_off + u) ? o * pc.drop_scale : 0.0;

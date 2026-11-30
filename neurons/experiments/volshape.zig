@@ -145,7 +145,10 @@ pub fn main(init: std.process.Init) !void {
         jobs[j] = .{ .recipe = recipeFor(vols, cells, n_steps, ri), .set = &sets[j] };
     };
     const outcomes = try arena.alloc(ch.Outcome, n_jobs);
-    const st = try ch.runMany(gpa, io, jobs, 1, outcomes, .{});
+    // Every CPU thread and the card (volumes run there since D3).
+    const dev: ?*zn.vulkan.Device = zn.vulkan.Device.init(gpa) catch null;
+    defer if (dev) |d| d.deinit(gpa);
+    const st = try ch.runMany(gpa, io, jobs, 1, outcomes, .{ .device = dev });
 
     const stamp = try history.stampNow(arena, io);
     var lines: std.Io.Writer.Allocating = .init(arena);

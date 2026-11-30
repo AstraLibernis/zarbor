@@ -3,14 +3,15 @@
 //
 // One conv layer forward. Workgroup (q tile, channel tile, p) computes
 // GT x GT outputs: q = (row j, cell) by out channel co, summed over the
-// columns n = (ky*K + kx)*CIN + ci (see gradTiling) GT at a time through
-// shared memory, each invocation keeping 2 x 2 outputs in registers and
-// adding its columns in order. Zero padding, stride 1; weights outside the
-// patch mask count as zero.
+// columns n of a weight row (convRow: the window's (pos, ci), then the
+// hub's average per ci) GT at a time through shared memory, each
+// invocation keeping 2 x 2 outputs in registers and adding its columns in
+// order. Zero padding, stride 1; weights outside the patch mask count as
+// zero. Flat boards are D = KD = 1.
 //
 // It replaced one invocation per output, where neighbouring invocations
-// read weights of different channels (K*K*CIN floats apart): 7 ms of an
-// 8 ms step on 64-channel blocks (blockspeed profile).
+// read weights of different channels (a row apart): 7 ms of an 8 ms step
+// on 64-channel blocks (blockspeed profile).
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #include "nn_common.glsl"
@@ -26,15 +27,14 @@ void main() {
     uint t = gl_LocalInvocationID.x;
     uint q0 = gl_WorkGroupID.x * GT;
     uint c0 = gl_WorkGroupID.y * GT;
-    uint cells = cv.H * cv.W;
+    uint cells = convCells(cv);
     uint total = pc.B * cells;
-    uint kkc = cv.K * cv.K * cv.CIN;
-    int r = int(cv.K / 2u);
+    uint row = convRow(cv);
     uint wbase = p * pc.PC + pc.w_off;
     uint ry = t / 16u;
     uint rx = t % 16u;
     float acc00 = 0.0, acc01 = 0.0, acc10 = 0.0, acc11 = 0.0;
-    for (uint n0 = 0u; n0 < kkc; n0 += GT) {
+    for (uint n0 = 0u; n0 < row; n0 += GT) {
         for (uint e = t; e < GT * GT; e += 256u) {
             uint a = e / GT;
             uint c = e % GT;
@@ -42,21 +42,12 @@ void main() {
             // Inputs: row a of the q tile, column c.
             uint q = q0 + a;
             float v = 0.0;
-            if (q < total && n < kkc) {
-                uint j = q / cells;
-                uint cell = q % cells;
-                uint pos = n / cv.CIN;
-                int iy = int(cell / cv.W) + int(pos / cv.K) - r;
-                int ix = int(cell % cv.W) + int(pos % cv.K) - r;
-                if (iy >= 0 && iy < int(cv.H) && ix >= 0 && ix < int(cv.W)) {
-                    v = layerInput(p, j, (uint(iy) * cv.W + uint(ix)) * cv.CIN + n % cv.CIN);
-                }
-            }
+            if (q < total && n < row) v = convInput(cv, p, q / cells, q % cells, n);
             is_[a][c] = v;
             // Weights: channel a of the tile, column c.
             uint co = c0 + a;
             float w = 0.0;
-            if (co < cv.COUT && n < kkc && convSees(cv, n / cv.CIN)) w = params[wbase + co * kkc + n];
+            if (co < cv.COUT && n < row && convColumnOn(cv, n)) w = params[wbase + co * row + n];
             ws[a][c] = w;
         }
         barrier();

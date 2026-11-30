@@ -15,7 +15,7 @@ pub const train_usage =
     \\  the first N columns are inputs, the rest targets; a header line is skipped
     \\  --layers 64,64         hidden dense layers ("walls"), widths (default 64,64; none for none)
     \\  --grid HxWxC           the inputs are an H x W grid with C values per cell;
-    \\                         DxHxWxC: a volume, D such boards deep (CPU only)
+    \\                         DxHxWxC: a volume, D such boards deep
     \\  --blocks 16,16         conv layers ("blocks") before the walls: channels of each;
     \\                         each cell sees the --block-k (default 3) patch around it
     \\                         below; with --layers none the answer is per cell too
@@ -24,7 +24,7 @@ pub const train_usage =
     \\  --block-solid cube|faces|edges|corners|star|ball|slab|column
     \\                         a 3D patch instead, --block-k deep too (volumes; k up to 5)
     \\  --block-hub            every block also reads a hub: the average of every cell
-    \\                         below, so news from anywhere reaches every cell (CPU only)
+    \\                         below, so news from anywhere reaches every cell
     \\  --act relu|tanh|leaky_relu|sigmoid|softplus|elu|identity
     \\                         hidden activation (default relu: measured better than tanh)
     \\  --optimizer adam|momentum  --momentum 0.9

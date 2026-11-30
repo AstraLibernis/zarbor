@@ -4,8 +4,8 @@
 // One conv layer's gradient, second half: workgroup (n, co, p) adds the
 // slices' partial sums (nn_conv_grad_w), each invocation a fixed stride of
 // slices, then a fixed tree, so the result is the same every run; it writes
-// the batch mean: weight [co][ky][kx][ci] for n = (ky*K + kx)*CIN + ci, the
-// bias of channel co for n = K*K*CIN. Weights outside the mask get zero.
+// the batch mean: weight n of channel co's row (convRow), the bias of
+// channel co for n = ROW. Weights outside the mask get zero.
 // (One invocation adding every slice in turn waited on memory: as slow as
 // the first half on small layers, blockspeed profile.)
 #version 460
@@ -26,8 +26,8 @@ void main() {
     uint t = gl_LocalInvocationID.x;
     ConvInfo cv = convInfo();
     GradTiling gt = gradTiling(cv);
-    uint kkc = gt.cols - 1u;
-    bool on = n == kkc || convSees(cv, n / cv.CIN);
+    uint kkc = gt.cols - 1u; // the row's length: column kkc is the bias
+    bool on = n == kkc || convColumnOn(cv, n);
     float s = 0.0;
     if (on) {
         for (uint sl = t; sl < gt.S; sl += WG) s += part[((p * gt.S + sl) * cv.COUT + co) * gt.cols + n];

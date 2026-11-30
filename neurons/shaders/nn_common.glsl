@@ -11,7 +11,9 @@
 //   loss                 [P][B]
 //   lr                   [P]
 //   groups               [2 * n_groups]  (start, len) pairs of the softmax loss
-//   convs                [8 * layers]    conv geometry per layer (below)
+//   convs                [16 * layers]   conv geometry per layer (below)
+// An acts / deltas row is TW = the layers' widths, then one slot per input
+// channel of every hub layer (its average in acts, its gradient in deltas).
 
 layout(set = 0, binding = 0) buffer Params { float params[]; };
 layout(set = 0, binding = 1) buffer M { float m[]; };
@@ -59,7 +61,7 @@ layout(push_constant) uniform Push {
     float drop_scale; // 1 / (1 - dropout)
     uint drop_seed;  // network p's mask seed is drop_seed + p
     uint drop_step;  // batch number of this step
-    uint layer;      // this layer's index (conv kernels read convs[8 * layer ..])
+    uint layer;      // this layer's index (conv kernels read convs[16 * layer ..])
 } pc;
 
 const uint NO_IN = 0xFFFFFFFFu;
@@ -110,28 +112,90 @@ float layerInput(uint p, uint j, uint i) {
     return acts[(p * pc.B + j) * pc.TW + pc.in_off + i];
 }
 
-// Conv layers ("blocks", spec.Conv): 8 values per layer, indexed by pc.layer:
-//   H, W, CIN, COUT, K, mask bits 0-31, mask bits 32-63, masked (0: square).
-// Weights W[co][ky][kx][ci]; unit (y, x, c) at (y*W + x)*C + c.
+// Conv layers ("blocks", spec.Conv): 16 values per layer, indexed by pc.layer:
+//   H, W, CIN, COUT, K, mask words 0-1, masked (0: whole window),
+//   D (depth), KD (window depth), mask words 2-3, HUB (0 or 1), HUB_OFF
+//   (the hub's slots in an acts / deltas row), 2 unused.
+// Cell (z, y, x) is (z*H + y)*W + x, unit (cell, c) at cell*C + c; window
+// position (kz, ky, kx) is (kz*K + ky)*K + kx. Weights per out channel: a
+// row of ROW = (WIN + HUB)*CIN, the window's [pos][ci], then the hub's [ci].
 layout(set = 0, binding = 11) readonly buffer Convs { uint convs[]; };
 
-struct ConvInfo { uint H; uint W; uint CIN; uint COUT; uint K; uint mlo; uint mhi; uint masked; };
+struct ConvInfo { uint H; uint W; uint CIN; uint COUT; uint K; uint m0; uint m1; uint masked; uint D; uint KD; uint m2; uint m3; uint HUB; uint HUB_OFF; };
 
 ConvInfo convInfo() {
-    uint c = pc.layer * 8u;
-    return ConvInfo(convs[c], convs[c + 1u], convs[c + 2u], convs[c + 3u], convs[c + 4u], convs[c + 5u], convs[c + 6u], convs[c + 7u]);
+    uint c = pc.layer * 16u;
+    return ConvInfo(convs[c], convs[c + 1u], convs[c + 2u], convs[c + 3u], convs[c + 4u], convs[c + 5u], convs[c + 6u], convs[c + 7u],
+        convs[c + 8u], convs[c + 9u], convs[c + 10u], convs[c + 11u], convs[c + 12u], convs[c + 13u]);
 }
 
-// Does the block see window position `pos` (ky*K + kx)?
+uint convCells(ConvInfo cv) { return cv.D * cv.H * cv.W; }
+uint convWin(ConvInfo cv) { return cv.KD * cv.K * cv.K; }
+// Weights of one out channel: the window's, then the hub's.
+uint convRow(ConvInfo cv) { return (convWin(cv) + cv.HUB) * cv.CIN; }
+
+// Does the block see window position `pos`?
 bool convSees(ConvInfo cv, uint pos) {
     if (cv.masked == 0u) return true;
-    return pos < 32u ? ((cv.mlo >> pos) & 1u) == 1u : ((cv.mhi >> (pos - 32u)) & 1u) == 1u;
+    uint word = pos < 32u ? cv.m0 : pos < 64u ? cv.m1 : pos < 96u ? cv.m2 : cv.m3;
+    return ((word >> (pos & 31u)) & 1u) == 1u;
+}
+
+// The input cell window position `pos` of output cell `cell` reads
+// (zero padding: -1 outside the grid).
+int convIn(ConvInfo cv, uint cell, uint pos) {
+    // Flat layers (the same for every invocation, so no divergence): the
+    // 2D arithmetic, two divisions fewer. The 3D form cost flat boards
+    // 12-25% on the card (blockspeed, D3).
+    if (cv.D == 1u && cv.KD == 1u) {
+        int fy = int(cell / cv.W) + int(pos / cv.K) - int(cv.K / 2u);
+        int fx = int(cell % cv.W) + int(pos % cv.K) - int(cv.K / 2u);
+        if (fy < 0 || fy >= int(cv.H) || fx < 0 || fx >= int(cv.W)) return -1;
+        return fy * int(cv.W) + fx;
+    }
+    int z = int(cell / (cv.H * cv.W)) + int(pos / (cv.K * cv.K)) - int(cv.KD / 2u);
+    int y = int((cell / cv.W) % cv.H) + int((pos / cv.K) % cv.K) - int(cv.K / 2u);
+    int x = int(cell % cv.W) + int(pos % cv.K) - int(cv.K / 2u);
+    if (z < 0 || z >= int(cv.D) || y < 0 || y >= int(cv.H) || x < 0 || x >= int(cv.W)) return -1;
+    return (z * int(cv.H) + y) * int(cv.W) + x;
+}
+
+// The output cell that reads input cell `cell` through window position
+// `pos` (-1 outside the grid): convIn turned around.
+int convOut(ConvInfo cv, uint cell, uint pos) {
+    if (cv.D == 1u && cv.KD == 1u) {
+        int fy = int(cell / cv.W) - int(pos / cv.K) + int(cv.K / 2u);
+        int fx = int(cell % cv.W) - int(pos % cv.K) + int(cv.K / 2u);
+        if (fy < 0 || fy >= int(cv.H) || fx < 0 || fx >= int(cv.W)) return -1;
+        return fy * int(cv.W) + fx;
+    }
+    int z = int(cell / (cv.H * cv.W)) - int(pos / (cv.K * cv.K)) + int(cv.KD / 2u);
+    int y = int((cell / cv.W) % cv.H) - int((pos / cv.K) % cv.K) + int(cv.K / 2u);
+    int x = int(cell % cv.W) - int(pos % cv.K) + int(cv.K / 2u);
+    if (z < 0 || z >= int(cv.D) || y < 0 || y >= int(cv.H) || x < 0 || x >= int(cv.W)) return -1;
+    return (z * int(cv.H) + y) * int(cv.W) + x;
+}
+
+// Column n of a row of inputs for (network p, batch row j, output cell):
+// the window's (n < WIN*CIN), then the hub's average (n - WIN*CIN).
+float convInput(ConvInfo cv, uint p, uint j, uint cell, uint n) {
+    uint wc = convWin(cv) * cv.CIN;
+    if (n >= wc) return acts[(p * pc.B + j) * pc.TW + cv.HUB_OFF + (n - wc)];
+    int ic = convIn(cv, cell, n / cv.CIN);
+    if (ic < 0) return 0.0;
+    return layerInput(p, j, uint(ic) * cv.CIN + n % cv.CIN);
+}
+
+// Does weight column n count (masked window positions do not; the hub's always do)?
+bool convColumnOn(ConvInfo cv, uint n) {
+    uint wc = convWin(cv) * cv.CIN;
+    return n >= wc || convSees(cv, n / cv.CIN);
 }
 
 // Conv gradient tiling (nn_conv_grad_w / nn_conv_grad_sum; mirrored by
 // `gradTiling` in src/vk_trainer.zig, keep them in step). The gradient is a
-// product: out channel co (rows) by column n = (ky*K + kx)*CIN + ci, plus
-// n = K*K*CIN for the bias, summed over q = (row j, cell) of the batch.
+// product: out channel co (rows) by column n of a weight row (convRow), plus
+// n = ROW for the bias, summed over q = (row j, cell) of the batch.
 // Tiles of GT x GT outputs; the q sum is cut into S slices of L each (a
 // multiple of GQ), each slice's partial sums kept apart, then added in slice
 // order. S depends on the layer and B only, never on P, so a population's
@@ -145,10 +209,10 @@ const uint G_PART_MAX = 524288u; // floats of partial sums per network and layer
 struct GradTiling { uint cols; uint tilesM; uint tilesN; uint S; uint L; };
 
 GradTiling gradTiling(ConvInfo cv) {
-    uint cols = cv.K * cv.K * cv.CIN + 1u;
+    uint cols = convRow(cv) + 1u;
     uint tilesM = (cv.COUT + GT - 1u) / GT;
     uint tilesN = (cols + GT - 1u) / GT;
-    uint chunks = (pc.B * cv.H * cv.W + GQ - 1u) / GQ;
+    uint chunks = (pc.B * convCells(cv) + GQ - 1u) / GQ;
     uint s = min((G_TARGET + tilesM * tilesN - 1u) / (tilesM * tilesN), (chunks + G_MIN_STEPS - 1u) / G_MIN_STEPS);
     s = min(s, max(1u, G_PART_MAX / (cv.COUT * cols)));
     s = max(s, 1u);

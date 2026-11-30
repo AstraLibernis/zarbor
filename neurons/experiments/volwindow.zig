@@ -154,7 +154,10 @@ pub fn main(init: std.process.Init) !void {
         };
     };
     const first = try arena.alloc(ch.Outcome, jobs.len);
-    const st1 = try ch.runMany(gpa, io, jobs, 1, first, .{});
+    // Every CPU thread and the card (volumes run there since D3).
+    const dev: ?*zn.vulkan.Device = zn.vulkan.Device.init(gpa) catch null;
+    defer if (dev) |d| d.deinit(gpa);
+    const st1 = try ch.runMany(gpa, io, jobs, 1, first, .{ .device = dev });
 
     // The read-off shape of each 5x5x5 run, trained alone from the same start.
     const jobs2 = try arena.alloc(ch.Job, n_sets);
@@ -165,7 +168,7 @@ pub fn main(init: std.process.Init) !void {
         jobs2[ix.set(li, bi, ri)] = .{ .recipe = r, .set = &sets[ix.set(li, bi, ri)] };
     };
     const second = try arena.alloc(ch.Outcome, n_sets);
-    const st2 = try ch.runMany(gpa, io, jobs2, 1, second, .{});
+    const st2 = try ch.runMany(gpa, io, jobs2, 1, second, .{ .device = dev });
 
     const stamp = try history.stampNow(arena, io);
     try out.print("# Which 3D window learns which 3D rule? 8x8x8 volumes, one block of 16\n\n{d} + {d} runs in {d:.1} s ({s}, {s}{s}). {d} steps, {d} runs per entry, the same data for every window of a run.\n\nShare of test cells right, mean of runs; * = the window covers the rule (sees every cell it reads). \"read-off\": the shape read off the 5x5x5, trained alone.\n", .{
