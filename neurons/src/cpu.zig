@@ -14,7 +14,7 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-pub const Pool = @import("pool").Pool;
+pub const Pool = @import("zstrata").Pool;
 const simd = @import("simd.zig");
 const spec_mod = @import("spec.zig");
 const Spec = spec_mod.Spec;

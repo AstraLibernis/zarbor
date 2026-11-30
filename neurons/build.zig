@@ -10,13 +10,8 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
 
-    // zstrata supplies the thread pool and the Vulkan layer, as for zstrata-bench.
-    const zstrata_dep = b.dependency("zstrata", .{ .target = target, .optimize = optimize, .@"lib-only" = true });
-    const vulkan = b.dependency("vulkan", .{
-        .registry = b.dependency("vulkan_headers", .{}).path("registry/vk.xml"),
-    }).module("vulkan-zig");
     // The library other projects import as "zneuro".
-    const mod = libModule(b, zstrata_dep, vulkan, target, optimize, true);
+    const mod = libModule(b, target, optimize, true);
 
     const exe = b.addExecutable(.{ .name = "zneuro", .root_module = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
@@ -38,7 +33,7 @@ pub fn build(b: *std.Build) void {
     const options = b.addOptions();
     const repo_root = b.root.root_dir.handle.realPathFileAlloc(b.graph.io, if (b.root.sub_path.len == 0) "." else b.root.sub_path, b.graph.arena) catch @panic("zneuro: cannot resolve the build root");
     options.addOption([]const u8, "repo_root", repo_root);
-    const fast = libModule(b, zstrata_dep, vulkan, target, .ReleaseFast, false);
+    const fast = libModule(b, target, .ReleaseFast, false);
     const exp_imports: []const std.Build.Module.Import = &.{
         .{ .name = "zneuro", .module = fast },
         .{ .name = "build_options", .module = options.createModule() },
@@ -103,29 +98,20 @@ fn experimentModule(b: *std.Build, path: []const u8, target: std.Build.ResolvedT
 }
 
 /// The zneuro module (pool, Vulkan layer, compiled shaders) at one optimize
-/// mode; `public` registers it as the package's "zneuro" module.
-fn libModule(b: *std.Build, zstrata_dep: *std.Build.Dependency, vulkan: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, public: bool) *std.Build.Module {
-    const gpu = b.createModule(.{
-        .root_source_file = zstrata_dep.path("src/gpu.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{.{ .name = "vulkan", .module = vulkan }},
-    });
-    // The pool straight from its file: zstrata's library module would put
-    // lib/simd.zig in a second module next to gpu.zig's own import of it.
-    const pool = b.createModule(.{
-        .root_source_file = zstrata_dep.path("src/cpu/pool.zig"),
-        .target = target,
-        .optimize = optimize,
-    });
+/// mode; `public` registers it as the package's "zneuro" module. zstrata
+/// supplies the thread pool (its `zstrata` module) and the Vulkan layer (its
+/// `gpu` module, which brings the Vulkan bindings it is built with);
+/// `program = false` leaves its measuring program out.
+fn libModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, public: bool) *std.Build.Module {
+    const zstrata = b.dependency("zstrata", .{ .target = target, .optimize = optimize, .program = false });
     const opts: std.Build.Module.CreateOptions = .{
         .root_source_file = b.path("src/root.zig"),
         .target = target,
         .optimize = optimize,
         .link_libc = true,
         .imports = &.{
-            .{ .name = "pool", .module = pool },
-            .{ .name = "gpu", .module = gpu },
+            .{ .name = "zstrata", .module = zstrata.module("zstrata") },
+            .{ .name = "gpu", .module = zstrata.module("gpu") },
         },
     };
     const mod = if (public) b.addModule("zneuro", opts) else b.createModule(opts);

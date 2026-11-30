@@ -4,19 +4,11 @@
     .fingerprint = 0xa3bf8c1f02e6d771,
     .minimum_zig_version = "0.17.0",
     .dependencies = .{
-        // zstrata: the thread pool and the Vulkan layer (both LGPL since e48b187).
+        // zstrata: the thread pool (its `zstrata` module) and the Vulkan layer (its `gpu`
+        // module, with the Vulkan bindings it is built with). Both LGPL since e48b187.
         .zstrata = .{
-            .url = "git+https://github.com/AstraLibernis/zstrata.git#b0953b5b3b59caba53a3054b80bd882f8632db7f",
-            .hash = "zstrata-0.2.0-1cYpdSKSBABJE3IGR3SXUH5tMcg-NzpOvCPq_Sj8nz-P",
-        },
-        // The same Vulkan bindings and headers zstrata is built with.
-        .vulkan = .{
-            .url = "git+https://github.com/Snektron/vulkan-zig?ref=zig-0.17-compat#1fa628fd49d89468241c2cab14bad41a312e79fc",
-            .hash = "vulkan-0.0.0-r7Ytxy2BAwCPqBJUCXp6XXMwWqFD3DNrMLWWQvRRSXOC",
-        },
-        .vulkan_headers = .{
-            .url = "https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/v1.4.341.tar.gz",
-            .hash = "N-V-__8AABJ5QgLfX-rcpaOGlg1YXcabW-m5cl5HEKkRsi3f",
+            .url = "git+https://github.com/AstraLibernis/zstrata.git#a312161850f03dd139a185a26bcd2bf1d1b9c9fb",
+            .hash = "zstrata-0.2.0-1cYpdVD-BAAWxbQfQUTNZOZyD_16jPFpD6sriWBD0KeK",
         },
     },
     .paths = .{ "build.zig", "build.zig.zon", "src", "shaders", "README.md", "COPYING", "COPYING.LESSER" },
