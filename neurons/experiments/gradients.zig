@@ -143,7 +143,6 @@ const seeds = 3;
 const Run = struct { knob: usize, value: usize, problem: usize, seed: usize };
 const Result = struct { value: f64 = std.math.nan(f64), secs: f64 = 0 };
 
-
 pub fn main(init: std.process.Init) !void {
     const gpa = std.heap.smp_allocator;
     const arena = init.arena.allocator();

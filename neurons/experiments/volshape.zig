@@ -191,8 +191,8 @@ pub fn main(init: std.process.Init) !void {
             const med = history.median(vals[0..n_runs]);
             try out.print(" {d:.4} [{d:.4}, {d:.4}] {d:.1}/1k |", .{ mean, mean - half, @min(1, mean + half), (1 - mean) * 1000 });
             try lines.writer.print("{s}\t{s}\t{s}\t{s}\t{d}\t{d}\t{d}\t{d:.6}\t{d:.6}\t{d:.6}\t{d:.6}\t{d:.6}\t{d:.3}\n", .{
-                stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no", sw_stacks[si].name, sw_budgets[bi], train_cells[si * n_budgets + bi], ok,
-                mean, sd, med, whole / okf, allDead(&sets[si * n_budgets * n_runs]), secs / okf,
+                stamp.date, stamp.commit, if (stamp.dirty) "yes" else "no", sw_stacks[si].name, sw_budgets[bi],                          train_cells[si * n_budgets + bi], ok,
+                mean,       sd,           med,                              whole / okf,        allDead(&sets[si * n_budgets * n_runs]), secs / okf,
             });
         }
         try out.print("\n", .{});

@@ -174,8 +174,8 @@ fn convTable(gpa: Allocator, s: Spec) ![]u32 {
         const m = cv.mask orelse 0;
         const hub_off: u32 = @intCast(s.totalWidth() + hubSlots(s, l));
         table[l * conv_info_len ..][0..conv_info_len].* = .{
-            g.h,                         g.w,                   g.c,                   cv.channels, cv.k, @truncate(m), @truncate(m >> 32), @intFromBool(cv.mask != null),
-            g.d,                         cv.kd,                 @truncate(m >> 64),    @truncate(m >> 96), @intFromBool(cv.hub), hub_off, 0, 0,
+            g.h, g.w,   g.c,                cv.channels,        cv.k,                 @truncate(m), @truncate(m >> 32), @intFromBool(cv.mask != null),
+            g.d, cv.kd, @truncate(m >> 64), @truncate(m >> 96), @intFromBool(cv.hub), hub_off,      0,                  0,
         };
     }
     return table;

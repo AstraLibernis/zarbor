@@ -73,7 +73,6 @@ const seeds = 3;
 
 const Result = struct { value: f64 = std.math.nan(f64), secs: f64 = 0 };
 
-
 const Stat = struct { mean: f64, sd: f64, secs: f64 };
 
 fn stat(rs: []const Result) Stat {

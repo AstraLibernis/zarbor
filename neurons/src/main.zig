@@ -128,9 +128,8 @@ fn place(init: std.process.Init, out: *std.Io.Writer, path: ?[]const u8) !void {
         defer gpa.free(k);
         try cache.put(k, short);
         try out.print("{d}x{d}x{d}->{d} P={d} B={d}{s}  {d:>8.1} us  {d:>8.1} us  {d:>7.1} us  {d:>8.1} us  {s:>11}  {s:>11}{s}\n", .{
-            sh.inputs,       sh.hidden,       sh.depth,       sh.outputs,     sh.pop,         sh.batch,       pad(sh),
-            short.cpu_ns / 1e3, short.gpu_ns / 1e3, long.cpu_ns / 1e3, long.gpu_ns / 1e3,
-            @tagName(pick),  @tagName(winner), if (pick != winner and tie) "  (within 15%)" else if (pick != winner) "  DISAGREE" else "",
+            sh.inputs,          sh.hidden,          sh.depth,          sh.outputs,        sh.pop,         sh.batch,         pad(sh),
+            short.cpu_ns / 1e3, short.gpu_ns / 1e3, long.cpu_ns / 1e3, long.gpu_ns / 1e3, @tagName(pick), @tagName(winner), if (pick != winner and tie) "  (within 15%)" else if (pick != winner) "  DISAGREE" else "",
         });
         try out.flush();
     }
@@ -149,7 +148,7 @@ fn pad(sh: zneuro.placement.Shape) []const u8 {
     for ([_]u64{ sh.inputs, sh.hidden, sh.depth, sh.outputs, sh.pop, sh.batch }) |v| len += std.fmt.count("{d}", .{v});
     const used = len + 12;
     const spaces = "                              ";
-    return spaces[0 .. 28 -| used];
+    return spaces[0..28 -| used];
 }
 
 fn parseBench(args: []const [:0]const u8) !Bench {

@@ -199,7 +199,7 @@ pub fn main(init: std.process.Init) !void {
         }
     };
     try out.print("\n{d} runs: {d} on the card in {d} populations, {d} on CPU threads ({d} failed); {d:.1} s wall, plus {d:.1} s of placement trials{s}\n", .{
-        runs.items.len,                                                                        stats.card_runs, stats.card_groups, stats.cpu_runs, stats.failed, wall, stats.trial_s,
+        runs.items.len,                                                                    stats.card_runs, stats.card_groups, stats.cpu_runs, stats.failed, wall, stats.trial_s,
         if (plain) " (plain: every run alone)" else if (dev == null) " (no card)" else "",
     });
     try out.print("Ran out of work: CPU threads from {d:.1} s to {d:.1} s, the card at {d:.1} s\n", .{ stats.cpu_first_idle_s, stats.cpu_last_idle_s, stats.card_idle_s });

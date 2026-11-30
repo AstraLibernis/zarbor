@@ -49,7 +49,6 @@ fn pinFor(c: ch.Challenge, card: bool) zn.runner.Pin {
     };
 }
 
-
 const two64: []const u32 = &.{ 64, 64 };
 const one64: []const u32 = &.{64};
 const deep3: []const u32 = &.{ 128, 128, 128 };

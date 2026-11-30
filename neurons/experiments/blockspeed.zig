@@ -289,9 +289,9 @@ fn profile(gpa: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, dev: *zn.vul
         const delta_ns = ns[@backingInt(K.conv_delta)] + ns[@backingInt(K.conv_delta_narrow)];
         const conv_ns = fwd_ns + delta_ns + grad_ns;
         try out.print("| {d}x{d} | {any} | {d} | {d:.3} | {d:.3} | {d:.3} + {d:.3} | {d:.3} | {d:.3} | {d:.3} | {d:.0} |\n", .{
-            c.side,                                c.side,                              c.blocks,                          c.batch,
-            fwd_ns / 1e6, delta_ns / 1e6, ns[@backingInt(K.conv_grad_w)] / 1e6, ns[@backingInt(K.conv_grad_sum)] / 1e6, ns[@backingInt(K.loss)] / 1e6,
-            ns[@backingInt(K.adam)] / 1e6,         total / 1e6,                         step_mac / conv_ns,
+            c.side,                        c.side,                        c.blocks,                             c.batch,
+            fwd_ns / 1e6,                  delta_ns / 1e6,                ns[@backingInt(K.conv_grad_w)] / 1e6, ns[@backingInt(K.conv_grad_sum)] / 1e6,
+            ns[@backingInt(K.loss)] / 1e6, ns[@backingInt(K.adam)] / 1e6, total / 1e6,                          step_mac / conv_ns,
         });
         try out.flush();
     }

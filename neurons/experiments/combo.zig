@@ -478,7 +478,7 @@ fn compare(out: *std.Io.Writer, old: []const HistRow, rows: []const Row) !void {
         }
         if (!moved_score and !moved_time) continue;
         try out.print("| {s} | {s} | {d:.4} → {d:.4} | {d:.2} → {d:.2} | {s}{s} |\n", .{
-            r.problem,                                                  r.setting, p.row.score, r.score, p.row.secs, r.secs,
+            r.problem,                                                            r.setting,                                                       p.row.score, r.score, p.row.secs, r.secs,
             if (moved_score) (if (d > 0) "score up " else "score DOWN ") else "", if (moved_time) (if (ratio < 1) "faster" else "slower") else "",
         });
     }

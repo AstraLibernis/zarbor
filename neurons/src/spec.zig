@@ -495,7 +495,7 @@ test "a grid too big to multiply out is refused before anything overflows" {
     try std.testing.expectError(error.BadGrid, (Grid{ .h = 70000, .w = 70000, .c = 1 }).check());
     try std.testing.expectError(error.BadGrid, (Grid{ .h = 0, .w = 4, .c = 1 }).check());
     try (Grid{ .h = 64, .w = 64, .c = 3 }).check();
-    const wide: Spec = .{ .inputs = 2, .layers = &.{ .{ .width = max_width + 1, .act = .identity } }, .loss = .mse };
+    const wide: Spec = .{ .inputs = 2, .layers = &.{.{ .width = max_width + 1, .act = .identity }}, .loss = .mse };
     try std.testing.expectError(error.TooWide, wide.validate());
 }
 
