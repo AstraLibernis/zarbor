@@ -20,5 +20,6 @@ test {
     _ = @import("volshape.zig");
     _ = @import("volwindow.zig");
     _ = @import("volhub.zig");
+    _ = @import("timestack.zig");
     _ = @import("json.zig");
 }

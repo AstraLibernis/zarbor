@@ -321,7 +321,7 @@ pub fn train(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]cons
 }
 
 pub const challenge_usage =
-    \\usage: zneuro challenge spirals|maze|galaxy|noisy|smooth|life|rule|tictactoe|brackets|connect|parity|sorting|volume LEVEL [--rows N] [train options]
+    \\usage: zneuro challenge spirals|maze|galaxy|noisy|smooth|life|rule|tictactoe|brackets|connect|parity|sorting|volume|history LEVEL [--rows N] [train options]
     \\  a problem with a known answer, trained with the same options as
     \\  `zneuro train` (no DATA, --inputs or --loss) and scored exactly:
     \\  spirals LEVEL arms: share of test points right
@@ -338,6 +338,9 @@ pub const challenge_usage =
     \\       5 survivors die over 30% alive, 6 flip all when the total is odd;
     \\       a stack of boards, --grid DxHxWx1 (default 8x8x8x1);
     \\       e.g. zneuro challenge volume 0 --blocks 16 --block-solid cube --layers none
+    \\  history LEVEL = 0 plain Life, 1 Life with memory, 2 Life over space and time:
+    \\       the next 8x8 board from the last three, stacked as a volume 3 deep
+    \\       e.g. zneuro challenge history 1 --blocks 16 --block-solid cube --layers none
     \\  exact answers, tested on every input where the space allows:
     \\  tictactoe 0: who wins with perfect play (all 5,478 positions); 1: a best move (4,520)
     \\  brackets L: is a string of L brackets balanced (all 2^L strings)
@@ -386,6 +389,7 @@ pub fn challenge(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]
         .galaxy, .noisy, .smooth => try out.print("test: {d:.4} of the variance explained (error {d:.4} of it)\n", .{ sc.value, sc.unexplained }),
         .life, .rule => try out.print("test: {d:.4} of cells right; {d:.4} of boards entirely right\n", .{ sc.value, sc.whole }),
         .volume => try out.print("test: {d:.4} of cells right; {d:.4} of volumes entirely right\n", .{ sc.value, sc.whole }),
+        .history => try out.print("test: {d:.4} of the next board's cells right; {d:.4} of boards entirely right\n", .{ sc.value, sc.whole }),
         .sorting => try out.print("test (every ordering): {d:.4} of items ranked right; {d:.4} of lists entirely right\n", .{ sc.value, sc.whole }),
         .tictactoe, .brackets, .connect, .parity => try out.print("test ({d} rows{s}): {d:.4} right, balanced over the classes; {d:.4} of rows right\n", .{ set.challenge.test_rows, if (kind == .connect) "" else ", every input", sc.value, sc.whole }),
     }

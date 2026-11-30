@@ -5,8 +5,10 @@ two backends (CPU and Vulkan compute), and the backend chosen by measurement,
 not by habit. Rebooted on 2026-11-24 after the first zneuro was deleted; the
 measured lessons it left behind are the starting point (below).
 
-First user: zweave M3, a small network that turns a task's examples into
-search weights.
+The first intended user was zweave M3 (a small network that turns a task's
+examples into search weights); parked by the owner on 2026-11-30 ("Remove
+zweave as an item for now"), so it is not a milestone below. The lessons
+zweave's experiments left in the library stay.
 
 ## What the measurements already say
 
@@ -79,7 +81,6 @@ Measured in zneuro itself (2026-11-25, "What fills the card" below):
 | N2 | Vulkan backend, one-submit training | matches reference; speed measured | done 2026-11-24: card 1.9x CPU at 1 M params, CPU 2x at zweave size |
 | N3 | Populations of P networks | P nets agree with P separate runs | done 2026-11-24: bit-identical; card wins from ~256 small nets |
 | N4 | Placement by measurement | the measured winner is picked on the grid | done 2026-11-24: trials of the real job, cached (`placement.trial`); right on every clear case. Many runs: `zneuro.runner` (2026-11-25) |
-| Z | zweave M3 uses zneuro | network arm beats the M2 grammar on held-out | |
 
 After v0, toward the whole GPU (each step only when a project needs it, and
 each judged by measurement against the step before):
@@ -1408,7 +1409,7 @@ product falls:
 | D2a | 3D rules as a challenge (kind `volume`): 3D Life B5/S45 over the 26 cube neighbours, and rules over faces (6), edges (12), corners (8); any d x h x w stack | oracle tests (a lone cell dies, exact birth counts, dead past every face); a 3x3x3 block learns 3D Life | done 2026-11-30 |
 | D2b | (done 2026-11-30, findings below) Does the shape of the stack matter? (owner 2026-11-30: "Im curious if stacking boards in different 3d shapes (start with cubes) makes any difference"; chose "both, data first") 3D Life, the same window (3x3x3 cube), stacks: cubes 4, 6, 8, then 512-cell boxes 8x8x8, 4x8x16, 16x8x4, 2x16x16; the same training cells for every stack; seeds; then cubes trained small, played big | scores and times per stack with spread; a stated answer: does shape matter, and why | |
 | D2c | (done 2026-11-30, findings below) Which window learns which rule (the planned D2): cube, faces, edges, corners, ball, slab, column against the 4 rules; read the shape off a trained 5x5x5 | every rule learned by a covering shape; read-off shapes match the rules | |
-| D2d | Left out when D2 was split into a/b/c (found 2026-11-30): flat Life with the last 3 boards stacked as depth, a rule that depends on the past (time as the third axis); against the same boards as 3 channels of one flat board | the stacked version learns it; time read as depth compared with time as channels | not started |
+| D2d | Left out when D2 was split into a/b/c (found 2026-11-30; owner: "finish the d2"): the last 3 boards of a flat game stacked as depth, rules that depend on the past (challenge kind `history`: plain Life on the current board, Life with memory, Life over space and time); time as depth (cube, current board only, current board + the cell's own past) against the same boards as 3 channels of one flat board | windows that see the past learn the rules that need it, the others do not; time as depth compared with time as channels in score and in time | done 2026-11-30 (findings below) |
 | V2 | 3D on the page: rotatable volumes, the learned patch slice by slice | a trained cube's read-off shape is the rule's | done 2026-11-30: docs/view/volumes.html, a rotatable 5x5x5 (connections per pattern, the learned 5x5x5 per rule) and the slices |
 | H1 | A hub (owner 2026-11-30: "one cell in the middle connected to every other cell, then all the other cells in small cubes"; "Lets do the hub"): each block also reads the average of every cell of the layer below (per channel), broadcast to every cell; reference + CPU | finite differences pass; CPU equals reference; a hub alone gives every cell the grid's average | done 2026-11-30 (findings below) |
 | H2 | Rules that need the whole volume (3D Life with births only under 20% alive; survivors die over 30% alive; flip when the total is odd) against local cube, cube + hub, two blocks + hubs, a wall | the hub learns what the cube cannot; on purely local 3D Life the hub costs nothing | done 2026-11-30 (findings below) |
@@ -1480,6 +1481,36 @@ Answer to the owner's question:
   cells have every neighbour), played on 16x16x16: 0.9994 of cells right.
   8x8x8 training (216 of 512 such cells) carries over better (whole
   16x16x16 volumes 0.75 against 0.46).
+
+D2d (2026-11-30): challenge kind `history` (src/timestack.zig): the next
+board from the last three; `Challenge.channels` hands them over as a
+volume 3 deep (the answer read on the middle layer, the other layers'
+outputs outside every loss group) or as 3 channels of one flat board.
+`zig build timestack && zig-out/bin/timestack` (history
+docs/history/timestack.tsv, page data docs/view/timestack.json): 10x10
+boards, 5 runs on the same boards; share of the next board's cells right
+(boards entirely right), * = the reading holds the rule's cells:
+
+| rule (dead everywhere) | depth, cube | depth, now only | depth, now + own past | channels, flat 3x3 |
+| --- | ---: | ---: | ---: | ---: |
+| 200 histories: plain Life (0.747) | 1.0000* | 1.0000* | 1.0000* | 1.0000* |
+| Life with memory (0.807) | 1.0000* | 0.941 (0.04) | 1.0000* | 1.0000* |
+| Life over space and time (0.844) | 1.0000* | 0.847 (0) | 0.846 (0) | 1.0000* |
+| 20 histories: plain Life | 0.9999* | 0.9994* | 1.0000* | 0.9989* |
+| Life with memory | 0.9997* | 0.942 | 0.9999* | 0.9975* |
+| Life over space and time | 0.9959* | 0.836 | 0.823 | 0.9938* |
+
+- The past is learned only by a reading that holds it: all or nothing
+  again ("now only" gets the Life part of the memory rule, 0.94, and
+  almost no board entirely right).
+- Time as depth and time as channels reach the same accuracy (1.0000 with
+  200 histories; with 20 depth is ahead by less than the spread, sd
+  0.004-0.009).
+- Channels are cheaper: 0.96 against 3.13 ms a step on one CPU thread
+  (3.2x), 0.039 against 0.064 ms on the card (1.6x), the same 482 weights.
+  As depth the network computes all three layers to use one. For a fixed,
+  short history channels are the better reading; depth is for answers on
+  every layer or volumes deeper than the window.
 
 D3 (2026-11-30): the card trains every block but locally connected ones
 (`vk_trainer.Trainer.supports`). shaders/nn_common.glsl: ConvInfo of 16

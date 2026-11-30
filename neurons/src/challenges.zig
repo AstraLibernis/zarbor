@@ -50,6 +50,7 @@ const runner = @import("runner.zig");
 const conv = @import("conv.zig");
 const checkable = @import("checkable.zig");
 const volumes = @import("volumes.zig");
+const timestack = @import("timestack.zig");
 
 /// One setting on one challenge, for `runMany`.
 pub const Job = struct {
@@ -132,6 +133,8 @@ pub const Kind = enum {
     sorting,
     // A 3D rule on a stack of boards (volumes.zig).
     volume,
+    // The next board from the last three (timestack.zig).
+    history,
 
     /// Classification (scored by share right) or regression (scored by
     /// share of the variance explained).
@@ -267,6 +270,7 @@ pub fn inputsOf(c: Challenge) u32 {
         .rule => rule_side * rule_side,
         .tictactoe, .brackets, .connect, .parity, .sorting => checkable.inputsOf(c),
         .volume => volumes.inputsOf(c),
+        .history => timestack.inputsOf(c),
     };
 }
 
@@ -278,8 +282,12 @@ pub const Challenge = struct {
     test_rows: usize = 5000,
     /// The data's seed (the picture itself: the maze, the points).
     seed: u64 = 1,
-    /// `volume` only: the stack's depth, height and width (volumes.zig).
+    /// `volume`: the stack's depth, height and width (volumes.zig).
+    /// `history`: its boards' height and width in [1], [2] (timestack.zig).
     vol: [3]u32 = .{ 8, 8, 8 },
+    /// `history` only: the three boards as 3 channels of one flat board
+    /// (false: as a volume 3 deep).
+    channels: bool = false,
 };
 
 /// The most training (or test) rows `make` will build.
@@ -360,6 +368,7 @@ pub fn validate(c: Challenge) error{ BadLevel, NoRows, TooManyRows }!void {
         .rule => c.level < rules.len or (c.level >= random_rules and c.level < random_rules + random_rule_count),
         .tictactoe, .brackets, .connect, .parity, .sorting => checkable.validLevel(c),
         .volume => volumes.validLevel(c),
+        .history => timestack.validLevel(c),
     };
     if (c.rows == 0 or c.test_rows == 0) return error.NoRows;
     // Far past any challenge here; keeps rows x inputs from overflowing.
@@ -380,6 +389,10 @@ pub fn make(gpa: Allocator, c_in: Challenge) !Set {
         try validate(c_in);
         return volumes.make(gpa, c_in);
     }
+    if (c_in.kind == .history) {
+        try validate(c_in);
+        return timestack.make(gpa, c_in);
+    }
     var c = c_in;
     switch (c.kind) {
         .noisy => c.rows = 100 * @as(usize, c.level),
@@ -397,6 +410,7 @@ pub fn make(gpa: Allocator, c_in: Challenge) !Set {
         .rule => 2 * rule_side * rule_side,
         .tictactoe, .brackets, .connect, .parity, .sorting => unreachable, // checkable.make
         .volume => unreachable, // volumes.make
+        .history => unreachable, // timestack.make
     };
     const xin = inputsOf(c);
     const side: u32 = if (c.kind == .rule) rule_side else c.level;
@@ -457,6 +471,7 @@ pub fn make(gpa: Allocator, c_in: Challenge) !Set {
                 },
                 .tictactoe, .brackets, .connect, .parity, .sorting => unreachable, // checkable.make
                 .volume => unreachable, // volumes.make
+                .history => unreachable, // timestack.make
             }
         }
     }
@@ -500,7 +515,7 @@ pub fn score(gpa: Allocator, s: *const Set, tr: *const recipe.Trained) !Score {
         if (row_right == s.groups.len) whole += 1;
     }
     res.value = @as(f64, @floatFromInt(right)) / @as(f64, @floatFromInt(c.test_rows * s.groups.len));
-    if (c.kind == .life or c.kind == .rule or c.kind == .volume) res.whole = @as(f64, @floatFromInt(whole)) / @as(f64, @floatFromInt(c.test_rows));
+    if (c.kind == .life or c.kind == .rule or c.kind == .volume or c.kind == .history) res.whole = @as(f64, @floatFromInt(whole)) / @as(f64, @floatFromInt(c.test_rows));
     if (c.kind == .maze) {
         const px = s.px;
         const n = px * px;
