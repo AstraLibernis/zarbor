@@ -309,6 +309,8 @@ const VolumeCase = struct {
 
 const volume_cases = [_]VolumeCase{
     .{ .name = "flat 16x32, 3x3 square", .grid = .{ .h = 16, .w = 32, .c = 1 }, .conv = .{ .channels = 0, .k = 3 } },
+    // A flat window about the cube's size (25 against 27 cells), same 512 cells.
+    .{ .name = "flat 16x32, 5x5 square", .grid = .{ .h = 16, .w = 32, .c = 1 }, .conv = .{ .channels = 0, .k = 5 } },
     .{ .name = "8x8x8, flat 3x3 on each layer", .grid = .{ .d = 8, .h = 8, .w = 8, .c = 1 }, .conv = .{ .channels = 0, .k = 3 } },
     .{ .name = "8x8x8, faces (7 of 27)", .grid = .{ .d = 8, .h = 8, .w = 8, .c = 1 }, .conv = spec.Solid.faces.conv(0, 1) },
     .{ .name = "8x8x8, 3x3x3 cube", .grid = .{ .d = 8, .h = 8, .w = 8, .c = 1 }, .conv = spec.Solid.cube.conv(0, 1) },
