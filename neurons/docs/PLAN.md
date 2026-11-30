@@ -1405,7 +1405,9 @@ product falls:
 | --- | --- | --- | --- |
 | V1 | Patch page: `zig build patchview && zig-out/bin/patchview` writes docs/view/patches.json; docs/view/patches.html shows it (published as an artifact with the json beside it) | the read-off shapes on the page match the "Patch shapes on a flat board" table | done 2026-11-30 |
 | D1 | 3D blocks: grids with depth, masks past 64 bits, named 3D shapes (cube, 3D plus, corners, star, ball, slab, column); reference + CPU | finite differences pass; CPU equals reference; 8x8x8 speed measured | done 2026-11-30 |
-| D2 | 3D challenges: 3D Life (B5/S45), face/edge/corner rules, flat Life with the last 3 boards as depth; which shape learns which rule; small -> big transfer | every rule learned by a covering shape; transfer holds | |
+| D2a | 3D rules as a challenge (kind `volume`): 3D Life B5/S45 over the 26 cube neighbours, and rules over faces (6), edges (12), corners (8); any d x h x w stack | oracle tests (a lone cell dies, exact birth counts, dead past every face); a 3x3x3 block learns 3D Life | done 2026-11-30 |
+| D2b | (done 2026-11-30, findings below) Does the shape of the stack matter? (owner 2026-11-30: "Im curious if stacking boards in different 3d shapes (start with cubes) makes any difference"; chose "both, data first") 3D Life, the same window (3x3x3 cube), stacks: cubes 4, 6, 8, then 512-cell boxes 8x8x8, 4x8x16, 16x8x4, 2x16x16; the same training cells for every stack; seeds; then cubes trained small, played big | scores and times per stack with spread; a stated answer: does shape matter, and why | |
+| D2c | Which window learns which rule (the planned D2): cube, faces, edges, corners, ball, slab, column against the 4 rules; read the shape off a trained 5x5x5 | every rule learned by a covering shape; read-off shapes match the rules | |
 | V2 | 3D on the page: rotatable volumes, the learned patch slice by slice | a trained cube's read-off shape is the rule's | |
 | D3 | 3D blocks on the card | card equals CPU; speed measured | |
 
@@ -1421,6 +1423,57 @@ the 5 named rules and shapeproof's first 12 random ones):
   6, 9 too). The shape is not the problem; training on it got stuck. This
   is the open item "why the known shape gets stuck on some rules" (one
   seed here; shapeproof's 5 seeds showed the same ceiling).
+
+D2a/D2b (2026-11-30): challenge kind `volume` (src/volumes.zig): 3D Life
+B5/S45 over 26 neighbours, and B2/S12 faces, B3/S23 edges, B3/S23 corners;
+any d x h x w stack (`Challenge.vol`, CLI `zneuro challenge volume L
+--grid DxHxWx1`). One 3x3x3 block of 16 learns 3D Life on 8x8x8 exactly
+(every cell of 5,000 test volumes) from 180 volumes in 5.8 s.
+
+`zig build volshape && zig-out/bin/volshape [focus | transfer]`
+(experiments/volshape.zig, history docs/history/volshape.tsv): 3D Life,
+one 3x3x3 block, 3,000 steps, ~4,096 cells per step, the same training
+cells for every stack, each run its own data and start. Share of test
+cells right (all dead scores 0.85-0.87 on volumes, 0.91 on one board):
+
+| stack | 2,048 cells (20 runs, 95% interval) | 3,072 cells | 4,096 (5 runs) | 16,384 |
+| --- | ---: | ---: | ---: | ---: |
+| cube 4x4x4 | 0.952 [0.939, 0.964] | 0.990 [0.985, 0.994] | 0.9995 | 1.0000 |
+| cube 8x8x8 | 0.949 [0.926, 0.971] | 0.990 [0.984, 0.996] | 0.9993 | 1.0000 |
+| box 4x8x16 | 0.950 [0.926, 0.974] | 0.986 [0.976, 0.995] | 0.9995 | 1.0000 |
+| sheet 2x16x16 | 0.913 [0.869, 0.958] | 0.978 [0.963, 0.992] | 0.9992 | 1.0000 |
+| one board 1x16x32 | 0.973 [0.963, 0.984] | 0.983 [0.975, 0.992] | 0.9944 | 1.0000 |
+
+Below 2,048 cells every stack scores under "all dead" (it has not learned
+the rule). The same box on its side (16x8x4, 16x16x2) matched its
+upright twin in the full sweep.
+
+Trained on one stack (4,096 cells), played unchanged on others: cells
+right / volumes entirely right, 3 runs:
+
+| trained on | 4x4x4 | 8x8x8 | 16x16x16 | 4x8x16 |
+| --- | ---: | ---: | ---: | ---: |
+| 4x4x4 | 0.9996 / 0.974 | 0.9995 / 0.833 | 0.9994 / 0.458 | 0.9994 / 0.797 |
+| 8x8x8 | 0.9998 / 0.986 | 0.9998 / 0.938 | 0.9998 / 0.750 | 0.9998 / 0.896 |
+| 2x16x16 | 0.9970 / 0.857 | 0.9951 / 0.531 | 0.9940 / 0.333 | 0.9965 / 0.594 |
+| 1x16x32 | 0.824 / 0.143 | 0.829 / 0.031 | 0.792 / 0.000 | 0.827 / 0.031 |
+
+Answer to the owner's question:
+- The outer shape does not matter. Cubes of 4 and 8, a 4x8x16 box, the
+  same box turned on its side: equal within the intervals at every budget.
+  What counts is the training cells, not how they are boxed.
+- What does matter is whether training shows cells with neighbours on
+  every side. A 2-deep sheet has none (every cell touches the top or the
+  bottom): it learns a little slower (0.913 against ~0.95 at 2,048 cells,
+  intervals just overlapping) and carries over worse (8x8x8 volumes
+  entirely right 0.53 against 0.94). A single board never shows a layer
+  above or below at all: it scores well on boards (a different, easier
+  problem: 8 neighbours) and plays real volumes below "all dead"; its
+  weights for the other layers never moved from their start.
+- Small cubes carry the rule to big ones: trained on 4x4x4 (only 8 of 64
+  cells have every neighbour), played on 16x16x16: 0.9994 of cells right.
+  8x8x8 training (216 of 512 such cells) carries over better (whole
+  16x16x16 volumes 0.75 against 0.46).
 
 D1 (2026-11-30): `spec.Grid.d` (depth, default 1), `spec.Conv.kd` (window
 depth, default 1), window position p = (kz·k + ky)·k + kx, masks are

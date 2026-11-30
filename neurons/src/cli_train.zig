@@ -315,7 +315,7 @@ pub fn train(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]cons
 }
 
 pub const challenge_usage =
-    \\usage: zneuro challenge spirals|maze|galaxy|noisy|smooth|life|rule|tictactoe|brackets|connect|parity|sorting LEVEL [--rows N] [train options]
+    \\usage: zneuro challenge spirals|maze|galaxy|noisy|smooth|life|rule|tictactoe|brackets|connect|parity|sorting|volume LEVEL [--rows N] [train options]
     \\  a problem with a known answer, trained with the same options as
     \\  `zneuro train` (no DATA, --inputs or --loss) and scored exactly:
     \\  spirals LEVEL arms: share of test points right
@@ -327,6 +327,9 @@ pub const challenge_usage =
     \\       e.g. zneuro challenge life 8 --blocks 16,16 --layers none
     \\  rule LEVEL = 0 square (Life), 1 plus, 2 x, 3 star reach 2, 4 wind; 10x10 boards
     \\       100-199: random neighbourhoods in a 5x5 window
+    \\  volume LEVEL = 0 3D Life B5/S45 (26 neighbours), 1 faces (6), 2 edges (12),
+    \\       3 corners (8); a stack of boards, --grid DxHxWx1 (default 8x8x8x1);
+    \\       e.g. zneuro challenge volume 0 --blocks 16 --block-solid cube --layers none
     \\  exact answers, tested on every input where the space allows:
     \\  tictactoe 0: who wins with perfect play (all 5,478 positions); 1: a best move (4,520)
     \\  brackets L: is a string of L brackets balanced (all 2^L strings)
@@ -356,6 +359,10 @@ pub fn challenge(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]
     parseOptions(arena, args[2..], &o) catch |e| return usage_err(out, e);
     var c: zneuro.challenges.Challenge = .{ .kind = kind, .level = level };
     if (o.rows > 0) c.rows = o.rows;
+    // volume: --grid DxHxWx1 sets the stack's shape (default 8x8x8).
+    if (kind == .volume) if (o.recipe.grid) |g| {
+        c.vol = .{ g.d, g.h, g.w };
+    };
     var set = zneuro.challenges.make(gpa, c) catch |e| return usage_err(out, e);
     defer set.deinit(gpa);
     var place: Place = try .open(gpa, o.backend);
@@ -370,6 +377,7 @@ pub fn challenge(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]
         .maze => try out.print("test: {d:.4} right; pixel centres {d:.4} right; redrawn exactly: {s}\n", .{ sc.value, sc.pixels, if (sc.redrawn) "yes" else "no" }),
         .galaxy, .noisy, .smooth => try out.print("test: {d:.4} of the variance explained (error {d:.4} of it)\n", .{ sc.value, sc.unexplained }),
         .life, .rule => try out.print("test: {d:.4} of cells right; {d:.4} of boards entirely right\n", .{ sc.value, sc.whole }),
+        .volume => try out.print("test: {d:.4} of cells right; {d:.4} of volumes entirely right\n", .{ sc.value, sc.whole }),
         .sorting => try out.print("test (every ordering): {d:.4} of items ranked right; {d:.4} of lists entirely right\n", .{ sc.value, sc.whole }),
         .tictactoe, .brackets, .connect, .parity => try out.print("test ({d} rows{s}): {d:.4} right, balanced over the classes; {d:.4} of rows right\n", .{ set.challenge.test_rows, if (kind == .connect) "" else ", every input", sc.value, sc.whole }),
     }

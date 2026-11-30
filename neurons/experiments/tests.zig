@@ -17,4 +17,5 @@ test {
     _ = @import("placecost.zig");
     _ = @import("selfplay.zig");
     _ = @import("shapeproof.zig");
+    _ = @import("volshape.zig");
 }
