@@ -84,9 +84,18 @@ th{font-weight:600;border-bottom:2px solid var(--ink);vertical-align:bottom}
 .cost-bars .t i{position:absolute;inset:0 auto 0 0;background:var(--ink)}
 .cost-bars .t i.cube{background:var(--red)}
 .cost-bars .v{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:15px}
+.v3{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:start;margin-top:14px}
+#view3d{height:min(560px,80vw);border:1px solid var(--rule);background:var(--soft);touch-action:none;cursor:grab}
+#view3d:active{cursor:grabbing}
+#view3d svg{display:block;width:100%;height:100%}
+.ctl{display:grid;gap:12px;align-content:start}
+.ctl .seg{width:fit-content}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(8em,1fr));gap:12px;border-top:2px solid var(--ink);padding-top:10px}
+.facts .num{font-size:clamp(24px,3vw,34px)}
+.tag{display:inline-block;font-size:12px;font-weight:700;color:var(--red);border:1px solid var(--red);padding:0 6px;margin-left:6px;vertical-align:middle}
 footer{font-size:14px;color:var(--mute)}
 code{font-size:13px;overflow-wrap:anywhere}
-@media(max-width:860px){.top,.two,.panes{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:860px){.top,.two,.panes,.v3{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){#cube{height:230px}#iso{height:300px}table{font-size:13px}th,td{padding:5px 4px}}
 </style>
 
@@ -108,6 +117,27 @@ code{font-size:13px;overflow-wrap:anywhere}
 </div></header>
 
 <main>
+<section class="band"><div class="in sec">
+  <h2>Turn it around: what one cell is connected to</h2>
+  <p>A 5×5×5 corner of a volume. Drag to turn it. Pick a cell by clicking it, then a way of connecting cells. The lines are what that cell reads.</p>
+  <div class="v3">
+    <div class="fig" id="view3d" role="img" aria-label="Rotatable 5 by 5 by 5 volume"></div>
+    <div class="ctl">
+      <div class="seg" role="group" aria-label="What to show" id="v3what"><button data-v="conn" aria-pressed="true">Connections</button><button data-v="learned" aria-pressed="false">What the 5×5×5 learned</button></div>
+      <div id="v3conn">
+        <div class="seg" role="group" aria-label="Connection pattern" id="v3mode"></div>
+        <p id="v3text" style="margin-top:12px"></p>
+        <div class="facts" id="v3facts"></div>
+      </div>
+      <div id="v3learn" hidden>
+        <div class="seg" role="group" aria-label="Rule" id="v3rule"></div>
+        <p id="v3ltext" style="margin-top:12px"></p>
+        <div class="key"><span><b style="background:var(--ink)"></b>kept, the rule reads it</span><span><b style="background:var(--red)"></b>kept, not read by the rule</span><span><b style="box-shadow:inset 0 0 0 3px var(--red)"></b>read by the rule, not kept</span></div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
 <section class="band"><div class="in sec">
   <h2>The window decides what is read</h2>
   <p>Four 3D rules, each reading one kind of neighbour: all 26 (3D Life), only the 6 sharing a face, only the 12 sharing an edge, only the 8 sharing a corner. Seven windows try to learn each. A red frame means the window covers the rule's cells. Shade is how much of the gap between answering "dead" everywhere and perfect the window closed.</p>
@@ -360,8 +390,130 @@ for (const id of ["iso", "strip"]) $(id).addEventListener("click", e => { const 
 const roC = new ResizeObserver(drawCube); roC.observe($("cube"));
 const roE = new ResizeObserver(drawEx); roE.observe($("iso")); roE.observe($("strip"));
 
+// ---- rotatable 5x5x5 view ----
+// Cell i = (z·5 + y)·5 + x; world: x across, z (the layer) up, y into the page.
+const V = {yaw: 0.6, pitch: 0.45, auto: !matchMedia("(prefers-reduced-motion: reduce)").matches, what: "conn", mode: "cube", sel: 62, rule: 0};
+const cz = i => Math.floor(i / 25), cy = i => Math.floor(i / 5) % 5, cx = i => i % 5;
+const world = i => [cx(i) - 2, cz(i) - 2, cy(i) - 2];
+const HUB = [0, 4.3, 0];
+// Per pattern: cells read (offsets from the cell), and facts for an 8x8x8 volume, one block of 16.
+const offsetsOf = cells => cells.map((on, i) => on && i !== 62 ? [cz(i) - 2, cy(i) - 2, cx(i) - 2] : null).filter(Boolean);
+const CUBE = []; for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dz || dy || dx) CUBE.push([dz, dy, dx]);
+const MODES = [
+  {id: "cube", name: "Local cube", reads: () => CUBE, n: 26, w: 448, shared: "yes", built: true,
+    text: "Each cell reads the 26 cells touching it, with the same weights at every cell. This is the block that learned 3D Life exactly."},
+  {id: "faces", name: "Faces", reads: () => D ? offsetsOf(D.windows[1].cells) : [], n: 6, w: 128, shared: "yes", built: true,
+    text: "Only the 6 cells sharing a face. Learns a faces rule from the least data; blind to edges and corners."},
+  {id: "edges", name: "Edges", reads: () => D ? offsetsOf(D.windows[2].cells) : [], n: 12, w: 224, shared: "yes", built: true,
+    text: "Only the 12 cells sharing an edge: diagonal within a layer, and diagonal up and down, never straight."},
+  {id: "corners", name: "Corners", reads: () => D ? offsetsOf(D.windows[3].cells) : [], n: 8, w: 160, shared: "yes", built: true,
+    text: "Only the 8 cells touching at a corner. Reads diagonally, nothing straight ahead."},
+  {id: "wall", name: "Everyone (a wall)", reads: null, n: 511, w: 4202496, shared: "no", built: true,
+    text: "Every cell reads every other cell, each connection its own weight. It can see anything, but has millions of weights and no sharing: on flat boards bigger than 8×8 walls never learned Life."},
+  {id: "hub", name: "Hub + local cubes", reads: () => CUBE, n: "26 + hub", w: 464, shared: "yes", built: false,
+    text: "Your idea: each cell reads its local cube and one hub above the volume. The hub is the average of every cell, so news from anywhere reaches every cell through one shared connection (16 more weights). Almost free in weights. It would help rules that depend on the whole volume (\"too crowded overall\", \"an odd total\"), which no small cube can see; for a purely local rule like 3D Life it should add nothing."},
+];
+function inGrid(z, y, x) { return z >= 0 && y >= 0 && x >= 0 && z < 5 && y < 5 && x < 5; }
+function project(p, W, H) {
+  const [x0, y0, z0] = p, cyw = Math.cos(V.yaw), syw = Math.sin(V.yaw), cp = Math.cos(V.pitch), sp = Math.sin(V.pitch);
+  const x1 = x0 * cyw - z0 * syw, z1 = x0 * syw + z0 * cyw;
+  const y2 = y0 * cp - z1 * sp, z2 = y0 * sp + z1 * cp;
+  const s = Math.min(W, H) / 8.2, f = 14 / (14 + z2);
+  return [W / 2 + x1 * s * f, H * 0.56 - y2 * s * f, z2, f];
+}
+function draw3d() {
+  const el = $("view3d"), W = el.clientWidth, H = el.clientHeight;
+  if (!W) return;
+  const P = i => project(world(i), W, H);
+  let lines = "", nodes = [];
+  // The volume's frame.
+  const corners = [];
+  for (const a of [-2.4, 2.4]) for (const b of [-2.4, 2.4]) for (const c of [-2.4, 2.4]) corners.push([a, b, c]);
+  for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) {
+    const d = corners[i].filter((v, k) => v !== corners[j][k]).length;
+    if (d !== 1) continue;
+    const a = project(corners[i], W, H), b = project(corners[j], W, H);
+    lines += `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" stroke="var(--rule)" stroke-width="1"/>`;
+  }
+  const line = (pa, pb, stroke, w, op) => `<line x1="${pa[0].toFixed(1)}" y1="${pa[1].toFixed(1)}" x2="${pb[0].toFixed(1)}" y2="${pb[1].toFixed(1)}" stroke="${stroke}" stroke-width="${w}" opacity="${op}"/>`;
+  if (V.what === "conn") {
+    const m = MODES.find(m => m.id === V.mode), s = V.sel, read = new Set();
+    if (m.reads) for (const [dz, dy, dx] of m.reads()) {
+      const z = cz(s) + dz, y = cy(s) + dy, x = cx(s) + dx;
+      if (inGrid(z, y, x)) read.add((z * 5 + y) * 5 + x);
+    } else for (let i = 0; i < 125; i++) if (i !== s) read.add(i);
+    const ps = P(s);
+    if (m.id === "hub") {
+      const ph = project(HUB, W, H);
+      for (let i = 0; i < 125; i++) if (i !== s) lines += line(P(i), ph, "var(--mute)", 0.6, 0.22);
+      lines += line(ps, ph, "var(--red)", 2.5, 1);
+      nodes.push({p: ph, r: 13, fill: "var(--red)", stroke: "var(--ink)", hub: true});
+    }
+    for (const i of read) lines += line(ps, P(i), "var(--ink)", m.id === "wall" ? 0.8 : 1.8, m.id === "wall" ? 0.4 : 0.9);
+    for (let i = 0; i < 125; i++) {
+      const p = P(i), on = read.has(i);
+      nodes.push({p, i, r: (i === s ? 8 : on ? 6 : 3.2) * p[3], fill: i === s ? "var(--red)" : on ? "var(--ink)" : "var(--rule)", stroke: "none"});
+    }
+  } else if (D) {
+    const r = D.rules[V.rule];
+    for (let i = 0; i < 125; i++) {
+      const p = P(i), kept = r.read[i], need = r.needs[i], share = r.map[i];
+      const fill = i === 62 ? "var(--red)" : kept && need ? "var(--ink)" : kept ? "var(--red)" : need ? "var(--bg)" : "var(--rule)";
+      nodes.push({p, i, r: (2.5 + 8 * share) * p[3], fill, stroke: need && !kept ? "var(--red)" : "none", sw: 2.5, op: kept || need ? 1 : 0.6});
+    }
+  }
+  nodes.sort((a, b) => b.p[2] - a.p[2]);
+  const ns = nodes.map(n => n.hub
+    ? `<circle cx="${n.p[0].toFixed(1)}" cy="${n.p[1].toFixed(1)}" r="${n.r}" fill="${n.fill}" stroke="${n.stroke}" stroke-width="2"/><text x="${(n.p[0] + 18).toFixed(1)}" y="${(n.p[1] + 4).toFixed(1)}">hub: reads every cell</text>`
+    : `<circle data-i="${n.i}" cx="${n.p[0].toFixed(1)}" cy="${n.p[1].toFixed(1)}" r="${Math.max(1.5, n.r).toFixed(1)}" fill="${n.fill}" stroke="${n.stroke}" stroke-width="${n.sw || 0}" opacity="${n.op || 1}"/>`).join("");
+  const up = project([-2.4, 2.9, -2.4], W, H);
+  el.innerHTML = `<svg>${lines}${ns}<text x="${up[0].toFixed(1)}" y="${up[1].toFixed(1)}" style="fill:var(--mute)">layers stack upward</text></svg>`;
+}
+function drawV3Text() {
+  const m = MODES.find(m => m.id === V.mode);
+  $("v3mode").innerHTML = MODES.map(x => `<button data-v="${x.id}" aria-pressed="${x.id === V.mode}">${esc(x.name)}</button>`).join("");
+  $("v3text").innerHTML = esc(m.text) + (m.built ? "" : `<span class="tag">not built yet</span>`);
+  $("v3facts").innerHTML = [["Cells one cell reads", m.n], ["Weights in the block (16 channels, 8×8×8)", m.w.toLocaleString()], ["Same weights at every cell", m.shared]]
+    .map(([k, v]) => `<div><div class="mute">${k}</div><div class="num">${v}</div></div>`).join("");
+}
+function drawV3Learn() {
+  if (!D) return;
+  $("v3rule").innerHTML = D.rules.map((r, i) => `<button data-v="${i}" aria-pressed="${i === V.rule}">${esc(SHORT[i] || r.name)}</button>`).join("");
+  const r = D.rules[V.rule];
+  let extra = 0, miss = 0; r.read.forEach((v, i) => { if (v && !r.needs[i]) extra++; if (!v && r.needs[i]) miss++; });
+  $("v3ltext").textContent = `Dot size is how much weight the trained 5×5×5 put on each cell. ${r.needs.filter(Boolean).length} cells are the rule's own (the cell and its ${SHORT[V.rule] === "3D Life" ? "26 neighbours" : SHORT[V.rule].replace(" only", "")}); it kept ${r.read.filter(Boolean).length}, ${extra} extra, ${miss} missed. Turn it to see the shape from every side.`;
+}
+$("v3what").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; V.what = b.dataset.v; for (const x of $("v3what").children) x.setAttribute("aria-pressed", x === b); $("v3conn").hidden = V.what !== "conn"; $("v3learn").hidden = V.what === "conn"; drawV3Learn(); draw3d(); });
+$("v3mode").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; V.mode = b.dataset.v; drawV3Text(); draw3d(); });
+$("v3rule").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; V.rule = +b.dataset.v; drawV3Learn(); draw3d(); });
+{
+  const el = $("view3d");
+  let drag = null;
+  el.addEventListener("pointerdown", e => { drag = {x: e.clientX, y: e.clientY, yaw: V.yaw, pitch: V.pitch, moved: false}; V.auto = false; el.setPointerCapture(e.pointerId); });
+  el.addEventListener("pointermove", e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+    V.yaw = drag.yaw + dx * 0.01; V.pitch = Math.max(-1.4, Math.min(1.4, drag.pitch + dy * 0.01)); draw3d();
+  });
+  el.addEventListener("pointerup", e => {
+    if (drag && !drag.moved && V.what === "conn") {
+      // Nearest cell to the click, on screen.
+      const r = el.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+      let best = -1, bd = 1e9;
+      for (let i = 0; i < 125; i++) { const p = project(world(i), r.width, r.height); const d = (p[0] - mx) ** 2 + (p[1] - my) ** 2 - p[2] * 4; if (d < bd) { bd = d; best = i; } }
+      if (best >= 0 && bd < 400) { V.sel = best; draw3d(); }
+    }
+    drag = null;
+  });
+  const spin = () => { if (V.auto) { V.yaw += 0.004; draw3d(); requestAnimationFrame(spin); } };
+  requestAnimationFrame(spin);
+  const ro3 = new ResizeObserver(draw3d); ro3.observe(el);
+}
+drawV3Text();
+
 fetch("volumes.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
-  D = d; drawMatrix(); drawPicker(); drawSlices(); drawStacks();
+  D = d; drawMatrix(); drawPicker(); drawSlices(); drawStacks(); drawV3Learn(); draw3d();
   $("foot").insertAdjacentText("beforeend", ` Window results: ${d.date}, commit ${d.commit}${d.dirty ? " (uncommitted changes)" : ""}.`);
 }).catch(err => { $("mxnote").textContent = "Could not load volumes.json (" + err.message + "): run zig-out/bin/volwindow and publish it beside this page."; });
 }
