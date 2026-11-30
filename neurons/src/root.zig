@@ -25,6 +25,7 @@ pub const challenges = @import("challenges.zig");
 pub const checkable = @import("checkable.zig");
 pub const volumes = @import("volumes.zig");
 pub const timestack = @import("timestack.zig");
+pub const lifefill = @import("lifefill.zig");
 pub const assemble = @import("assemble.zig");
 pub const conv = @import("conv.zig");
 pub const runner = @import("runner.zig");
@@ -38,6 +39,7 @@ test {
     _ = checkable;
     _ = volumes;
     _ = timestack;
+    _ = lifefill;
     _ = data;
     _ = fit;
     _ = targets;

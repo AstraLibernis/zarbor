@@ -12,6 +12,18 @@ cite "docs/PLAN.md" with a section or milestone name (N1, D3, H2, "What
 fills the card", ...) mean that file. A new idea starts a new section
 here: phases with a check that says each is done, then the build.
 
+## Open: a network with a goal in Life (2026-11-30)
+
+Owner: "Give it a goal of finding which cell shape fills the most"; a
+shape is a starting pattern in a 5x5 box on an empty board, "fills" is the
+live cells at the end of a fixed run (both chosen by the owner).
+
+| # | What | Done when | Status |
+| --- | --- | --- | --- |
+| G1 | The exact truth: every one of the 2^25 starting shapes run forward (bit-parallel Life, 64x64 board, dead past the edge), its live cells at the end | the fast step equals `challenges.lifeStep` cell for cell; block 4, blinker 3, glider 5; the best shapes listed | |
+| G2 | The goal under a budget: the network learns to predict a shape's fill from the shapes simulated so far, picks which to simulate next, repeats; against random picking with the same budget | best shape found and how many of the true top 100, both ways, several runs | |
+| G3 | A page: the winners growing, what guided the network | published | |
+
 ## What was built (all in the archive)
 
 | Milestones | What | Result |
