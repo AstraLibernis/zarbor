@@ -323,9 +323,25 @@ and cabins fit whole; 1,172 passengers have surnames shared by more than 8
 - What the hub is good for: telling whether a chosen group matters. A
   knock-out near zero, or a random control level with the real key, says
   the grouping carries no signal; that is a finding in itself.
-- Kaggle submissions not made: the hub does not change the network, and
-  `hubgroups submit=` is still Titanic-only (Ticket key, a numeric
-  PassengerId; Spaceship's ids are text such as `0013_01`). Open if wanted.
+- Kaggle (2026-12-01, owner: "Send a NN submission and compare"): models
+  trained on every training row, files in
+  `kaggle/work/spaceship-titanic/submissions/`:
+
+  | Submission | Cross-validated | Public score |
+  | --- | ---: | ---: |
+  | zneuro 2 x 64, raw columns, 3 starts averaged (`zneuro train --seed 1/2/3`, ref 59219285) | 80.64 | **0.80313** |
+  | zarbor gbdt, hand features + tune (ref 59219295) | 80.90 | 0.79892 |
+  | owner's best before (2025-12-22, ref 49266375) | | 0.80453 |
+
+  The public board scores about half the 4,277 test rows (~1 point of
+  noise): the network's 0.42 lead over gbdt is a tie, as in cross-
+  validation. Both sit with the owner's earlier eight submissions
+  (0.799-0.805). One net trained with `--ensemble 3` leaned to False
+  (44.9% True on its own training rows; all three nets share one
+  held-back tenth and stopped at step 600), so three separate trains
+  were averaged instead, as cross-validation did. zarbor writes text ids
+  such as `0013_01` as numbers (1301): the files were joined to the real
+  ids by row order.
 
 ## Boosted networks: is there a pattern in what the network gets wrong? (2026-12-01)
 
