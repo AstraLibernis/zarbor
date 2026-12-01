@@ -504,7 +504,7 @@ Only out-of-fold rows: on training rows the mistakes are memorised away.
 | X1 | `src/errors.zig` (std only): keys per row from columns, pairs, named keys; both measures with random controls; cells of a pair for a heatmap | tests: a weak spot planted in noise is found; pure noise gives no z above 4 over many groupings; exact sums on a small hand example | done 2026-12-01: 5 tests (planted groups of 4, correlation ~0.2: z > 6; 50 unrelated groupings: all |z| < 4.5); the bin test caught an empty first cell when most values tie at the minimum (spending columns), fixed |
 | X2 | `zneuro errors RECORD...`: reads run records (their predictions and the data file they name), merges fold seeds, ranks groupings by the lowest z over the records with the size beside it, writes `errors.csv` | reproduces the prototypes: Titanic Ticket on top; Spaceship CabinNum x Side on top for the plain net, nothing solid for Fourier 4 | done 2026-12-01, below |
 | X3 | Always on: `tablecv` and `hubgroups` write `errors.csv` into each record and print the top 5; `--no-errors` off | a normal run shows its weak spots with no extra command | done 2026-12-01, below |
-| X4 | Heatmap page from `errors.csv` (column x column, how much worse than average) | owner reads it | |
+| X4 | Heatmap page from `errors.csv` (column x column, how much worse than average) | owner reads it | built 2026-12-01 (`page=FILE.html`, template `src/errors_page.html`): Titanic https://claude.ai/artifact/Sj2aZxQZP7jd2E1nh7MRZ5, Spaceship https://claude.ai/artifact/9oVybwKWM4mmAFUNhApX27; fixed colour scale 0-10% so pages compare; owner's read pending |
 
 Not in scope: mixings beyond pairs; acting on the findings (the owner
 chooses a hub or an encoding); zarbor's copy (later, by import).
