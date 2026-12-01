@@ -311,7 +311,7 @@ on, measured **out of sample** first. A hundred records from both tools read as 
 
 ---
 
-## 8. One model-training family: base, trees, nets, compare (2026-12-01)
+## 8. One model-training family: base, trees, neurons, compare (2026-12-01)
 
 Owner (after an audit of zneuro and its use of zarbor): "Split all the
 shared base items off as their own modules. The engines are individual to
@@ -319,7 +319,8 @@ their tasks." Then: "I'd think of having zneuro listed under or next to
 zarbor as a part of the same 'model training' network. They all kind of
 process the same things. And ideally you would always compare them to
 each other, not one on its own." Chosen by the owner: **one repository,
-zarbor grown into it**; zneuro moves in with its whole history.
+zarbor grown into it**; zneuro moves in with its whole history, as
+`neurons` (owner's name for the network engine).
 
 Trees and networks share nothing inside the model; they share everything
 around it: reading a table, dealing folds, run records, SHAP and
@@ -334,10 +335,10 @@ Layout (packages; each arrow is a path dependency inside the repository):
 | --- | --- | --- |
 | base | `src/base/`, each module exported by name from the root `build.zig` | std |
 | trees | the root package as today (`src/`); still exports module `zarbor`, so zscour and zvklab (pinned to older commits) keep working | base |
-| nets | `nets/` (today's zneuro, own `build.zig` and `build.zig.zon`) | the root package (base), zstrata |
-| compare | `compare/` (new) | the root package, nets |
+| neurons | `neurons/` (today's zneuro, own `build.zig` and `build.zig.zon`) | the root package (base), zstrata |
+| compare | `compare/` (new) | the root package, neurons |
 
-The root never depends on nets, so building trees fetches no GPU stack.
+The root never depends on neurons, so building trees fetches no GPU stack.
 
 Base modules:
 
@@ -353,18 +354,18 @@ Base modules:
 
 The engines: trees (booster, forest, linear, tree, split, hist, cv's
 training part, tune, explain's TreeSHAP) in the root; networks, their
-table encoding, hubs and `runrec`'s network side in `nets/`.
+table encoding, hubs and `runrec`'s network side in `neurons/`.
 
 | # | What | Done when | Status |
 | --- | --- | --- | --- |
-| F1 | zneuro into `nets/` with its history (`git subtree add`); its zarbor dependency becomes the path `..` | `git log -- nets/` shows zneuro's commits; nets' tests pass and every experiment builds from `nets/`; root tests unchanged | |
-| F2 | Base: `src/base/` with `pool`, `csv`, `folds`, `record` (+ reader), `inspect`, `errors`, `errmap` as named modules; trees and nets import them by name and their copies go | all tests and golden tests pass; `zarbor cv` on a fixed file prints the same numbers; `errmap` on the archived Titanic and Spaceship records gives today's report; each base file imports only std and base modules (a build step checks) | |
+| F1 | zneuro into `neurons/` with its history (`git subtree add`); its zarbor dependency becomes the path `..` | `git log -- neurons/` shows zneuro's commits; neurons' tests pass and every experiment builds from `neurons/`; root tests unchanged | |
+| F2 | Base: `src/base/` with `pool`, `csv`, `folds`, `record` (+ reader), `inspect`, `errors`, `errmap` as named modules; trees and neurons import them by name and their copies go | all tests and golden tests pass; `zarbor cv` on a fixed file prints the same numbers; `errmap` on the archived Titanic and Spaceship records gives today's report; each base file imports only std and base modules (a build step checks) | |
 | F3 | Compare: one command runs every engine (gbdt, forest, network) on the same table and fold seeds: scoreboard (score per seed, spread, gap against the noise floor, how often they agree), an error map per engine, one page | on the archived Spaceship table it reproduces the S1 table of zneuro's plan without hand work | |
-| F4 | nets inside (the audit, 2026-12-01): one table cross-validation harness in the library (today in the `tablecv` experiment, a second loop in `hubgroups`) with one option parser; `hubgroups` keys from `errors`; folders `src/net`, `src/train`, `src/tables`, `src/problems`, `src/cli`; no import cycles (challenges with checkable, volumes, timestack; gradients with matrix); `cli_train` split per command | identical scores on a fixed table and seed; tests and every experiment build; no cycles | |
-| F5 | One README for the family (base, trees, nets, compare; the engines' guides as sections); the zneuro GitHub repository archived with a pointer here (owner confirms that step) | a reader finds every command from the top README | |
+| F4 | neurons inside (the audit, 2026-12-01): one table cross-validation harness in the library (today in the `tablecv` experiment, a second loop in `hubgroups`) with one option parser; `hubgroups` keys from `errors`; folders `src/net`, `src/train`, `src/tables`, `src/problems`, `src/cli`; no import cycles (challenges with checkable, volumes, timestack; gradients with matrix); `cli_train` split per command | identical scores on a fixed table and seed; tests and every experiment build; no cycles | |
+| F5 | One README for the family (base, trees, neurons, compare; the engines' guides as sections); the zneuro GitHub repository archived with a pointer here (owner confirms that step) | a reader finds every command from the top README | |
 
 Not in this section: behaviour changes of any kind; one thread pool for
-both (nets also uses zstrata's; later); `zarbor runs` (R5, which F2's
+both (neurons also uses zstrata's; later); `zarbor runs` (R5, which F2's
 reader makes easier).
 
 ---
