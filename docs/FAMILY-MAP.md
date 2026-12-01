@@ -124,6 +124,61 @@ identical; nothing changes behaviour.
 | F4 | neurons inside (the audit of 2026-12-01: harness, keys, folders, cycles, CLI per command) | identical scores; no import cycles |
 | F5 | the family CLI (D2), one README, one PLAN (D7), version (D8); the zneuro and zscour GitHub repositories archived with a pointer (owner confirms) | every command reachable from the top README |
 
+## The router, one build, and no data in git (owner, 2026-12-01, after F1)
+
+Owner: "We need an env or variables page that handles routing and calling shared files. So
+that everything knows where everything goes and it's just 1 file to manage." Then: "It may
+also contain other data files, other modules (if we use 3rd party). It's the all purpose
+router. But it should not have any passwords, tokens, or personally identifiable info."
+And: "be sure any actual data or csvs or submissions are gitignored. It may show our program
+where they all sit (ideally in a zarbor controlled folder path), but it should not contain
+actual git uploaded data. Only code and readmes (documents) tied to the program get
+uploaded."
+
+**`router.zig`** at the root, read by the build and importable by code (`@import("router")`):
+
+| Section | Holds |
+| --- | --- |
+| modules | every module of ours: name, file, which modules it may use |
+| third party | every outside dependency: what, version, pinned or vendored, who may use it (zstrata, zsift, the Vulkan bindings) |
+| repo files | non-Zig files the code reads that are code: shaders, the error-page template |
+| locations | where data lives outside the repository, relative to the home directory, each overridable by an environment variable (`ZARBOR_DATA` for the root) |
+
+Never in it: passwords, tokens, keys, email addresses, user names, absolute home paths. A
+secret is named only by the environment variable that points to it (`ZKAGGLE_TOKEN_FILE`).
+`zig build check` enforces this, the "import by name only" rule and the "no data in git" rule.
+
+**One package.** One `build.zig` and one `build.zig.zon` at the root; neurons, audit and
+compare are modules of it built from the router; zstrata is a lazy dependency, fetched only
+when neurons or audit are built, in one version for every part. The steps of the old
+neurons and audit build files keep their names behind a part prefix
+(`zig build neurons-capability`, `audit-test`, ...).
+
+**The data folder, `~/workspace/zarbor-data/`** (owner's choice; outside the repository
+because zkaggle refuses to download into a git repository; never a git repository itself):
+
+| Folder | Holds | Today |
+| --- | --- | --- |
+| `competitions/` | competitions as Kaggle gives them | `~/workspace/kaggle/competitions` (empty) |
+| `work/` | prepared tables, models, submissions per competition | `~/workspace/kaggle/work` (empty) |
+| `runs/` | run records | `runs/` beside each tool's work |
+| `results/` | measurement histories, bench results, the data behind the result pages | `neurons/docs/history/*.tsv`, `bench/*.tsv`, `bench/arena/scoreboard.*`, `fig_light.png`, `neurons/docs/view/*.json` (in git today) |
+| `fixtures/` | the golden test's data and its 72 expected outputs | `test/golden/titanic3.csv`, `test/golden/expected/` (in git today) |
+| `archive/` | packed old work | `~/workspace/archive` |
+
+Owner's choices for what leaves git: the golden test's data **and** its expected outputs
+(a fresh clone cannot run `zig build golden` until `fixtures/` is filled; the router records
+each file's sha256 so the test refuses a wrong one); every results file. Stays in git: code
+(Zig, shaders, the page template), the pages themselves (`docs/view/*.html`, which load their
+data from `results/`), documents. Files leave git's tracking going forward; older commits
+still hold them (rewriting history is possible but irreversible: not done unless asked).
+
+| Step | What | Done when |
+| --- | --- | --- |
+| F2.0a | `router.zig` (four sections), every part built from it, one package, lazy zstrata (one version) | every test, golden, capability and the F1 identical-output checks pass |
+| F2.0b | data out of git into `~/workspace/zarbor-data/` (moved, not deleted); `.gitignore` keeps data out; tools write results through the router | `git ls-files` holds only code and documents (a check step fails on a data file); golden passes reading `fixtures/`; pages render from `results/` |
+| F2.0c | `zig build check`: imports by name only, router free of secrets and absolute home paths, no data tracked | it catches a planted path import, a planted fake token and a planted CSV (each tested once) |
+
 ## How F2 has to be done (worked out 2026-12-01, after F1)
 
 A Zig source file can belong to only one module. So a base file cannot stay a plain

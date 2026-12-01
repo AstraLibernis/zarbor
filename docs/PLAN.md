@@ -371,6 +371,7 @@ table holds the status only.
 | --- | --- | --- |
 | F0 | The map; the owner's decisions D1-D4 | done 2026-12-01: zscour relicensed to LGPL (D1), one binary per part with one argument style (D2), pool and sort by measurement (D3), metrics into base (D4); D5-D9 wait |
 | F1 | zneuro into `neurons/`, zscour into `audit/`, with their history | done 2026-12-01 on branch `family-f1` (not yet in main; owner to review): histories kept (`git log -- neurons/` 102 commits, `-- audit/` 18, rewritten copies by git-filter-repo, sources untouched); both depend on the root by path; audit relicensed LGPL (18 SPDX headers, COPYING.LESSER, README, prior-art). Identical output: audit's text and HTML reports byte-identical to zscour's on two Spaceship tables (adversarial validation included); neurons' tablecv (plain, Fourier 4), hubgroups, and errors report, errors.csv, page, predictions, SHAP, weights, features identical to zneuro's (run ids aside); root tests, golden 72/72, neurons tests, every experiment, capability, audit tests all pass |
+| F2.0 | the router (`router.zig`), one package with lazy zstrata, data out of git into `~/workspace/zarbor-data/`, `zig build check` (map: "The router, one build, and no data in git") | |
 | F2 | base modules; the duplicates removed | |
 | F3 | compare | |
 | F4 | neurons inside (harness, keys, folders, cycles, CLI per command) | |
