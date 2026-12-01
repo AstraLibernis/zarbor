@@ -311,6 +311,48 @@ on, measured **out of sample** first. A hundred records from both tools read as 
 
 ---
 
+## 8. Shared base modules; trees and networks as engines (2026-12-01)
+
+Owner (after an audit of zneuro and its use of zarbor): "Split all the
+shared base items off as their own modules. The engines are individual to
+their tasks." Trees (zarbor) and networks (zneuro) share nothing inside the
+model; they share everything around it: reading a table, dealing folds,
+run records, SHAP and permutation, the error map, a thread pool. Those
+become named modules in this repository, each importing only `std` and
+other base modules, so each engine imports exactly what it uses and a
+record, a fold split or an error map is the same whichever engine made it.
+Chosen over splitting the projects (copies that drift) and over merging
+them (two histories, and the GPU stack forced on tree users).
+
+Base modules (`src/base/`, each exported by name from `build.zig`):
+
+| Module | From | Imports |
+| --- | --- | --- |
+| `pool` | `src/pool.zig` | std |
+| `csv` | `src/csv.zig` + `vendor/zsift` | pool |
+| `folds` | `assignFolds` out of `src/cv.zig` (the rest of cv is the tree engine's) | std |
+| `record` | `src/record.zig`, plus a reader (today only in zneuro's errors_records) | csv |
+| `inspect` | `src/inspect.zig` | std |
+| `errors` | zneuro `src/errors.zig` (groupings of out-of-fold mistakes: z, explains) | std |
+| `errmap` | zneuro `src/errors_records.zig` + `errors_page.html` (report, errors.csv, heatmap page from records) | csv, record, errors |
+
+The engines stay where they are: trees (booster, forest, linear, tree,
+split, hist, cv's training part, tune, explain's TreeSHAP) here; networks,
+their table encoding, hubs and `runrec`'s network side in zneuro.
+
+| # | What | Done when | Status |
+| --- | --- | --- | --- |
+| B1 | zarbor: `src/base/` with `pool`, `csv`, `folds`, `record`, `inspect` as named modules; the tree engine imports them by name; `zarbor` still re-exports them, so nothing that uses it breaks | all tests and golden tests pass; `zarbor cv` on a fixed file prints the same numbers before and after; each base file imports only std and base modules (checked by a test or build step) | |
+| B2 | `errors` and `errmap` move here from zneuro; the record reader joins `record` | their tests move and pass; `errmap` on the archived Titanic and Spaceship records gives the same report as zneuro's does today | |
+| B3 | zneuro imports the base modules from its zarbor dependency by name, deletes its copies, bumps the pin | zneuro tests pass; `zneuro errors`, `tablecv` and `hubgroups` give identical output on a fixed table and seed | |
+| B4 | zneuro inside (the audit, 2026-12-01): one table cross-validation harness in the library (today in the `tablecv` experiment, a second loop in `hubgroups`) with one option parser; `hubgroups` keys from `errors`; folders `src/net`, `src/train`, `src/tables`, `src/problems`, `src/cli`; no import cycles (challenges with checkable, volumes, timestack; gradients with matrix); `cli_train` split per command | identical scores on a fixed table and seed; tests and every experiment build; no cycles | |
+
+Not in this section: behaviour changes of any kind; one thread pool for
+both (zneuro also uses zstrata's; later); `zarbor runs` (R5, which B2's
+reader makes easier).
+
+---
+
 ## Out of scope: use a big library for these
 
 | Feature | Why not | Use instead |
