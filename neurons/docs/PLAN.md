@@ -668,6 +668,17 @@ The short form; the archive has the measurements behind each.
 - Retrained on an exactly right flat shape, some random rules score
   below the 5x5 they were read from (V1; one seed).
 
+## Shared base, networks as one engine (2026-12-01)
+
+The owner chose, after an audit: everything model-agnostic (table
+reading, folds, run records, SHAP and permutation, the error map, a
+thread pool) becomes named base modules in zarbor's repository; trees and
+networks are engines that import them. The plan and its phases are in
+zarbor's docs/PLAN.md section 8 (B1-B4); B3 and B4 change this
+repository: `src/errors.zig` and `src/errors_records.zig` move to the
+base, and the table harness, keys, folders, import cycles and
+`cli_train` are reorganised here.
+
 ## How results are kept
 
 Every experiment appends to `docs/history/NAME.tsv` (date, commit, whether
