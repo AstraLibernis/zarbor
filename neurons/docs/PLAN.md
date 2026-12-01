@@ -673,3 +673,14 @@ The short form; the archive has the measurements behind each.
 Every experiment appends to `docs/history/NAME.tsv` (date, commit, whether
 the tree had changes). The pages under `docs/view` read json written by
 the experiments (`patchview`, `volwindow`, `volhub`, `timestack`).
+
+Titanic and Spaceship Titanic are closed (owner, 2026-12-01: "bin the
+titanic data sets and submissions"). Every `kaggle/work/titanic/...` and
+`kaggle/work/spaceship-titanic/...` path above (records, prepared tables,
+models, submission files, error pages) is now inside
+`~/workspace/archive/kaggle-titanic-work-2026-12-01.tar.zst`; the
+competition copies were deleted (`zkaggle competitions pull` brings them
+back). The results stay in this file. Declined the same day: a generator
+of planted answers for testing the error map ("pitting a NN vs a
+generator"); the knock-out calibration (hide a real column, see whether
+the map finds it) was proposed instead and not taken up.
