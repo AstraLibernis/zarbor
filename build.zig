@@ -88,8 +88,17 @@ pub fn build(b: *std.Build) void {
     b.step("golden", "Compare CLI output with the fixtures' expected outputs (-- --update to re-baseline)")
         .dependOn(&run_golden.step);
 
-    // Compile everything without running it, so no file escapes the compiler.
-    const check = b.step("check", "Compile every artifact, test and benchmark");
+    // Compile everything without running it, so no file escapes the compiler; and check the
+    // family's three rules (tools/rules.zig: imports by name across parts, no secrets in
+    // router.zig, no data in git).
+    const check = b.step("check", "Compile every artifact, test and benchmark; check the family's rules");
+    const rules_mod = b.createModule(.{ .root_source_file = b.path(router.family_tools.rules), .target = b.graph.host, .optimize = .Debug });
+    const run_rules = b.addRunArtifact(b.addExecutable(.{ .name = "rules", .root_module = rules_mod }));
+    run_rules.setCwd(b.path("."));
+    run_rules.has_side_effects = true;
+    b.step("rules", "Check the family's rules: imports by name across parts, router free of secrets, no data in git").dependOn(&run_rules.step);
+    check.dependOn(&run_rules.step);
+    check.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = rules_mod })).step);
     check.dependOn(&exe.step);
     check.dependOn(&tests.step);
     check.dependOn(&golden.step);

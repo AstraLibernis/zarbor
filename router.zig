@@ -74,6 +74,12 @@ pub const programs = [_]Program{
     .{ .part = "audit", .binary = "zscour", .root = "audit/src/main.zig" },
 };
 
+/// Tools of the whole family (not of one part). `rules`: the family's three rules, run by
+/// `zig build check` and `zig build rules`.
+pub const family_tools = .{
+    .rules = "tools/rules.zig",
+};
+
 /// Code we did not write.
 pub const ThirdParty = struct {
     name: []const u8,
