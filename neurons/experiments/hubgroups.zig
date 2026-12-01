@@ -98,25 +98,43 @@ pub fn groupsOf(gpa: Allocator, f: *const tb.Frame, key: Key, seed: u64) ![]i32 
 
 /// Rows with the same text in column `c` (up to `stop`, if given) share an id; empty fields none.
 fn idsByText(gpa: Allocator, f: *const tb.Frame, c: usize, g: []i32, stop: ?u8) !void {
-    var ids: std.array_hash_map.String(i32) = .empty;
+    var ids: TextIds = .{};
     defer ids.deinit(gpa);
-    var text_buf: [64]u8 = undefined;
-    for (g, 0..) |*out, r| {
-        const v = f.values[c][r];
-        if (std.math.isNan(v)) continue;
-        var text: []const u8 = if (f.kinds[c] == .categorical)
-            f.levels[c][@intFromFloat(v)] // zsnag:ok: a categorical value is its level's index
-        else
-            try std.mem.print(&text_buf, "{d}", .{v});
-        if (stop) |s| if (std.mem.findScalar(u8, text, s)) |at| {
-            text = text[0..at];
-        };
-        if (text.len == 0) continue;
-        const e = try ids.getOrPut(gpa, text);
-        if (!e.found_existing) e.value_ptr.* = @intCast(ids.count() - 1);
-        out.* = e.value_ptr.*;
-    }
+    try ids.assign(gpa, f, c, g, stop);
 }
+
+/// Group ids by text, shared across frames: the same text in two files is one group.
+pub const TextIds = struct {
+    map: std.array_hash_map.String(i32) = .empty,
+
+    pub fn deinit(t: *TextIds, gpa: Allocator) void {
+        for (t.map.keys()) |k| gpa.free(k);
+        t.map.deinit(gpa);
+    }
+
+    pub fn assign(t: *TextIds, gpa: Allocator, f: *const tb.Frame, c: usize, g: []i32, stop: ?u8) !void {
+        var text_buf: [64]u8 = undefined;
+        for (g, 0..) |*out, r| {
+            const v = f.values[c][r];
+            if (std.math.isNan(v)) continue;
+            var text: []const u8 = if (f.kinds[c] == .categorical)
+                f.levels[c][@intFromFloat(v)] // zsnag:ok: a categorical value is its level's index
+            else
+                try std.mem.print(&text_buf, "{d}", .{v});
+            if (stop) |s| if (std.mem.findScalar(u8, text, s)) |at| {
+                text = text[0..at];
+            };
+            if (text.len == 0) continue;
+            const e = try t.map.getOrPut(gpa, text);
+            if (!e.found_existing) {
+                // Own the key: `text` may be a buffer the next row overwrites.
+                e.key_ptr.* = try gpa.dupe(u8, text);
+                e.value_ptr.* = @intCast(t.map.count() - 1);
+            }
+            out.* = e.value_ptr.*;
+        }
+    }
+};
 
 /// Each row's other group members, in row order, at most `max_cells - 1`. Caller frees with
 /// `freeMembers`.
@@ -400,6 +418,111 @@ fn featureRow(t: *record.Table, column: []const u8, measure: []const u8, ms: [2]
     try t.end();
 }
 
+/// A Kaggle submission: trained on every row of the training file, the test passengers
+/// predicted. Groups by ticket across both files: a test passenger's board holds the training
+/// passengers on their ticket (fates shown, with `fates`) and other test passengers (features
+/// only), as a held-out passenger's did in cross-validation. The starts' chances are averaged.
+fn submit(gpa: Allocator, io: std.Io, out: *std.Io.Writer, train_path: []const u8, label: []const u8, test_path: []const u8, out_path: []const u8, arch: Arch, mode: Mode, n_starts: usize, pool: *zn.cpu.Pool) !void {
+    var ftr = try tb.readFile(gpa, io, train_path, null);
+    defer ftr.deinit();
+    var fte = try tb.readFile(gpa, io, test_path, null);
+    defer fte.deinit();
+    const ntr = ftr.n_rows;
+    const nte = fte.n_rows;
+    const n = ntr + nte;
+    const rows_tr = try tb.allRows(gpa, ntr);
+    defer gpa.free(rows_tr);
+    const rows_te = try tb.allRows(gpa, nte);
+    defer gpa.free(rows_te);
+    var t = try tb.Table.fit(gpa, &ftr, rows_tr, .{ .label = label, .max_levels = 255 });
+    defer t.deinit(gpa);
+    if (t.outputs() != 2) return error.TwoClassesOnly;
+    const w = t.width();
+    const c = w + 3;
+    const per = max_cells * c;
+    const x = try gpa.alloc(f32, n * w);
+    defer gpa.free(x);
+    try t.apply(gpa, &ftr, rows_tr, x[0 .. ntr * w]);
+    try t.apply(gpa, &fte, rows_te, x[ntr * w ..]);
+    const y = try gpa.alloc(f32, ntr * 2);
+    defer gpa.free(y);
+    try t.targets(gpa, &ftr, rows_tr, y);
+    const hi: usize = if (std.mem.lessThan(u8, t.classes[0], t.classes[1])) 1 else 0;
+    const survived = try gpa.alloc(bool, n);
+    defer gpa.free(survived);
+    const known = try gpa.alloc(bool, n);
+    defer gpa.free(known);
+    for (survived, known, 0..) |*s, *kn, r| {
+        kn.* = r < ntr;
+        s.* = r < ntr and y[r * 2 + hi] > 0.5;
+    }
+    // Ticket groups over both files.
+    const g = try gpa.alloc(i32, n);
+    defer gpa.free(g);
+    @memset(g, -1);
+    var ids: TextIds = .{};
+    defer ids.deinit(gpa);
+    try ids.assign(gpa, &ftr, ftr.columnIndex("Ticket") orelse return error.NoGroupColumn, g[0..ntr], null);
+    try ids.assign(gpa, &fte, fte.columnIndex("Ticket") orelse return error.NoGroupColumn, g[ntr..], null);
+    const members = try membersOf(gpa, g);
+    defer freeMembers(gpa, members);
+    var linked: usize = 0;
+    for (members[ntr..]) |m| {
+        for (m) |o| if (o < ntr) {
+            linked += 1;
+            break;
+        };
+    }
+
+    const xt = try gpa.alloc(f32, ntr * per);
+    defer gpa.free(xt);
+    boards(x, w, members, survived, known, mode, rows_tr, xt);
+    const yt = try gpa.alloc(f32, ntr * 2 * max_cells);
+    defer gpa.free(yt);
+    @memset(yt, 0);
+    for (0..ntr) |i| @memcpy(yt[i * 2 * max_cells ..][0..2], y[i * 2 ..][0..2]);
+    const test_rows = try gpa.alloc(u32, nte);
+    defer gpa.free(test_rows);
+    for (test_rows, 0..) |*r, i| r.* = @intCast(ntr + i);
+    const xs = try gpa.alloc(f32, nte * per);
+    defer gpa.free(xs);
+    boards(x, w, members, survived, known, mode, test_rows, xs);
+
+    var groups: [max_cells]zn.spec.Group = undefined;
+    for (&groups, 0..) |*gr, i| gr.* = .{ .start = @intCast(2 * i), .len = 2 };
+    const chance = try gpa.alloc(f64, nte);
+    defer gpa.free(chance);
+    @memset(chance, 0);
+    const outp = try gpa.alloc(f32, nte * 2 * max_cells);
+    defer gpa.free(outp);
+    for (0..n_starts) |start| {
+        var r = arch.recipe(start + 1);
+        r.grid = .{ .h = 1, .w = max_cells, .c = @intCast(c) };
+        var tr = try zn.recipe.train(gpa, io, r, .{ .softmax_groups = &groups }, xt, yt, @intCast(per), 2 * max_cells, ntr, .{ .pool = pool });
+        defer tr.deinit(gpa);
+        try tr.predict(gpa, xs, nte, outp);
+        for (chance, 0..) |*ch, i| ch.* += outp[i * 2 * max_cells + hi] / @as(f64, @floatFromInt(n_starts));
+    }
+
+    const id_col = fte.columnIndex("PassengerId") orelse return error.NoIdColumn;
+    var buf: std.ArrayList(u8) = .empty;
+    defer buf.deinit(gpa);
+    try buf.appendSlice(gpa, "PassengerId,Survived\n");
+    var lives: usize = 0;
+    for (chance, 0..) |ch, i| {
+        const s = ch >= 0.5;
+        lives += @intFromBool(s);
+        const line = try gpa.print("{d},{d}\n", .{ fte.values[id_col][i], @intFromBool(s) });
+        defer gpa.free(line);
+        try buf.appendSlice(gpa, line);
+    }
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = out_path, .data = buf.items });
+    try out.print("trained on {d} rows ({d} inputs per passenger, boards of {d}), {t}, {t}, {d} start{s} averaged\n{d} test passengers, {d} share a ticket with a training passenger; {d} predicted to survive\nwrote {s}\n", .{
+        ntr, w, max_cells, arch, mode, n_starts, if (n_starts == 1) "" else "s", nte, linked, lives, out_path,
+    });
+    try out.flush();
+}
+
 pub fn main(init: std.process.Init) !void {
     const gpa = std.heap.smp_allocator;
     const arena = init.arena.allocator();
@@ -411,6 +534,8 @@ pub fn main(init: std.process.Init) !void {
     var dry = false;
     var runs: ?[]const u8 = null;
     var arch: Arch = .one;
+    var test_path: ?[]const u8 = null;
+    var out_path: ?[]const u8 = null;
     var bad = args.len < 4;
     if (!bad) for (args[3..]) |a| {
         if (std.mem.eql(u8, a, "dry")) {
@@ -422,12 +547,27 @@ pub fn main(init: std.process.Init) !void {
             };
         } else if (std.mem.startsWith(u8, a, "runs=")) {
             runs = a["runs=".len..];
+        } else if (std.mem.startsWith(u8, a, "submit=")) {
+            test_path = a["submit=".len..];
+        } else if (std.mem.startsWith(u8, a, "out=")) {
+            out_path = a["out=".len..];
         } else bad = true;
     };
-    if (bad or runs == null) {
-        try out.print("usage: hubgroups TABLE.csv LABEL runs=DIR [arch=one|deep_first|deep_all] [dry]\n", .{});
+    if (bad or (runs == null and test_path == null) or (test_path != null and out_path == null)) {
+        try out.print(
+            \\usage: hubgroups TABLE.csv LABEL runs=DIR [arch=one|deep_first|deep_all] [dry]
+            \\       hubgroups TRAIN.csv LABEL submit=TEST.csv out=SUBMISSION.csv [arch=...]
+            \\         (ticket groups, members' features and fates, three starts averaged)
+            \\
+        , .{});
         try out.flush();
         std.process.exit(2);
+    }
+    if (test_path) |tp| {
+        const cores = try std.Thread.getCpuCount();
+        const pool = try zn.cpu.Pool.init(gpa, @intCast(@max(1, cores - 1)));
+        defer pool.deinit();
+        return submit(gpa, io, out, args[1], args[2], tp, out_path.?, arch, .fates, if (dry) 1 else starts, pool);
     }
     var frame = try tb.readFile(gpa, io, args[1], null);
     defer frame.deinit();

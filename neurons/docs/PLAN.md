@@ -178,6 +178,15 @@ both. Ticket group, members' features and fates, 3 starts:
 - 82.75 against 82.23 is under the folds' spread (~2.5 points) on the same
   folds: a lead, not a result.
 
+Kaggle (2026-12-01, owner: "put it into a submission and see what kaggle
+says"): `hubgroups train.csv Survived submit=test.csv out=FILE
+arch=deep_all`, trained on all 891 rows, ticket groups across both files
+(152 of 418 test passengers share a ticket with a training passenger), three
+starts averaged. Public score **0.79186** (submission 59213453), the
+owner's best on Titanic (before: 0.78947, a random forest, 2025-09). As
+expected from 82.7% cross-validated after choosing among many settings on
+the same folds.
+
 ## Shapes on a table (2026-12-01)
 
 Owner: "test all of the different shapes and 3d and all that stuff (if
