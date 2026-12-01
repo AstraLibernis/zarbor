@@ -254,3 +254,105 @@ date	commit	dirty	table	shape	start	inputs	right	fold_sd	secs
 2026-12-01 14:25 UTC	526d3ba	yes	v3-both	blocks 8, 8 on the inputs in a line, then 64	1	54	0.82043	0.01998	13.87
 2026-12-01 14:25 UTC	526d3ba	yes	v3-both	blocks 8, 8 on the inputs in a line, then 64	2	54	0.81818	0.01514	8.20
 2026-12-01 14:25 UTC	526d3ba	yes	v3-both	blocks 8, 8 on the inputs in a line, then 64	3	54	0.82492	0.01551	8.30
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	linear (no hidden layer)	1	41	0.81033	0.02192	0.19
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	linear (no hidden layer)	2	41	0.82043	0.02180	0.05
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	linear (no hidden layer)	3	41	0.81818	0.01369	0.10
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	1 x 4	1	41	0.82155	0.01549	0.20
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	1 x 4	2	41	0.82492	0.01882	0.08
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	1 x 4	3	41	0.80808	0.01884	0.09
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	1 x 16	1	41	0.81033	0.02645	0.32
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	1 x 16	2	41	0.83277	0.02866	0.16
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	1 x 16	3	41	0.82828	0.01383	0.16
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	1 x 64	1	41	0.82155	0.01330	0.78
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	1 x 64	2	41	0.82828	0.02169	0.44
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	1 x 64	3	41	0.82043	0.01868	0.44
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	1 x 256	1	41	0.82604	0.02655	2.46
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	1 x 256	2	41	0.82828	0.01951	1.47
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	1 x 256	3	41	0.81594	0.02513	1.43
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64 (default)	1	41	0.82155	0.01699	1.25
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64 (default)	2	41	0.82155	0.01876	0.80
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64 (default)	3	41	0.81930	0.03061	0.78
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 256	1	41	0.81369	0.01388	7.14
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 256	2	41	0.80920	0.02542	5.22
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 256	3	41	0.81818	0.01807	5.40
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	4 x 16 (deep, narrow)	1	41	0.81033	0.03202	0.64
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	4 x 16 (deep, narrow)	2	41	0.82043	0.00963	0.36
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	4 x 16 (deep, narrow)	3	41	0.80359	0.02592	0.37
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	4 x 64 (deep)	1	41	0.81706	0.02112	2.26
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	4 x 64 (deep)	2	41	0.81818	0.03935	1.57
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	4 x 64 (deep)	3	41	0.80696	0.01467	1.52
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	funnel 128, 32, 8	1	41	0.81706	0.01813	1.72
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	funnel 128, 32, 8	2	41	0.81930	0.01674	1.05
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	funnel 128, 32, 8	3	41	0.82155	0.00860	1.03
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, tanh	1	41	0.81818	0.02148	3.16
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, tanh	2	41	0.82267	0.00586	1.60
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, tanh	3	41	0.81257	0.03073	1.62
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, elu	1	41	0.82043	0.02892	2.61
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, elu	2	41	0.84063	0.01787	1.43
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, elu	3	41	0.82716	0.02592	1.42
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, dropout 0.3	1	41	0.82716	0.01098	1.58
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, dropout 0.3	2	41	0.82716	0.02376	1.08
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, dropout 0.3	3	41	0.82379	0.03118	1.11
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, weight decay 0.1	1	41	0.81930	0.01769	1.25
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, weight decay 0.1	2	41	0.81930	0.01498	0.76
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, weight decay 0.1	3	41	0.82267	0.02871	0.77
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, ensemble of 5	1	41	0.83053	0.01460	3.44
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, ensemble of 5	2	41	0.82492	0.01270	1.26
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, ensemble of 5	3	41	0.81930	0.02192	1.25
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, Fourier 2 bands	1	41	0.81818	0.01648	2.08
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, Fourier 2 bands	2	41	0.80135	0.01759	1.23
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, Fourier 2 bands	3	41	0.80584	0.01718	1.21
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	blocks 8, 8 on the inputs in a line, then 64	1	41	0.82828	0.01466	9.98
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	blocks 8, 8 on the inputs in a line, then 64	2	41	0.82267	0.01715	6.46
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	blocks 8, 8 on the inputs in a line, then 64	3	41	0.82716	0.02643	6.45
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	linear (no hidden layer)	1	24	0.81706	0.02710	0.18
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	linear (no hidden layer)	2	24	0.81818	0.02498	0.09
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	linear (no hidden layer)	3	24	0.82267	0.01316	0.10
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	1 x 4	1	24	0.82941	0.02493	0.23
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	1 x 4	2	24	0.83053	0.01812	0.13
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	1 x 4	3	24	0.83277	0.01229	0.17
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	1 x 16	1	24	0.82379	0.01519	0.30
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	1 x 16	2	24	0.83389	0.02524	0.16
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	1 x 16	3	24	0.82492	0.01673	0.37
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	1 x 64	1	24	0.81818	0.02111	1.52
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	1 x 64	2	24	0.82155	0.01408	0.99
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	1 x 64	3	24	0.82828	0.02370	1.10
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	1 x 256	1	24	0.81594	0.00897	2.03
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	1 x 256	2	24	0.82492	0.01778	1.17
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	1 x 256	3	24	0.81930	0.02301	1.26
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64 (default)	1	24	0.82043	0.02393	1.19
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64 (default)	2	24	0.82267	0.02687	0.83
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64 (default)	3	24	0.81930	0.02460	0.75
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 256	1	24	0.81145	0.01234	6.85
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 256	2	24	0.82828	0.02010	5.05
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 256	3	24	0.82716	0.02161	5.04
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	4 x 16 (deep, narrow)	1	24	0.81369	0.02737	0.63
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	4 x 16 (deep, narrow)	2	24	0.81145	0.02577	0.35
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	4 x 16 (deep, narrow)	3	24	0.80359	0.03370	0.36
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	4 x 64 (deep)	1	24	0.82155	0.02211	2.26
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	4 x 64 (deep)	2	24	0.82492	0.02553	1.58
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	4 x 64 (deep)	3	24	0.80920	0.01536	1.50
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	funnel 128, 32, 8	1	24	0.81033	0.01496	1.48
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	funnel 128, 32, 8	2	24	0.81481	0.02151	0.90
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	funnel 128, 32, 8	3	24	0.82043	0.01443	0.90
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, tanh	1	24	0.82941	0.01382	3.00
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, tanh	2	24	0.82604	0.01442	1.54
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, tanh	3	24	0.82155	0.02468	1.54
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, elu	1	24	0.82828	0.01058	2.46
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, elu	2	24	0.82828	0.01909	1.41
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, elu	3	24	0.82155	0.03127	1.40
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, dropout 0.3	1	24	0.82492	0.00924	1.56
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, dropout 0.3	2	24	0.82941	0.02401	1.07
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, dropout 0.3	3	24	0.82043	0.02269	1.14
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, weight decay 0.1	1	24	0.81706	0.02068	1.15
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, weight decay 0.1	2	24	0.82267	0.02753	0.77
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, weight decay 0.1	3	24	0.81818	0.02391	0.76
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, ensemble of 5	1	24	0.82155	0.02755	3.21
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, ensemble of 5	2	24	0.82828	0.02107	1.17
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, ensemble of 5	3	24	0.83277	0.01806	1.20
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, Fourier 2 bands	1	24	0.81818	0.02107	1.62
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, Fourier 2 bands	2	24	0.82043	0.01197	0.96
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, Fourier 2 bands	3	24	0.81481	0.01282	0.95
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	blocks 8, 8 on the inputs in a line, then 64	1	24	0.82155	0.01281	6.39
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	blocks 8, 8 on the inputs in a line, then 64	2	24	0.82379	0.02577	4.23
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	blocks 8, 8 on the inputs in a line, then 64	3	24	0.82604	0.01685	4.70

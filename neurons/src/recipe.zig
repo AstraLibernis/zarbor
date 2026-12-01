@@ -75,6 +75,10 @@ pub const Recipe = struct {
     /// Every block also reads a hub: the average of every cell of the grid
     /// below (spec.Conv.hub). Reference, CPU and card.
     block_hub: bool = false,
+    /// With `block_hub`: only the first N blocks read a hub (0: every block). A hub over the
+    /// inputs is an exact sum over the cells that are there (padding inputs are zero); over a
+    /// hidden layer, padding cells' outputs are not zero and enter the average.
+    hub_blocks: u32 = 0,
 };
 
 pub const Where = struct {
@@ -197,7 +201,7 @@ pub fn specFor(gpa: Allocator, r: Recipe, loss: spec_mod.Loss, n_in: u32, n_out:
             r.block_patch.conv(ch, r.block_k / 2);
         if (r.block_mask) |m| cv.mask = m;
         cv.shared = r.block_shared;
-        cv.hub = r.block_hub;
+        cv.hub = r.block_hub and (r.hub_blocks == 0 or i < r.hub_blocks);
         layers[i] = .convWith(r.grid.?, cv, r.act);
     }
     for (r.layers, r.blocks.len..) |w, i| layers[i] = .{ .width = w, .act = r.act };
@@ -350,4 +354,18 @@ test "runs: member p of a population is exactly the lone run with seed + p" {
     // The runs really were separate: they stopped at different steps.
     try std.testing.expect(differ);
     try std.testing.expectError(error.RunsAndEnsemble, train(a, std.testing.io, .{ .runs = 2, .ensemble = 2 }, .mse, &x, &y, 2, 1, rows, .{}));
+}
+
+test "hub_blocks: the hub on the first N blocks only; 0 keeps it on every block" {
+    const a = std.testing.allocator;
+    const g: spec_mod.Grid = .{ .h = 1, .w = 4, .c = 3 };
+    for ([_]struct { n: u32, want: [3]bool }{
+        .{ .n = 0, .want = .{ true, true, true } },
+        .{ .n = 1, .want = .{ true, false, false } },
+        .{ .n = 2, .want = .{ true, true, false } },
+    }) |case| {
+        const s = try specFor(a, .{ .grid = g, .blocks = &.{ 5, 5, 5 }, .layers = &.{}, .block_k = 1, .block_hub = true, .hub_blocks = case.n }, .mse, 12, 4);
+        defer a.free(s.layers);
+        for (case.want, 0..) |want, i| try std.testing.expectEqual(want, s.layers[i].conv.?.hub);
+    }
 }

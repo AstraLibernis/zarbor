@@ -105,6 +105,58 @@ The done check, every column, five parts (`tablecv ... dry`, one start):
 - `w1_abs_mean` is 2.4 to 2.6 for every column after 300 steps: the first
   layer is still mostly its random start, so `in` weights say little here.
 
+## Group hubs: a learned hub over a chosen group (2026-12-01)
+
+Owner: "I would like to implement a learned hub over specified group. It
+doesn't need to automatically attempt yet. First we test it and point at
+different groupable hub items to see what it finds." The network learns
+what to read from the group; which passengers form a group is chosen (a
+key: ticket, surname, cabin). Not in scope: the network choosing its own
+groups (attention); hubs over hidden layers (they need a masked average:
+padding cells' hidden values are not zero).
+
+Design: one board per passenger, a row of G cells (1 x G grid). Cell 0 is
+the passenger; cells 1.. are the other members of their group (at most
+G - 1), the rest padding (all zeros). Each cell: the passenger's table
+encoding, a "present" input, and "survived" / "died" inputs filled only for
+members in the training part, never for cell 0. Only cell 0 has a target
+(a zero target gives a zero gradient, so other cells cost nothing). One
+block of 1 x 1 cells with a hub over the inputs (an exact sum over the
+members: padding is zero), then a 1 x 1 output per cell. Leakage: a
+passenger's answer is never in its own board; a held-out passenger's answer
+is in no board of its fold.
+
+| # | What | Done when | Status |
+| --- | --- | --- | --- |
+| G1 | `Recipe.hub_blocks`: the hub on the first N blocks only (0: all, as before) | spec test: hub only where asked | done 2026-12-01 (test; an off-by-one mutation caught) |
+| G2 | `experiments/hubgroups.zig`: boards per fold from a group key (ticket, surname, cabin; random groups of the same sizes as the control) | tests: own answer never in own board, held-out answers in no board of their fold, padding all zero | done 2026-12-01 (a board showing its own answer is caught) |
+| G3 | Runs on Titanic, zarbor's five folds, 3 starts: keys none / ticket / surname / cabin / random, each with members' features only and with features and fates; a run record each; what it relies on (own columns shuffled; the group, the fates, each column of the members knocked out) | the table and the records; random groups gain nothing (else leakage) | done 2026-12-01, below |
+| G4 | Page: what each key finds | owner reads it | |
+
+G3, Titanic (Name and Ticket left out as inputs; one block of 32 with the
+hub, boards of 8; 3 starts, records in `~/workspace/kaggle/work/titanic/runs-hub/`):
+
+| Group | Members show | In a group | Right | Removing the group costs | Hiding fates costs |
+| --- | --- | ---: | ---: | ---: | ---: |
+| none | | 0 | 81.63% | | |
+| ticket | features | 344 | 81.78% | 2.2 pts | |
+| ticket | features and fates | 344 | 82.23% | 2.5 pts | 0.3 pts |
+| surname | features | 357 | 81.71% | 2.1 pts | |
+| surname | features and fates | 357 | 82.19% | 2.0 pts | 0.2 pts |
+| cabin | either | 103 | 81.4-81.6% | ~0 | ~0 |
+| random (control) | either | 344 | 81.3-81.4% | -0.3 to -0.6 (removing helps) | 0 |
+
+- No leakage: random groups gain nothing and are better removed.
+- Ticket and surname groups are leaned on (2-2.5 points) but add only
+  about 0.6 over no group: the group mostly replaces what the own columns
+  said. Single member columns each cost under 0.5 points (SibSp, Parch,
+  Pclass first); the rest of the group's weight is presence, i.e. group
+  size, which the hand-made TicketGroup column also gave (inferred from the
+  gap, not measured apart).
+- Fates are a small add-on: 0.2-0.3 points; on passengers in a ticket group
+  81.5% to 82.4%. One hidden block over an average of 8 cells may read them
+  weakly; a deeper read needs hubs over hidden layers (a masked average).
+
 ## Shapes on a table (2026-12-01)
 
 Owner: "test all of the different shapes and 3d and all that stuff (if

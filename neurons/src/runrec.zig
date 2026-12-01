@@ -17,8 +17,10 @@
 
 const std = @import("std");
 const zarbor = @import("zarbor");
-const record = zarbor.record;
-const inspect = zarbor.inspect;
+/// zarbor's record module: the format, the writer, `headers` (for records written by hand).
+pub const record = zarbor.record;
+/// zarbor's model-agnostic permutation importance and sampling SHAP.
+pub const inspect = zarbor.inspect;
 const table = @import("table.zig");
 const recipe = @import("recipe.zig");
 const Allocator = std.mem.Allocator;
