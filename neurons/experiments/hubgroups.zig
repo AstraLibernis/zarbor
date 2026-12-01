@@ -34,6 +34,36 @@ const starts = 3;
 const header = "date\tcommit\tdirty\ttable\tkey\tmode\tstart\tright\tright_grouped\tright_alone\tfold_sd\tsecs\n";
 const history_path = "docs/history/hubgroups.tsv";
 
+/// The network over a board. `one`: one block of 32 with a hub over the inputs (exact: padding
+/// is zero). `deep_first`: two blocks, the hub on the first only (same depth, same clean hub).
+/// `deep_all`: two blocks, both with a hub; the second averages a hidden layer, where padding
+/// cells are not zero (their output is the activation of the bias), so empty cells enter it.
+pub const Arch = enum {
+    one,
+    deep_first,
+    deep_all,
+
+    fn recipe(a: Arch, seed: u64) zn.recipe.Recipe {
+        const base: zn.recipe.Recipe = .{ .seed = seed, .layers = &.{}, .block_k = 1, .block_hub = true };
+        var r = base;
+        switch (a) {
+            .one => {
+                r.blocks = &.{32};
+                r.hub_blocks = 1;
+            },
+            .deep_first => {
+                r.blocks = &.{ 32, 32 };
+                r.hub_blocks = 1;
+            },
+            .deep_all => {
+                r.blocks = &.{ 32, 32 };
+                r.hub_blocks = 0;
+            },
+        }
+        return r;
+    }
+};
+
 pub const Key = enum { none, ticket, surname, cabin, random };
 pub const Mode = enum { features, fates };
 
@@ -380,16 +410,22 @@ pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(arena);
     var dry = false;
     var runs: ?[]const u8 = null;
+    var arch: Arch = .one;
     var bad = args.len < 4;
     if (!bad) for (args[3..]) |a| {
         if (std.mem.eql(u8, a, "dry")) {
             dry = true;
+        } else if (std.mem.startsWith(u8, a, "arch=")) {
+            arch = std.meta.stringToEnum(Arch, a["arch=".len..]) orelse {
+                bad = true;
+                continue;
+            };
         } else if (std.mem.startsWith(u8, a, "runs=")) {
             runs = a["runs=".len..];
         } else bad = true;
     };
     if (bad or runs == null) {
-        try out.print("usage: hubgroups TABLE.csv LABEL runs=DIR [dry]\n", .{});
+        try out.print("usage: hubgroups TABLE.csv LABEL runs=DIR [arch=one|deep_first|deep_all] [dry]\n", .{});
         try out.flush();
         std.process.exit(2);
     }
@@ -426,11 +462,11 @@ pub fn main(init: std.process.Init) !void {
             var ma: f64 = 0;
             var secs: f64 = 0;
             for (0..n_starts) |start| {
-                var recipe: zn.recipe.Recipe = .{ .seed = start + 1, .layers = &.{}, .blocks = &.{32}, .block_k = 1, .block_hub = true, .hub_blocks = 1 };
+                var recipe = arch.recipe(start + 1);
                 if (dry) recipe.steps = 300;
                 const flags: zn.runrec.Flags = .{ .runs = runs };
                 const rec_args = [_][]const u8{
-                    args[1],   "--label", args[2],                        "--group", @tagName(key), "--members-show", @tagName(mode),
+                    args[1],   "--label", args[2],                        "--group", @tagName(key), "--members-show", @tagName(mode), "--arch", @tagName(arch),
                     "--seed",  try arena.print("{d}", .{start + 1}), "--steps", try arena.print("{d}", .{recipe.steps}),
                 };
                 var rec = (try zn.runrec.begin(gpa, io, arena, flags, "zneuro-hubgroups", &rec_args, args[1], null, build_options.version, build_options.commit)).?;
@@ -463,6 +499,7 @@ pub fn main(init: std.process.Init) !void {
                 const sg = Score.share(s.right_grouped, s.grouped);
                 const sa = Score.share(s.right - s.right_grouped, s.rows - s.grouped);
                 try rec.put("group", @tagName(key));
+                try rec.put("arch", @tagName(arch));
                 try rec.put("members_show", @tagName(mode));
                 try rec.putf("rows.in_group", "{d}", .{in_group});
                 try rec.putf("cells", "{d}", .{max_cells});
@@ -485,9 +522,11 @@ pub fn main(init: std.process.Init) !void {
         }
     }
     if (dry) return;
-    const old = try history.read(arena, io, history_path);
-    try history.write(io, history_path, header, old, lines.written());
-    try out.print("\nHistory: {s}\n", .{history_path});
+    // One history per network: `one` keeps the first file's name.
+    const path = if (arch == .one) history_path else try arena.print("docs/history/hubgroups-{t}.tsv", .{arch});
+    const old = try history.read(arena, io, path);
+    try history.write(io, path, header, old, lines.written());
+    try out.print("\nHistory: {s}\n", .{path});
     try out.flush();
 }
 

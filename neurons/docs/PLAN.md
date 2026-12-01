@@ -157,6 +157,27 @@ hub, boards of 8; 3 starts, records in `~/workspace/kaggle/work/titanic/runs-hub
   81.5% to 82.4%. One hidden block over an average of 8 cells may read them
   weakly; a deeper read needs hubs over hidden layers (a masked average).
 
+Hubs over a hidden layer with the plain average (padding cells enter it),
+before building a masked one (`arch=`, records `runs-hub-deep_first`,
+`runs-hub-deep_all`): two blocks of 32, the hub on the first only, or on
+both. Ticket group, members' features and fates, 3 starts:
+
+| Network | Right | Fates add (vs features only) | Hiding fates costs | Removing the group costs | Random groups |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| one block, hub on inputs | 82.23% | +0.45 | 0.3 pts | 2.5 pts | 81.44% |
+| two blocks, hub on the first | 81.86% | -0.15 | 0.0 | 2.8 | 80.92% |
+| two blocks, hub on both | **82.75%** | **+0.93** | **0.6** | 3.1 | 81.33% |
+
+- The second hub, over a hidden layer, reads the fates twice as much and
+  gives the best score of the day; depth alone (hub on the first block
+  only) does not. The random control stays below no group.
+- So the network copes with padding cells entering the average (it can
+  learn biases that make an empty cell's output zero): the masked average
+  is not needed for this. Not built; revisit if a table with bigger or
+  more uneven groups shows the plain average failing.
+- 82.75 against 82.23 is under the folds' spread (~2.5 points) on the same
+  folds: a lead, not a result.
+
 ## Shapes on a table (2026-12-01)
 
 Owner: "test all of the different shapes and 3d and all that stuff (if
