@@ -13,11 +13,18 @@ pub fn build(b: *std.Build) void {
     // The library other projects import as "zneuro".
     const mod = libModule(b, target, optimize, true);
 
+    // Version and commit for run records (zneuro.runrec): which build trained a model.
+    const build_info = b.addOptions();
+    build_info.addOption([]const u8, "version", @import("build.zig.zon").version);
+    build_info.addOption([]const u8, "commit", gitDescribe(b));
     const exe = b.addExecutable(.{ .name = "zneuro", .root_module = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
         .target = target,
         .optimize = optimize,
-        .imports = &.{.{ .name = "zneuro", .module = mod }},
+        .imports = &.{
+            .{ .name = "zneuro", .module = mod },
+            .{ .name = "build_info", .module = build_info.createModule() },
+        },
     }) });
     b.installArtifact(exe);
     const run = b.addRunArtifact(exe);
@@ -33,6 +40,8 @@ pub fn build(b: *std.Build) void {
     const options = b.addOptions();
     const repo_root = b.root.root_dir.handle.realPathFileAlloc(b.graph.io, if (b.root.sub_path.len == 0) "." else b.root.sub_path, b.graph.arena) catch @panic("zneuro: cannot resolve the build root");
     options.addOption([]const u8, "repo_root", repo_root);
+    options.addOption([]const u8, "version", @import("build.zig.zon").version);
+    options.addOption([]const u8, "commit", gitDescribe(b));
     const fast = libModule(b, target, .ReleaseFast, false);
     const exp_imports: []const std.Build.Module.Import = &.{
         .{ .name = "zneuro", .module = fast },
@@ -156,4 +165,13 @@ fn useLocalLayers(b: *std.Build, run: *std.Build.Step.Run) void {
     } else if (b.graph.host.result.os.tag == .windows) {
         if (env.get("USERPROFILE")) |home| run.setEnvironmentVariable("VK_ADD_LAYER_PATH", b.fmt("{s}/.local/vk-layers", .{home}));
     }
+}
+
+/// `git describe --always --dirty` of the source tree, or "unknown" (a fetched package has no
+/// .git; git may be missing).
+fn gitDescribe(b: *std.Build) []const u8 {
+    var code: u8 = 0;
+    const out = b.runAllowFail(&.{ "git", "-C", b.root.root_dir.path orelse ".", "describe", "--always", "--dirty" }, &code, .ignore) catch return "unknown";
+    const trimmed = std.mem.trim(u8, out, " \r\n");
+    return if (code == 0 and trimmed.len != 0) trimmed else "unknown";
 }

@@ -14,10 +14,14 @@
 //! training method are the library's defaults (two walls of 64, a tenth of
 //! the training rows held back for early stopping), from three starts.
 //!
-//!   zig build tablecv && zig-out/bin/tablecv TABLE.csv LABEL [dry]
+//!   zig build tablecv && zig-out/bin/tablecv TABLE.csv LABEL [dry] [runs=DIR|off]
+//!
+//! Each setup and start leaves a run record (zarbor's docs/runs.md) in ./runs or DIR: every
+//! row out of fold, SHAP and permutation importance per table column, first-layer weights.
 
 const std = @import("std");
 const zn = @import("zneuro");
+const build_options = @import("build_options");
 const tb = zn.table;
 const history = @import("history.zig");
 
@@ -85,8 +89,10 @@ pub fn classNumbers(gpa: std.mem.Allocator, f: *const tb.Frame, label: []const u
     return out;
 }
 
-/// Trains on four parts and scores the fifth, for each part in turn.
-pub fn crossValidate(gpa: std.mem.Allocator, io: std.Io, f: *const tb.Frame, fold: []const u32, opt: tb.Options, recipe: zn.recipe.Recipe, where: zn.recipe.Where) !Score {
+/// Trains on four parts and scores the fifth, for each part in turn. With `col`, each part's
+/// network goes into a run record, explained on the part it did not train on against
+/// `background` of its training rows.
+pub fn crossValidate(gpa: std.mem.Allocator, io: std.Io, f: *const tb.Frame, fold: []const u32, opt: tb.Options, recipe: zn.recipe.Recipe, where: zn.recipe.Where, col: ?*zn.runrec.Collector, background: usize) !Score {
     var score: Score = .{};
     var train_rows: std.ArrayList(u32) = .empty;
     defer train_rows.deinit(gpa);
@@ -126,6 +132,17 @@ pub fn crossValidate(gpa: std.mem.Allocator, io: std.Io, f: *const tb.Frame, fol
         score.right += right;
         score.rows += n_held;
         score.fold[k] = @as(f64, @floatFromInt(right)) / @as(f64, @floatFromInt(n_held));
+
+        if (col) |c| {
+            // The held part, then background rows: the first training rows in the network's
+            // own (shuffled) order.
+            const n_bg = @min(background, train_rows.items.len);
+            const xr = try gpa.alloc(f32, (n_held + n_bg) * w);
+            defer gpa.free(xr);
+            @memcpy(xr[0 .. n_held * w], xh);
+            for (tr.order[0..n_bg], 0..) |row, i| @memcpy(xr[(n_held + i) * w ..][0..w], x[row * w ..][0..w]);
+            try c.add(.{ .tr = &tr, .t = &t, .x = xr, .y = yh, .rows = held_rows.items, .n_bg = n_bg, .fold = @intCast(k) });
+        }
     }
     return score;
 }
@@ -138,9 +155,18 @@ pub fn main(init: std.process.Init) !void {
     var w = std.Io.File.stdout().writerStreaming(io, &out_buf);
     const out = &w.interface;
     const args = try init.minimal.args.toSlice(arena);
-    const dry = args.len == 4 and std.mem.eql(u8, args[3], "dry");
-    if (args.len < 3 or args.len > 4 or (args.len == 4 and !dry)) {
-        try out.print("usage: tablecv TABLE.csv LABEL [dry]\n", .{});
+    var dry = false;
+    var runs_arg: ?[]const u8 = null;
+    var bad = args.len < 3;
+    if (!bad) for (args[3..]) |a| {
+        if (std.mem.eql(u8, a, "dry")) {
+            dry = true;
+        } else if (std.mem.startsWith(u8, a, "runs=")) {
+            runs_arg = a["runs=".len..];
+        } else bad = true;
+    };
+    if (bad) {
+        try out.print("usage: tablecv TABLE.csv LABEL [dry] [runs=DIR|off]\n", .{});
         try out.flush();
         std.process.exit(2);
     }
@@ -164,6 +190,14 @@ pub fn main(init: std.process.Init) !void {
     });
     try out.flush();
     var lines: std.Io.Writer.Allocating = .init(arena);
+    // Run records (zarbor's docs/runs.md), one per setup and start: to ./runs, or `runs=DIR`;
+    // `runs=off` writes none.
+    var rec_flags: zn.runrec.Flags = .{};
+    if (runs_arg) |dir| {
+        if (std.mem.eql(u8, dir, "off")) rec_flags.off = true else rec_flags.runs = dir;
+    }
+    var ids: zn.runrec.Ids = .{ .gpa = gpa };
+    defer ids.deinit();
     for (setups) |setup| {
         var lo: f64 = 1;
         var hi: f64 = 0;
@@ -175,7 +209,29 @@ pub fn main(init: std.process.Init) !void {
             var recipe: zn.recipe.Recipe = .{ .seed = start + 1 };
             if (dry) recipe.steps = 300;
             const t0 = std.Io.Clock.awake.now(io);
-            const s = try crossValidate(gpa, io, &frame, fold, .{ .label = args[2], .bins = setup.bins, .max_levels = setup.max_levels }, recipe, .{ .pool = pool });
+            // One run record per setup and start: the flags that make it, as a command line.
+            const rec_args = [_][]const u8{
+                args[1],                                                   "--label",  args[2],
+                "--max-levels",                                            try arena.print("{d}", .{setup.max_levels}), "--bins",
+                try arena.print("{d}", .{setup.bins}),                     "--seed",   try arena.print("{d}", .{start + 1}),
+                "--steps",                                                 try arena.print("{d}", .{recipe.steps}),
+            };
+            var rec = try zn.runrec.begin(gpa, io, arena, rec_flags, "zneuro-tablecv", &rec_args, args[1], null, build_options.version, build_options.commit);
+            defer if (rec) |*r| r.deinit();
+            var col: ?zn.runrec.Collector = if (rec) |*r| try .init(gpa, r, rec_flags, &ids) else null;
+            defer if (col) |*c| c.deinit();
+            const s = try crossValidate(gpa, io, &frame, fold, .{ .label = args[2], .bins = setup.bins, .max_levels = setup.max_levels }, recipe, .{ .pool = pool }, if (col) |*c| c else null, rec_flags.background);
+            if (rec) |*r| {
+                try col.?.finish();
+                try r.putStruct("recipe", recipe);
+                try r.put("setup", setup.name);
+                try r.putf("folds", "{d}", .{n_folds});
+                try r.putf("fold_seed", "{d}", .{1});
+                for (s.fold, 0..) |v, k| try r.putf(try arena.print("score.fold.{d}", .{k}), "{d}", .{v});
+                try r.putf("score.oof", "{d}", .{s.share()});
+                try r.finish(.{ .label = args[2], .model = "network", .metric = "accuracy", .score = s.share(), .sample = "out", .rows = frame.n_rows });
+                try out.print("record {s}\n", .{r.path});
+            }
             const took = @as(f64, @floatFromInt(t0.durationTo(std.Io.Clock.awake.now(io)).toNanoseconds())) / 1e9;
             lo = @min(lo, s.share());
             hi = @max(hi, s.share());
@@ -231,7 +287,7 @@ test "cross-validation on a small table: a rule in a text column is found, parts
     for (fold) |k| sizes[k] += 1;
     for (sizes) |n| try std.testing.expectEqual(40, n);
 
-    const s = try crossValidate(a, io, &frame, fold, .{ .label = "answer" }, .{ .steps = 400, .layers = &.{8} }, .{});
+    const s = try crossValidate(a, io, &frame, fold, .{ .label = "answer" }, .{ .steps = 400, .layers = &.{8} }, .{}, null, 0);
     try std.testing.expectEqual(200, s.rows);
     try std.testing.expect(s.share() > 0.95);
     // id, colour (3 values + other), size (value, empty flag), noise (6 + other).

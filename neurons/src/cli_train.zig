@@ -9,6 +9,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const zneuro = @import("zneuro");
+const build_info = @import("build_info");
 
 pub const train_usage =
     \\usage: zneuro train DATA.csv --inputs N [options]
@@ -59,7 +60,7 @@ pub const train_usage =
     \\  --backend cpu|vk       (default cpu)
     \\  --out MODEL            where to save (default model.zn)
     \\
-;
+++ zneuro.runrec.usage;
 
 pub const predict_usage =
     \\usage: zneuro predict MODEL DATA.csv
@@ -125,6 +126,8 @@ pub const TrainOpts = struct {
     recipe: zneuro.recipe.Recipe = .{},
     /// `zneuro challenge`: training rows (0: the challenge's default).
     rows: usize = 0,
+    /// The run record (`zneuro.runrec`; tables only).
+    record: zneuro.runrec.Flags = .{},
 };
 
 /// "constant", "step:EVERY:FACTOR" or "cosine[:MIN]".
@@ -169,6 +172,10 @@ pub fn parseOptions(arena: Allocator, args: []const [:0]const u8, o: *TrainOpts)
         }
         if (std.mem.eql(u8, a, "--block-hub")) {
             r.block_hub = true;
+            continue;
+        }
+        if (std.mem.eql(u8, a, "--no-record")) {
+            o.record.off = true;
             continue;
         }
         if (i + 1 >= args.len) return error.MissingValue;
@@ -251,6 +258,8 @@ pub fn parseOptions(arena: Allocator, args: []const [:0]const u8, o: *TrainOpts)
             try r.optimizer.check();
         } else if (std.mem.eql(u8, a, "--schedule")) {
             r.schedule = try parseSchedule(v);
+        } else if (std.mem.startsWith(u8, a, "--") and try o.record.take(a[2..], v)) {
+            // a run-record flag (zneuro.runrec)
         } else return error.UnknownOption;
     }
     if (r.ensemble == 0 or r.holdout < 0 or r.holdout >= 1) return error.BadValue;
@@ -328,7 +337,7 @@ pub fn train(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]cons
         try out.print("{s}\n{s}", .{ @errorName(e), train_usage });
         return error.Usage;
     };
-    if (o.label.len != 0) return trainTable(init, out, o);
+    if (o.label.len != 0) return trainTable(init, out, o, args);
     const tab = try readCsv(arena, io, o.data);
     if (tab.cols <= o.inputs) return error.NoTargetColumns;
     const n_out: u32 = @intCast(tab.cols - o.inputs);
@@ -358,7 +367,7 @@ pub fn train(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]cons
 
 /// `zneuro train TABLE.csv --label COLUMN`: a raw table through
 /// `zneuro.table`, the encoding saved in the model.
-fn trainTable(init: std.process.Init, out: *std.Io.Writer, o: TrainOpts) !void {
+fn trainTable(init: std.process.Init, out: *std.Io.Writer, o: TrainOpts, args: []const [:0]const u8) !void {
     const arena = init.arena.allocator();
     const gpa = init.gpa;
     const io = init.io;
@@ -366,6 +375,13 @@ fn trainTable(init: std.process.Init, out: *std.Io.Writer, o: TrainOpts) !void {
     if (classes and o.loss.len != 0 and !std.mem.eql(u8, o.loss, "softmax")) return error.BadLoss;
     var frame = try zneuro.table.readFile(gpa, io, o.data, null);
     defer frame.deinit();
+    // The run record: begun before training, so a run that fails still says what it tried.
+    const plain = try arena.alloc([]const u8, args.len);
+    for (plain, args) |*d, s| d.* = s;
+    var rec = try zneuro.runrec.begin(gpa, io, arena, o.record, "zneuro-train", plain, o.data, o.out, build_info.version, build_info.commit);
+    defer if (rec) |*r| r.deinit();
+    var ids: zneuro.runrec.Ids = if (rec != null) try .from(gpa, &frame, o.record.id_col) else .{ .gpa = gpa };
+    defer ids.deinit();
     const rows = try zneuro.table.allRows(arena, frame.n_rows);
     var t = zneuro.table.Table.fit(gpa, &frame, rows, .{ .label = o.label, .drop = o.drop, .bins = o.bins, .max_levels = o.max_levels, .classes = classes }) catch |e| {
         switch (e) {
@@ -410,6 +426,55 @@ fn trainTable(init: std.process.Init, out: *std.Io.Writer, o: TrainOpts) !void {
     const sp = tr.held();
     if (sp.held_rows > 0) try report(gpa, out, tr.spec, tr.params, sp.held_x, sp.held_y, sp.held_rows, "held back");
     try out.print("saved {s}\n", .{o.out});
+    if (rec) |*r| try recordTable(gpa, r, o, &t, &tr, raw, y, &ids, out);
+}
+
+/// The run record of a table network: its held-back rows (the ones early stopping watched,
+/// never trained on) explained against training rows.
+fn recordTable(gpa: Allocator, r: *zneuro.runrec.Run, o: TrainOpts, t: *const zneuro.table.Table, tr: *const zneuro.recipe.Trained, raw: []const f32, y: []const f32, ids: *const zneuro.runrec.Ids, out: *std.Io.Writer) !void {
+    try r.putStruct("recipe", o.recipe);
+    try r.putf("recipe.layers", "{any}", .{o.recipe.layers});
+    try r.put("label", t.label);
+    for (t.classes, 0..) |c, i| {
+        var key: [32]u8 = undefined;
+        try r.put(try std.mem.print(&key, "class.{d}", .{i}), c);
+    }
+    try r.putf("columns", "{d}", .{t.columns.len});
+    try r.putf("inputs", "{d}", .{t.width()});
+    for (t.left_out) |name| try r.put("left_out", name);
+    try r.putf("steps.best", "{d}", .{tr.report.best_step});
+    const w = t.width();
+    const k = t.outputs();
+    const n_held = tr.held().held_rows;
+    const n_train = tr.rows - n_held;
+    try r.putf("rows.train", "{d}", .{n_train});
+    try r.putf("rows.held", "{d}", .{n_held});
+    var score: ?f64 = null;
+    var metric: []const u8 = "";
+    if (n_held > 0) {
+        const n_bg = @min(o.record.background, n_train);
+        // Out-of-sample rows, then background rows (the first training rows: already shuffled).
+        const pick = tr.order[n_train..];
+        const bg = tr.order[0..n_bg];
+        const x = try gpa.alloc(f32, (n_held + n_bg) * w);
+        defer gpa.free(x);
+        const yh = try gpa.alloc(f32, n_held * k);
+        defer gpa.free(yh);
+        for (pick, 0..) |row, i| {
+            @memcpy(x[i * w ..][0..w], raw[row * w ..][0..w]);
+            @memcpy(yh[i * k ..][0..k], y[row * k ..][0..k]);
+        }
+        for (bg, 0..) |row, i| @memcpy(x[(n_held + i) * w ..][0..w], raw[row * w ..][0..w]);
+        var col: zneuro.runrec.Collector = try .init(gpa, r, o.record, ids);
+        defer col.deinit();
+        try col.add(.{ .tr = tr, .t = t, .x = x, .y = yh, .rows = pick, .n_bg = n_bg, .fold = 0 });
+        try col.finish();
+        score = col.score();
+        metric = col.metric();
+        if (score) |s| try r.putf("score.held", "{d}", .{s});
+    } else try r.put("per_row_files", "skipped: nothing held back (--holdout 0)");
+    try r.finish(.{ .label = t.label, .model = "network", .metric = metric, .score = score, .sample = "out", .rows = tr.rows });
+    try out.print("record {s}\n", .{r.path});
 }
 
 /// `zneuro predict` for a model that carries a table encoding.

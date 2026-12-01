@@ -11,8 +11,8 @@
             .hash = "zstrata-0.2.0-1cYpdVD-BAAWxbQfQUTNZOZyD_16jPFpD6sriWBD0KeK",
         },
         .zarbor = .{
-            .url = "git+https://github.com/AstraLibernis/zarbor.git#c0929aed2df9fcecb9f073822c0f93d69f3bc1be",
-            .hash = "zarbor-0.6.1-IulqYOEaEQAtxgvzvCRib-6bi3HD-iNLfEmU_ICag2Cy",
+            .url = "git+https://github.com/AstraLibernis/zarbor.git#39366d50566158ce64cf9dc2badd6ea5897ac771",
+            .hash = "zarbor-0.6.1-IulqYPwQEgC-88CqXD7WqYPfyF5DqcL-62dtgHiPQSCz",
         },
     },
     .paths = .{ "build.zig", "build.zig.zon", "src", "shaders", "README.md", "COPYING", "COPYING.LESSER" },

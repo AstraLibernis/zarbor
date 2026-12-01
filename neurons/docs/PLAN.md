@@ -61,6 +61,50 @@ with every column and 137 without Name and Ticket; Spaceship Titanic
 
 Not done: tuning either side, a submission to Kaggle, a page.
 
+## Run records: what each training relied on (2026-12-01)
+
+Owner: every training leaves its own record (SHAP, a summary of the
+weights, out-of-sample scores) as CSV, so a hundred trainings of both
+tools can be compared and the tools reverse engineered. The plan, the
+file format and the shared modules (`record.zig`, `inspect.zig`) are in
+zarbor's `docs/PLAN.md`, section 7; zneuro imports them, nothing copied.
+
+| # | What | Done when | Status |
+| --- | --- | --- | --- |
+| R4 | `zneuro train` and `tablecv` write zarbor's run record, plus `weights.csv` (first layer, each input named by the encoding) | a Titanic record next to a zarbor one; Name and Ticket near zero out of sample | done 2026-12-01, one check not as expected (below) |
+
+R4 as built (`src/runrec.zig`; zarbor's `record` and `inspect`, nothing
+copied): every table `train` records its held-back rows (the ones early
+stopping watched; `Trained.order` now says which file rows they were),
+every `tablecv` setup and start records all rows out of fold
+(`runs=DIR|off`). Per table column: sampling SHAP (32 orders each way, 100
+training rows as background) on the log-odds as zarbor's trees, and
+permutation importance on accuracy; the first layer in `weights.csv` and
+`w1_abs`, `w1_abs_mean`. Checks on Titanic: the network's SHAP sums to its
+log-odds within 4e-15 on all 891 out-of-fold rows; `train` with the same
+flags gives the same fingerprint.
+
+The done check, every column, five parts (`tablecv ... dry`, one start):
+
+| Column | `perm_drop` (accuracy lost) | mean \|SHAP\| |
+| --- | ---: | ---: |
+| Sex | 0.173 ± 0.027 | 1.80 |
+| Pclass | 0.043 ± 0.028 | 0.98 |
+| Age | 0.034 ± 0.022 | 0.61 |
+| Ticket | **0.028 ± 0.014** | 1.36 |
+| Name | **0 exactly** | 0.72 |
+| PassengerId | -0.008 ± 0.017 | 0.17 |
+
+- Name: 0, as expected: out of fold every name is new, every row reads
+  "Name other", so shuffling changes nothing. Its SHAP is the background's
+  doing (training rows, whose names are known): "a known name or not".
+- Ticket: not near zero. Passengers who travelled together share a ticket,
+  so a held-out passenger's ticket can match a training one's and carry
+  that group's fate. A signal the trees cannot use (zarbor refuses a text
+  column that wide), not a memorised identifier.
+- `w1_abs_mean` is 2.4 to 2.6 for every column after 300 steps: the first
+  layer is still mostly its random start, so `in` weights say little here.
+
 ## What was built (all in the archive)
 
 | Milestones | What | Result |

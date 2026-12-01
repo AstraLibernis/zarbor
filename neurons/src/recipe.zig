@@ -107,6 +107,10 @@ pub const Trained = struct {
     y: []f32,
     rows: usize,
     holdout: f32,
+    /// Row i of `x` is row `order[i]` of the rows given to `train` (owned; empty for a copy
+    /// without training rows). The held-back rows are the last ones: their own rows are
+    /// `order[rows - held ..]`.
+    order: []u32 = &.{},
     /// Each network's best step (owned; all equal unless `Recipe.runs`).
     best_steps: []usize = &.{},
     /// Trained with `Recipe.runs`: the networks are separate runs, so use
@@ -121,6 +125,7 @@ pub const Trained = struct {
         for ([_][]f32{ t.params, t.x, t.y }) |b| gpa.free(b);
         gpa.free(t.layers);
         gpa.free(t.best_steps);
+        gpa.free(t.order);
         t.* = undefined;
     }
 
@@ -227,9 +232,15 @@ pub fn train(gpa: Allocator, io: std.Io, r: Recipe, loss: spec_mod.Loss, raw: []
     defer gpa.free(raw_s);
     const ys = try gpa.dupe(f32, y[0 .. rows * n_out]);
     errdefer gpa.free(ys);
+    const order = try gpa.alloc(u32, rows);
+    errdefer gpa.free(order);
+    for (order, 0..) |*o, i| o.* = @intCast(i);
     if (r.shuffle) {
         var prng: std.Random.DefaultPrng = .init(r.shuffle_seed orelse r.seed);
         data.shuffle(prng.random(), raw_s, ys, n_in, n_out, rows);
+        // The same generator again: the order the rows were shuffled into.
+        var again: std.Random.DefaultPrng = .init(r.shuffle_seed orelse r.seed);
+        data.shuffleIndex(again.random(), order);
     }
     const part = data.split(raw_s, ys, n_in, n_out, rows, r.holdout);
     var enc = try data.Encoding.fit(gpa, n_in, r.fourier, part.train_x, part.train_rows);
@@ -270,7 +281,7 @@ pub fn train(gpa: Allocator, io: std.Io, r: Recipe, loss: spec_mod.Loss, raw: []
     const params = try gpa.alloc(f32, nets * s.paramCount());
     errdefer gpa.free(params);
     try t.readParams(params);
-    return .{ .encoding = enc, .spec = s, .layers = layers, .params = params, .networks = nets, .report = rep, .secs = secs, .x = x, .y = ys, .rows = rows, .holdout = r.holdout, .best_steps = best_steps, .independent = r.runs > 1 };
+    return .{ .encoding = enc, .spec = s, .layers = layers, .params = params, .networks = nets, .report = rep, .secs = secs, .x = x, .y = ys, .rows = rows, .holdout = r.holdout, .order = order, .best_steps = best_steps, .independent = r.runs > 1 };
 }
 
 test "recipe: trains, keeps the caller's rows, predicts through its encoding" {
@@ -296,6 +307,8 @@ test "recipe: trains, keeps the caller's rows, predicts through its encoding" {
         for (p, y) |pi, yi| se += (pi - yi) * (pi - yi);
         try std.testing.expect(se / rows < 0.01);
         try std.testing.expect(tr.held().held_rows == 40);
+        // `order` names each training-order row's own row.
+        for (tr.order, 0..) |o, i| try std.testing.expectEqual(y[o], tr.y[i]);
     }
 }
 

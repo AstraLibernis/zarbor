@@ -22,6 +22,7 @@ pub const targets = @import("targets.zig");
 pub const model = @import("model.zig");
 pub const table = @import("table.zig");
 pub const recipe = @import("recipe.zig");
+pub const runrec = @import("runrec.zig");
 pub const challenges = @import("challenges.zig");
 pub const checkable = @import("checkable.zig");
 pub const volumes = @import("volumes.zig");
@@ -31,6 +32,7 @@ pub const conv = @import("conv.zig");
 pub const runner = @import("runner.zig");
 
 test {
+    _ = runrec;
     _ = conv;
     _ = runner;
     _ = assemble;

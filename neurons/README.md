@@ -131,6 +131,37 @@ number decided per column), which zneuro uses as a dependency.
 network on a raw table over the five parts zarbor's `cv` uses, the
 encoding fitted on the other four parts each time.
 
+### Inspecting a model
+
+What a network learned, not only how it scored, in the same files as
+zarbor's trees so the two can be read side by side (zarbor's
+[docs/runs.md](https://github.com/AstraLibernis/zarbor/blob/main/docs/runs.md)).
+**In** = measured on the training rows (what it used); **out** = on rows it
+never trained on (what it needs). High *in* and near zero *out*: memorised.
+
+| Question | Where | Sample |
+| --- | --- | --- |
+| What did every run train, and how did it score? | `runs/index.csv`: every table `train` and every `tablecv` setup and start writes a record | |
+| What does it predict for rows it never saw? | `predictions.csv`: `train`'s held-back rows; `tablecv`'s every row out of fold | out |
+| How much does each column move each row's prediction? | `shap.csv`: sampling SHAP per table column (a column's encoded inputs as one), summing to the log-odds | out |
+| How much score is lost without a column? | `perm_drop` in `features.csv` | out |
+| What did the first layer weigh? | `weights.csv` (each weight named by input and column); `w1_abs`, `w1_abs_mean` in `features.csv` | in |
+
+    zneuro train train.csv --label Survived --drop Name --drop Ticket --id-col PassengerId --out m.zn
+    # -> record runs/20261201-133317-zneuro-train-7d6657bd
+    zig-out/bin/tablecv train.csv Survived runs=../work/titanic/runs
+
+On Titanic's every-column network (tablecv, five parts) the records show
+what the score alone does not: `Name` drops exactly 0 when shuffled (out
+of fold every name is new, so every row reads "Name other"), while `Ticket`
+keeps +0.028 ± 0.014 (passengers who travelled together share a ticket).
+Read `Name`'s SHAP (0.72) with that in mind: the background rows are
+training rows, whose names are known, so it measures "a known name or not".
+
+Record options (`--no-record`, `--runs DIR`, `--record-shap-samples N`,
+`--record-perm N`, `--record-weights first|all|off`, `--id-col COLUMN`):
+`zneuro train` with no arguments lists them.
+
 | Option | Default | What it does |
 | --- | --- | --- |
 | `--layers 64,64` | 64,64 | hidden layer widths |

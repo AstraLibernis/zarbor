@@ -30,6 +30,39 @@ pub fn shuffle(r: std.Random, x: []f32, y: []f32, xw: usize, yw: usize, rows: us
     }
 }
 
+/// The row order `shuffle` makes from the same generator state: after both, row i of the
+/// shuffled data is row `order[i]` of the original. `order` starts as 0, 1, 2, ...
+pub fn shuffleIndex(r: std.Random, order: []u32) void {
+    var i = order.len;
+    while (i > 1) {
+        i -= 1;
+        const j = r.uintLessThan(usize, i + 1);
+        std.mem.swap(u32, &order[i], &order[j]);
+    }
+}
+
+test "shuffleIndex follows shuffle: the same seed gives the order shuffle applied" {
+    const rows = 50;
+    var x: [rows * 2]f32 = undefined;
+    var y: [rows]f32 = undefined;
+    for (0..rows) |i| {
+        x[2 * i] = @floatFromInt(i);
+        x[2 * i + 1] = -@as(f32, @floatFromInt(i));
+        y[i] = @floatFromInt(i * 10);
+    }
+    const before = x;
+    var p1: std.Random.DefaultPrng = .init(42);
+    shuffle(p1.random(), &x, &y, 2, 1, rows);
+    var order: [rows]u32 = undefined;
+    for (&order, 0..) |*o, i| o.* = @intCast(i);
+    var p2: std.Random.DefaultPrng = .init(42);
+    shuffleIndex(p2.random(), &order);
+    for (order, 0..) |o, i| {
+        try std.testing.expectEqual(before[2 * o], x[2 * i]);
+        try std.testing.expectEqual(before[2 * o + 1], x[2 * i + 1]);
+    }
+}
+
 pub const Split = struct {
     train_x: []const f32,
     train_y: []const f32,
