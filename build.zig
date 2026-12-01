@@ -67,19 +67,25 @@ pub fn build(b: *std.Build) void {
     });
     b.step("test-tsan", "Run unit tests under ThreadSanitizer (data races)").dependOn(&b.addRunArtifact(tsan_tests).step);
 
-    // End-to-end regression fence: the CLI on real data vs test/golden/expected/.
+    // The router as a module, so programs find data locations when they run (an environment
+    // variable then takes effect at once: the build's configuration is cached by content and
+    // would not see it change).
+    const router_mod = b.createModule(.{ .root_source_file = b.path("router.zig"), .target = target, .optimize = optimize });
+
+    // End-to-end regression fence: the CLI on real data vs its expected outputs. Both live in the
+    // data folder's fixtures (router.zig: not in git); the data file's sha256 is checked first.
     const golden = b.addExecutable(.{ .name = "golden", .root_module = b.createModule(.{
         .root_source_file = b.path("test/golden/golden.zig"),
         .target = target,
         .optimize = optimize,
+        .imports = &.{.{ .name = "router", .module = router_mod }},
     }) });
     const run_golden = b.addRunArtifact(golden);
     run_golden.addArtifactArg(exe);
-    run_golden.addDirectoryArg2(b.path("test/golden"), .{ .make_absolute = true });
     _ = run_golden.addOutputDirectoryArg("scratch");
     run_golden.has_side_effects = true;
     run_golden.addPassthruArgs();
-    b.step("golden", "Compare CLI output with test/golden/expected (-- --update to re-baseline)")
+    b.step("golden", "Compare CLI output with the fixtures' expected outputs (-- --update to re-baseline)")
         .dependOn(&run_golden.step);
 
     // Compile everything without running it, so no file escapes the compiler.
@@ -115,7 +121,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("bench/tools.zig"),
         .target = target,
         .optimize = optimize,
-        .imports = &.{.{ .name = "zarbor", .module = lib }},
+        .imports = &.{ .{ .name = "zarbor", .module = lib }, .{ .name = "router", .module = router_mod } },
     });
     tools_mod.addOptions("tools_paths", tools_paths);
     const tools = b.addExecutable(.{ .name = "tools", .root_module = tools_mod });
@@ -147,7 +153,7 @@ pub fn build(b: *std.Build) void {
     if (b.isRoot()) {
         const test_all = b.step("test-all", "Run every part's unit tests (trees, neurons, audit)");
         test_all.dependOn(&run_tests.step);
-        neurons(b, target, optimize, check, test_all);
+        neurons(b, target, optimize, check, test_all, router_mod);
         audit(b, target, optimize, check, test_all);
     }
 }
@@ -196,7 +202,7 @@ const experiments = [_]struct { name: []const u8, what: []const u8, args: []cons
     .{ .name = "goebel", .what = "the Goebel strip packing from scored parts", .args = "[OUT.csv | formula OUT.csv]" },
 };
 
-fn neurons(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, check: *std.Build.Step, test_all: *std.Build.Step) void {
+fn neurons(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, check: *std.Build.Step, test_all: *std.Build.Step, router_mod: *std.Build.Module) void {
     const n = part("neurons");
     const dir = std.Io.Dir.path.dirname(std.Io.Dir.path.dirname(n.root).?).?; // neurons/src/root.zig -> neurons
     // The library at the chosen mode, and at ReleaseFast for the experiments and the capability
@@ -233,9 +239,11 @@ fn neurons(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.O
     options.addOption([]const u8, "repo_root", repo_root);
     options.addOption([]const u8, "version", n.version);
     options.addOption([]const u8, "commit", gitDescribe(b));
+    // The router: histories and page data go to the data folder's results, found when a tool runs.
     const exp_imports: []const std.Build.Module.Import = &.{
         .{ .name = "zneuro", .module = fast },
         .{ .name = "build_options", .module = options.createModule() },
+        .{ .name = "router", .module = router_mod },
     };
     // Every tool is installed, not run by the build: run zig-out/bin/NAME so its output streams.
     // `zig build neurons-NAME` builds one; `zig build neurons-experiments` all.
@@ -256,6 +264,7 @@ fn neurons(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.O
     const exp_tests = b.addTest(.{ .root_module = b.createModule(.{ .root_source_file = b.path(b.fmt("{s}/experiments/tests.zig", .{dir})), .target = target, .optimize = optimize, .imports = &.{
         .{ .name = "zneuro", .module = mod },
         .{ .name = "build_options", .module = options.createModule() },
+        .{ .name = "router", .module = router_mod },
     } }) });
     test_step.dependOn(&b.addRunArtifact(exp_tests).step);
     test_all.dependOn(test_step);

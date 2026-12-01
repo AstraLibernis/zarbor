@@ -1,7 +1,0 @@
-$ zarbor profile
-exit 1
---- stdout
-usage: zarbor profile <data.csv> [--max-bytes=N]
---- stderr
-error: NoCsvPath
---- files

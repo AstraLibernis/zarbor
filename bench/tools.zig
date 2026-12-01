@@ -21,6 +21,7 @@
 const std = @import("std");
 const zarbor = @import("zarbor");
 const paths = @import("tools_paths");
+const router = @import("router");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -48,9 +49,15 @@ fn envOr(init: std.process.Init, name: []const u8, default: []const u8) []const 
     return init.environ_map.get(name) orelse default;
 }
 
+/// The arena's data and figure: the data folder's results/trees/arena (router.zig, found now).
+fn arenaDir(init: std.process.Init, gpa: Allocator) ![]const u8 {
+    return std.Io.Dir.path.join(gpa, &.{ try router.locate(gpa, init.environ_map, "results"), "trees", "arena" });
+}
+
 fn dataDir(init: std.process.Init, gpa: Allocator) ![]const u8 {
     if (init.environ_map.get("ZARBOR_BENCH_DATA")) |d| return d;
-    return std.fs.path.join(gpa, &.{ paths.root, "bench", "data" });
+    // The data folder's work/bench (router.zig, found now), never the repository.
+    return std.Io.Dir.path.join(gpa, &.{ try router.locate(gpa, init.environ_map, "work"), "bench" });
 }
 
 fn nanoTime() u64 {
@@ -335,7 +342,8 @@ fn pyJson(w: *std.Io.Writer, v: std.json.Value) !void {
 const Page = struct { height: i64, axis: []const u8, body: []const u8, tbody: []const u8, data: []const u8 };
 
 fn figure(init: std.process.Init, gpa: Allocator, args: []const []const u8) !void {
-    const arena_dir = try std.fs.path.join(gpa, &.{ paths.root, "bench", "arena" });
+    // The data folder's results/trees/arena (router.zig): data and the figure made from it.
+    const arena_dir = try arenaDir(init, gpa);
     const in_path = if (args.len > 0) args[0] else try std.fs.path.join(gpa, &.{ arena_dir, "scoreboard.json" });
     const out_path = if (args.len > 1) args[1] else try std.fs.path.join(gpa, &.{ arena_dir, "scoreboard.html" });
     const text = try Io.Dir.cwd().readFileAlloc(init.io, in_path, gpa, .unlimited);
@@ -824,7 +832,7 @@ const Solved = struct { auc: ?f64, state: []const u8, ratio: ?f64 };
 /// a solver that is wrong and reports success is the trap this looks for. Data:
 /// ev_small.csv / ev_small_valid.csv in bench/arena (label Will_Buy_EV, positive "Yes").
 fn solverStress(init: std.process.Init, gpa: Allocator, w: *std.Io.Writer) !void {
-    const arena_dir = try std.fs.path.join(gpa, &.{ paths.root, "bench", "arena" });
+    const arena_dir = try arenaDir(init, gpa);
     const train = try std.fs.path.join(gpa, &.{ arena_dir, "ev_small.csv" });
     const valid = try std.fs.path.join(gpa, &.{ arena_dir, "ev_small_valid.csv" });
     const t = try scratchDir(init.io, gpa);

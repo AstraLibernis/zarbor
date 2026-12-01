@@ -14,7 +14,11 @@ const std = @import("std");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 
-const data_file = "titanic3.csv";
+/// The fixture's folder, name and checksum (router.zig, `golden_fixture`); where the data folder
+/// is, the router says when this runs (`ZARBOR_FIXTURES`, `ZARBOR_DATA`, else the default).
+const router = @import("router");
+const fixture = router.golden_fixture;
+const data_file = fixture.data_file;
 const drops = [_][]const u8{ "--drop=boat", "--drop=body", "--drop=name", "--drop=ticket", "--drop=home.dest" };
 
 const Case = struct {
@@ -105,17 +109,31 @@ pub fn main(init: std.process.Init) !void {
     const gpa = init.arena.allocator();
     const io = init.io;
     const args = try init.minimal.args.toSlice(gpa);
-    if (args.len < 4) {
-        std.log.err("usage: golden <zarbor> <golden-dir> <scratch-dir> [--update]", .{});
+    if (args.len < 3) {
+        std.log.err("usage: golden <zarbor> <scratch-dir> [--update]   (fixtures: router.zig, golden_fixture)", .{});
         return error.BadArgs;
     }
-    const golden_dir, const scratch = .{ args[2], args[3] };
-    const update = args.len > 4 and std.mem.eql(u8, args[4], "--update");
+    const scratch = args[2];
+    const update = args.len > 3 and std.mem.eql(u8, args[3], "--update");
+    const golden_dir = try std.Io.Dir.path.join(gpa, &.{ try router.locate(gpa, init.environ_map, "fixtures"), fixture.folder });
 
     const cwd = Io.Dir.cwd();
     // The build passes a cwd-relative path; cases run inside `scratch`.
     const exe = try cwd.realPathFileAlloc(io, args[1], gpa);
     const src_data = try std.fs.path.join(gpa, &.{ golden_dir, data_file });
+    // The fixtures are not in git (router.zig, `golden_fixture`): refuse a missing or different
+    // data file before running anything, so a wrong fixture never reads as a regression.
+    const bytes = cwd.readFileAlloc(io, src_data, gpa, .limited(1 << 30)) catch |e| {
+        std.log.err("golden: cannot read {s} ({t}). The golden fixtures live in the data folder, not in git: put {s} and expected/ in {s}", .{ src_data, e, data_file, golden_dir });
+        return error.MissingFixture;
+    };
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(bytes, &digest, .{});
+    const hex = std.fmt.bytesToHex(digest, .lower);
+    if (!std.mem.eql(u8, &hex, fixture.sha256)) {
+        std.log.err("golden: {s} has sha256 {s}, router.zig expects {s}: not the golden fixture", .{ src_data, &hex, fixture.sha256 });
+        return error.WrongFixture;
+    }
     const dst_data = try std.fs.path.join(gpa, &.{ scratch, data_file });
     try cwd.copyFile(src_data, cwd, dst_data, io, .{});
     const expected_dir = try std.fs.path.join(gpa, &.{ golden_dir, "expected" });

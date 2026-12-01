@@ -13,3 +13,21 @@ bench/arena/fig_dark.png
 bench/arena/fig_hover.png
 __pycache__/
 *.pyc
+
+# Only code and documents go into git (owner, 2026-12-01). Data, results, fixtures and
+# submissions live in the data folder (router.zig: ~/workspace/zarbor-data, `locations`).
+# `zig build check` also refuses a tracked data file, whatever this list says.
+*.csv
+*.tsv
+*.parquet
+*.zst
+*.gz
+*.zn
+bench/arena/
+bench/*.tsv
+test/golden/titanic3.csv
+test/golden/expected/
+neurons/docs/history/
+neurons/docs/view/*.json
+submissions/
+zarbor-data/

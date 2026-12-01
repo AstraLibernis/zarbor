@@ -14,6 +14,8 @@
 //!
 //! Plain data only (no `std.Build`), so the build script and the programs read the same table.
 
+const std = @import("std");
+
 /// One of our modules: its import name, its root file (relative to the repository root), the
 /// modules of ours and of third parties it may import, and the version recorded in its run
 /// records.
@@ -148,6 +150,37 @@ pub const locations = [_]Location{
 /// Secrets are named, never stored: the environment variable that points to each.
 pub const secrets = [_]struct { name: []const u8, env: []const u8, what: []const u8 }{
     .{ .name = "kaggle token", .env = "ZKAGGLE_TOKEN_FILE", .what = "a file holding the Kaggle API token (zkaggle reads it; nothing here does)" },
+};
+
+/// The folder of location `name` (one of `locations`): its own environment variable if set,
+/// else the data root (`data_root_env`, else `data_root` with `~` as the home directory) joined
+/// with its path. `env` is anything with `get(name) ?[]const u8` (the build's environment map, or
+/// a program's). Caller frees.
+pub fn locate(gpa: std.mem.Allocator, env: anytype, name: []const u8) ![]u8 {
+    const loc = for (locations) |l| {
+        if (eql(l.name, name)) break l;
+    } else return error.UnknownLocation;
+    if (env.get(loc.env)) |p| if (p.len > 0) return gpa.dupe(u8, p);
+    const root = try dataRoot(gpa, env);
+    defer gpa.free(root);
+    return std.Io.Dir.path.join(gpa, &.{ root, loc.path });
+}
+
+/// The data root: `data_root_env` if set, else `data_root` with `~` expanded. Caller frees.
+pub fn dataRoot(gpa: std.mem.Allocator, env: anytype) ![]u8 {
+    if (env.get(data_root_env)) |p| if (p.len > 0) return gpa.dupe(u8, p);
+    if (data_root.len >= 2 and data_root[0] == '~' and data_root[1] == '/') {
+        const home = env.get("HOME") orelse env.get("USERPROFILE") orelse return error.NoHomeDirectory;
+        return std.Io.Dir.path.join(gpa, &.{ home, data_root[2..] });
+    }
+    return gpa.dupe(u8, data_root);
+}
+
+/// The golden test's data, checked before every run (the fixtures are not in git).
+pub const golden_fixture = .{
+    .folder = "golden",
+    .data_file = "titanic3.csv",
+    .sha256 = "db6df9666818c69a753cd85d743e01502c8518b00579b6aada0d4fc5a66ccb9d",
 };
 
 /// The module with this name, or null.

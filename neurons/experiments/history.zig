@@ -5,8 +5,11 @@
 //! a file under docs/history, each stamped with the date, the commit and
 //! whether the tree had changes, so a later run can show what moved.
 //!
-//! Paths are relative to the repository root (`build_options.repo_root`,
-//! set by build.zig), wherever the tool is run from, and git runs there.
+//! Files go under the data folder's results for neurons
+//! (router.zig `locations`, found when a tool runs), with the same relative
+//! paths as before (docs/history/NAME.tsv, docs/view/NAME.json), wherever
+//! the tool is run from; git (for the stamp) runs in the repository
+//! (`build_options.repo_root`).
 
 const std = @import("std");
 const repo_root = @import("build_options").repo_root;
@@ -56,12 +59,33 @@ pub fn stampNow(arena: std.mem.Allocator, io: std.Io) !Stamp {
     return .{ .date = date, .commit = commit, .dirty = if (changes) |c| c.len > 0 else true };
 }
 
+const router = @import("router");
+
+/// The process environment through libc (the tools link it for the GPU loader), shaped as
+/// router.locate wants: `get(name) ?[]const u8`.
+const Env = struct {
+    pub fn get(_: Env, name: []const u8) ?[]const u8 {
+        var buf: [256]u8 = undefined;
+        if (name.len >= buf.len) return null;
+        @memcpy(buf[0..name.len], name);
+        buf[name.len] = 0;
+        return std.mem.span(std.c.getenv(buf[0..name.len :0]) orelse return null);
+    }
+};
+
+/// Where histories and page data live: the data folder's results for neurons
+/// (router.zig, found when the tool runs, so ZARBOR_RESULTS or ZARBOR_DATA
+/// take effect at once), never the repository. Made on first use.
 fn openRoot(io: std.Io) !std.Io.Dir {
-    return std.Io.Dir.openDirAbsolute(io, repo_root, .{});
+    var buf: [4096]u8 = undefined;
+    var fba: std.heap.FixedBufferAllocator = .init(&buf);
+    const results = try router.locate(fba.allocator(), Env{}, "results");
+    const root = try std.Io.Dir.path.join(fba.allocator(), &.{ results, "neurons" });
+    return std.Io.Dir.cwd().createDirPathOpen(io, root, .{});
 }
 
-/// The text of `path` (relative to the repository root), or "" when it
-/// does not exist yet.
+/// The text of `path` (relative to the results folder, e.g.
+/// docs/history/tablecv.tsv), or "" when it does not exist yet.
 pub fn read(arena: std.mem.Allocator, io: std.Io, path: []const u8) ![]const u8 {
     const root = try openRoot(io);
     defer root.close(io);
