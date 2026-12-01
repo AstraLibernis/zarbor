@@ -1,6 +1,8 @@
 .zig-cache/
 zig-out/
 *.zm
+# Run records (docs/runs.md) belong beside the data's work, never in the repository.
+runs/
 bench/data/
 bench/arena/*.csv
 bench/arena/*.pred.csv

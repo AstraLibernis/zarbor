@@ -84,13 +84,22 @@ One line per column and measure; `sample` says what it was measured on.
 | `gain` | in | trees: loss reduction from splits on the column, summed over the model |
 | `cover` | in | trees: training weight (hessian) that reached those splits |
 | `splits` | in | trees: how many splits test the column |
-| `w1_abs` | in | networks: sum of the absolute first-layer weights from the column's inputs |
+| `w1_abs` | in | networks: absolute first-layer weights summed over neurons (mean over an ensemble's members and over folds); one line per encoded input, and per column (`input` = `(column)`) the sum over its inputs |
+| `w1_abs_mean` | in | networks, per column: `w1_abs` divided by the column's inputs. The sum grows with a text column's values; the mean does not |
 | `shap_mean_abs` | out | mean \|SHAP\| over the out-of-sample rows and outputs |
 | `perm_drop` | out | the score lost when the column is shuffled across the out-of-sample rows (`--record-perm=N` shuffles, default 5); negative means shuffling helped |
 
 `sd` is the spread: over folds for cv, over shuffles for a single model's `perm_drop`, empty
 where there is one value. `input` is the model input for networks (one line per encoded input
 for `w1_abs`), else the column again.
+
+`perm_drop` is in the run's metric (`index.csv`): zarbor's `--eval_metric` (AUC by default for
+a classifier), a network's accuracy, or for a network on numbers the mean squared error.
+
+**Sampling SHAP's background.** A network's absent columns take values from training rows.
+For a column whose values are all new out of sample (a name, out of fold), every explained
+row reads "other" while the background rows read known values, so its SHAP measures "a known
+value or not", while its `perm_drop` is exactly 0. On Titanic: `Name` 0.72 and 0.
 
 **Reading them together.** `in` measures say what the model used while fitting; `out` measures
 say what it needs on rows it has not seen. A column high in `gain` or `shap_mean_abs` but near

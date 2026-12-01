@@ -2,7 +2,7 @@
 
 **Status 2026-12-01.** Milestones 1-4 have shipped in part or whole (each section's
 **Progress** line says what); 5 and 6 are not started. Active: section 7, run records and
-inspection (R0-R3 done, R4 in zneuro, R5 open). Each milestone ends with its own
+inspection (R0-R4 done, R5 open). Each milestone ends with its own
 verification, docs and a pushed commit; a milestone is done when its "Done when" list holds,
 not when the code compiles.
 
@@ -229,7 +229,7 @@ reproducible at 1, 3 and 16 threads.
 
 ## 7. Run records and inspection (2026-12-01)
 
-**Status 2026-12-01: R0-R3 done; R4 (zneuro) next; R5 open.** The owner said "continue"
+**Status 2026-12-01: R0-R4 done (R0's format sign-off open); R5 next.** The owner said "continue"
 on the outline, recording on by default. The format as built is in [docs/runs.md](runs.md),
 which is the source of truth; the design below is the plan as agreed, with what changed while
 building noted under it. Shared by zarbor and zneuro: the modules live here (zneuro already
@@ -291,16 +291,20 @@ on, measured **out of sample** first. A hundred records from both tools read as 
 - `--init-model` / `--init-col` runs record `run.csv` only: the fitted model alone lacks the
   starting scores, so its per-row files would be wrong.
 - Not built: `tune` writes no record (train its winner).
+- The record flags and the id column (`record.Flags`, `record.Ids`) live in `record.zig`, so
+  zneuro takes the same ones; `weights.csv` gained `fold` and `network` (an ensemble's
+  member). Networks also get `w1_abs_mean`: the per-column `w1_abs` sum grows with a text
+  column's values (Titanic's Cabin, ~149 inputs, summed 1027 against Sex's 21).
 
 **Phases.**
 
 | # | What | Done when | Status |
 |---|---|---|---|
-| R0 | Catalog: "Inspecting a model" in both READMEs (question, command, in or out of sample); this format written up in `docs/runs.md` | every listed command runs on Titanic as written; owner signs off the format | zarbor done 2026-12-01: README section + docs/runs.md, every command run on Titanic. zneuro's README with R4. Format sign-off: open |
+| R0 | Catalog: "Inspecting a model" in both READMEs (question, command, in or out of sample); this format written up in `docs/runs.md` | every listed command runs on Titanic as written; owner signs off the format | done 2026-12-01: both READMEs and docs/runs.md, every command run on Titanic. Format sign-off: open |
 | R1 | `record.zig`; zarbor `train` and `cv` write `run.csv`, `predictions.csv`, `index.csv` | two trainings make two folders and two index lines; same settings with another seed, another id; test | done 2026-12-01: `src/test/record_test.zig` (folders, suffix in the same second, index, quoting, fingerprint order-free and sensitive to settings and data); golden masks the `record` line (72/72) |
 | R2 | zarbor `features.csv` (gain, cover, splits) and `shap.csv` (TreeSHAP) on out-of-sample rows | each row's SHAP sums to its prediction; the gain equals `zarbor explain`'s | done 2026-12-01: Titanic cv record, all 891 out-of-fold rows sum to `raw` within 1.3e-5; `train` record's gain equals `zarbor explain --model` to every printed digit |
 | R3 | `inspect.zig`: permutation importance (repeats, sd) and sampling SHAP, any model | sampling SHAP within noise of exact all-subset Shapley values; sums exact; an unused column exactly 0 | done 2026-12-01: `src/test/inspect_test.zig` (exact SHAP = coefficient x distance from the background mean; sampling within 0.08 at 4000 orders, sums to 1e-9; permutation 0 for an unused column, linear column ~8 var); mutation (a shifted column index) caught. zarbor records `perm_drop` with it |
-| R4 | zneuro `train` and `tablecv` write the same files plus `weights.csv` (zneuro plan) | Titanic: a record from each tool; Name and Ticket near zero out of sample | |
+| R4 | zneuro `train` and `tablecv` write the same files plus `weights.csv` (zneuro plan) | Titanic: a record from each tool; Name and Ticket near zero out of sample | done 2026-12-01 (zneuro plan, R4), with one check not as expected: Name 0 exactly, Ticket +0.028 ± 0.014 (shared tickets carry group survival). Network SHAP sums to the log-odds within 4e-15 on all 891 rows |
 | R5 | Reading many runs: `zarbor runs DIR` (summary table, best per setting, spread over seeds) and a comparison page (private Artifact) reading `runs/` | 100 runs of both tools on Titanic shown on one page | |
 
 **Not in this section:** tuning either model; Python checks (zchecks, only if the owner asks).
