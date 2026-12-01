@@ -105,6 +105,44 @@ The done check, every column, five parts (`tablecv ... dry`, one start):
 - `w1_abs_mean` is 2.4 to 2.6 for every column after 300 steps: the first
   layer is still mostly its random start, so `in` weights say little here.
 
+## Shapes on a table (2026-12-01)
+
+Owner: "test all of the different shapes and 3d and all that stuff (if
+possible). I'm curious how the shape of the NN changes how it thinks or if
+it does." Run as one measurement, no milestones: `experiments/shapes.zig`
+(17 shapes x 3 starts on zarbor's five folds, tablecv's `crossValidate`, a
+run record per shape and start), `docs/history/shapes.tsv`. Records in
+`~/workspace/kaggle/work/titanic/runs/` with the trees' (`zarbor cv`, same
+folds). Page: https://claude.ai/artifact/7sqEAzskGUDf4CS8Fe31PN
+
+Not tested: blocks over 2D or 3D grids. They read neighbouring cells, and a
+table row has none (its inputs are in an arbitrary order; 137 is prime, so
+no 2D or 3D grid). Control: blocks 8, 8 over the inputs laid out in a line
+(`tablecv.crossValidate` now gives a table with blocks a 1 x inputs x 1 grid).
+
+Titanic, Name and Ticket left out (137 inputs), default training (Adam
+0.003, batch 32, up to 20,000 steps, early stopping), mean of three starts:
+
+| Finding | Number |
+| --- | --- |
+| Best and worst shape | ensemble of 5 82.2%, 1 x 16 82.0% ... 2 x 256 80.6%, linear 80.2% |
+| Spread of one shape's three starts | up to 1.7 points; folds differ by ~2.5 |
+| Same answer: two different shapes (first starts) | 93.6% |
+| Same answer: one shape, two starts | 93.5% |
+| Same answer: a network and the trees | 88.0% (86.0 to 89.3) |
+| Passengers right in all 51 networks / wrong in all 51 | 553 / 73; 265 ever change |
+| Accuracy lost shuffling Sex | 16.4 (4 x 64) to 20.5 (linear) points; trees 15.9 |
+
+- Shape changes the answers no more than a new random start does: between
+  shapes 93.6% alike, within a shape 93.5%. The trees differ from every
+  network more (88%) than the networks differ from each other.
+- Every shape ranks the columns the same way (Sex far ahead, then Pclass,
+  Age). The linear network leans hardest on Sex; hidden layers move a few
+  points to Pclass and Age (class-and-sex combinations). Every shape beats
+  the trees on these columns (79.1%); no shape clearly beats another.
+- The blocks control scores like the dense shapes (81.7%) at 15 times the
+  time: on a table, a block is a dense layer with fewer weights.
+
 ## What was built (all in the archive)
 
 | Milestones | What | Result |

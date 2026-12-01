@@ -94,6 +94,7 @@ const experiments = [_]struct { name: []const u8, what: []const u8, args: []cons
     .{ .name = "allchallenges", .what = "every challenge through the runner", .args = "[cpu]" },
     .{ .name = "gradients", .what = "each knob swept against every challenge; matrix; combined settings", .args = "[KNOB | matrix | combo [dry]]" },
     .{ .name = "shapeproof", .what = "do patch shapes help?", .args = "[dropout] [dry]" },
+    .{ .name = "shapes", .what = "network shapes on a raw table, each with a run record: does shape change what it relies on?", .args = "TABLE.csv LABEL runs=DIR [dry]" },
     .{ .name = "blocksweep", .what = "block size and batch sweeps", .args = "[size|batch] [plain|cpu]" },
     .{ .name = "blockspeed", .what = "time per step of blocks: one thread, the pool, the card; volumes", .args = "[fill | profile | volume]" },
     .{ .name = "selfplay", .what = "self-play rounds on tic-tac-toe, graded by the oracle", .args = "[window N] [games N] [explore F] [lambda F] [seeds N] [ratchet] [dry]" },

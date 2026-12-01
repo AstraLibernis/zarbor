@@ -114,7 +114,12 @@ pub fn crossValidate(gpa: std.mem.Allocator, io: std.Io, f: *const tb.Frame, fol
         try t.apply(gpa, f, train_rows.items, x);
         try t.targets(gpa, f, train_rows.items, y);
         const groups = [_]zn.spec.Group{.{ .start = 0, .len = n_out }};
-        var tr = try zn.recipe.train(gpa, io, recipe, .{ .softmax_groups = &groups }, x, y, w, n_out, train_rows.items.len, where);
+        // Blocks on a table with no grid: the inputs in a line (1 x inputs x 1). Its width is
+        // this part's encoding's, so it is set here. A table has no neighbours; this is the
+        // control that shows it (experiments/shapes.zig).
+        var r = recipe;
+        if (r.blocks.len > 0 and r.grid == null) r.grid = .{ .h = 1, .w = w, .c = 1 };
+        var tr = try zn.recipe.train(gpa, io, r, .{ .softmax_groups = &groups }, x, y, w, n_out, train_rows.items.len, where);
         defer tr.deinit(gpa);
 
         const n_held = held_rows.items.len;
