@@ -1,5 +1,10 @@
 # The model-training family: a map
 
+**Status:** F0 done (decisions D1-D4 below); F1 done on branch `family-f1` (zneuro is
+`neurons/`, zscour is `audit/`, both with their history; not yet merged into main). The
+appendix still names files by their old project paths (`zneuro/src/x.zig` is now
+`neurons/src/x.zig`, `zscour/src/x.zig` is `audit/src/x.zig`).
+
 Made 2026-12-01, before anything moves. It answers, for every file of the three projects,
 what it does, where it goes and what happens to it; and it lists every duplicate, every
 cross-cutting convention and every decision still open. The phases that act on it are in
