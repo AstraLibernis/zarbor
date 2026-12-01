@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 AstraLibernis
+//
+// Loss of one row and the deltas of the last layer. Workgroup (j, p): one
+// wave per row, each invocation taking a fixed stride of the outputs (or
+// softmax groups), then a fixed tree adds the partial losses, so the result
+// is the same every run. A board's output is a group per cell (1024 on
+// 32x32): one invocation per row left the card idle (blockspeed profile).
+// `out_off` is where the last layer sits in an acts row; `act` is its
+// activation.
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "nn_common.glsl"
+
+#define WG 32u
+layout(local_size_x = 32) in;
+
+shared float part[WG];
+
+void main() {
+    uint j = gl_WorkGroupID.x;
+    uint p = gl_WorkGroupID.y;
+    uint t = gl_LocalInvocationID.x;
+    uint row = (p * pc.B + j) * pc.TW + pc.out_off;
+    uint yrow = ((pc.row0 + j) % pc.N) * pc.OUTPUTS;
+    float l = 0.0;
+    if (pc.loss_kind == 0u) {
+        for (uint k = t; k < pc.OUTPUTS; k += WG) {
+            float a = acts[row + k];
+            float y_ = y[yrow + k];
+            l += 0.5 * (a - y_) * (a - y_);
+            deltas[row + k] = (a - y_) * activateGrad(pc.act, a);
+        }
+    } else {
+        // Outputs outside every group get no delta.
+        for (uint k = t; k < pc.OUTPUTS; k += WG) deltas[row + k] = 0.0;
+        memoryBarrierBuffer();
+        barrier();
+        for (uint g = t; g < pc.n_groups; g += WG) {
+            uint s = groups[2u * g];
+            uint n = groups[2u * g + 1u];
+            float mx = acts[row + s];
+            for (uint k = 0u; k < n; k++) mx = max(mx, acts[row + s + k]);
+            float sum = 0.0;
+            for (uint k = 0u; k < n; k++) sum += exp(acts[row + s + k] - mx);
+            float lse = mx + log(sum);
+            float ysum = 0.0;
+            for (uint k = 0u; k < n; k++) {
+                float y_ = y[yrow + s + k];
+                l -= y_ * (acts[row + s + k] - lse);
+                ysum += y_;
+            }
+            for (uint k = 0u; k < n; k++) {
+                deltas[row + s + k] = exp(acts[row + s + k] - lse) * ysum - y[yrow + s + k];
+            }
+        }
+    }
+    part[t] = l;
+    barrier();
+    for (uint half_n = WG / 2u; half_n > 0u; half_n >>= 1u) {
+        if (t < half_n) part[t] += part[t + half_n];
+        barrier();
+    }
+    if (t == 0u) loss[p * pc.B + j] = part[0];
+}

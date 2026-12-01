@@ -1,0 +1,257 @@
+<title>zneuro patch shapes</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a lab sheet of measured results
+   IDEA a rule specimen sheet: each rule's window drawn like a timetable grid, true vs learned
+   PICTURE the chosen rule's 5x5 window three ways (true cells, weight heat, read-off) + its test boards
+   COLOUR white ground, black ink, signal red for misses and wrong cells, one grey
+   TYPE Archivo wide 800 for titles and numerals, Archivo text
+   LAYOUT laptop: title + finding across, rule strip, specimen left / boards right; chart + table below. phone: stacked */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f1f1ef);--mute:light-dark(#6b6b6b,#9a9a96);--rule:light-dark(#d6d6d2,#333);--red:light-dark(#e4002b,#ff4d5e);--soft:light-dark(#f3f3f1,#1a1a19)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.in{max-width:1240px;margin:0 auto}
+header.band{border-top:8px solid var(--ink);padding-bottom:12px}
+h1{font-size:clamp(30px,4.2vw,48px);line-height:1.05;letter-spacing:-.02em;font-weight:800;font-stretch:112%;margin:0 0 12px;max-width:22ch}
+h2{font-size:22px;line-height:1.15;font-weight:800;font-stretch:112%;margin:0 0 6px;letter-spacing:-.01em}
+p{margin:0 0 10px;max-width:68ch}
+.lede{font-size:17px}
+.mute{color:var(--mute);font-size:14px}
+.strip{display:flex;flex-wrap:wrap;gap:6px;margin-top:18px}
+.strip button{all:unset;cursor:pointer;padding:5px;border:1px solid var(--rule);display:grid;gap:3px;justify-items:center;font-size:13px;min-width:50px}
+.strip button:hover{border-color:var(--ink)}
+.strip button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.strip button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 -4px 0 var(--ink)}
+.g{display:grid;gap:1px;background:var(--rule);border:1px solid var(--rule)}
+.g i{display:block;aspect-ratio:1;background:var(--bg);position:relative}
+.g i.on{background:var(--ink)}
+.g i.ctr::after{content:"";position:absolute;inset:38%;border-radius:50%;background:var(--red)}
+.g i.miss{background:var(--bg);box-shadow:inset 0 0 0 3px var(--red)}
+.g i.extra{background:var(--red)}
+.g i.wrong{box-shadow:inset 0 0 0 2px var(--red)}
+.mini{width:40px;grid-template-columns:repeat(5,1fr)}
+.spec{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);margin-top:24px;align-items:start}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.three figure{margin:0}
+.three .g{grid-template-columns:repeat(5,1fr)}
+figcaption{font-size:14px;margin-top:6px;line-height:1.3}
+.scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px;margin-top:20px;border-top:2px solid var(--ink);padding-top:12px}
+.num{font-size:clamp(30px,4vw,44px);font-weight:800;font-stretch:112%;line-height:1;font-variant-numeric:tabular-nums}
+.num small{display:block;font-size:14px;font-weight:500;font-stretch:100%;margin-top:6px;color:var(--mute)}
+.note{border-left:4px solid var(--red);padding:4px 0 4px 12px;margin-top:16px;font-size:15px}
+.boards{display:grid;grid-template-columns:auto repeat(4,minmax(0,1fr));gap:8px 10px;align-items:center}
+.boards .h{font-size:13px;line-height:1.2;color:var(--mute);align-self:end}
+.boards .g{grid-template-columns:repeat(10,1fr)}
+.boards .k{font-size:13px;color:var(--mute)}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute);margin-top:10px}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.key b{display:inline-block;width:14px;height:14px;border:1px solid var(--rule)}
+.lower{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);border-top:2px solid var(--ink)}
+.fig{position:relative;height:340px;margin-top:10px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:13px Archivo,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.seg{display:inline-flex;border:1px solid var(--ink);margin-top:4px}
+.seg button{all:unset;cursor:pointer;padding:6px 12px;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button:focus-visible{outline:2px solid var(--red)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th{text-align:left;font-weight:600;border-bottom:2px solid var(--ink);padding:6px 6px;vertical-align:bottom;line-height:1.2}
+td{border-bottom:1px solid var(--rule);padding:6px 6px;white-space:nowrap}
+td.n,th.n{text-align:right}
+tr{cursor:pointer}
+tr:hover td{background:var(--soft)}
+tr.sel td{background:var(--soft);font-weight:600}
+.bad{color:var(--red);font-weight:600}
+footer{font-size:14px;color:var(--mute)}
+code{font-size:13px;overflow-wrap:anywhere}
+@media(max-width:860px){.spec,.lower{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.strip{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px}.strip button{flex:none}table{font-size:13px}th,td{padding:5px 3px}.three{gap:8px}.boards{gap:6px}}
+</style>
+
+<header class="band"><div class="in">
+  <h1>A 5×5 block finds the cells each rule reads</h1>
+  <p class="lede" id="lede">Loading…</p>
+  <div class="strip" id="strip" role="group" aria-label="Rules"></div>
+</div></header>
+
+<main>
+<section class="band" style="padding-top:8px"><div class="in spec">
+  <div>
+    <h2 id="rname">Rule</h2>
+    <p class="mute" id="rdesc"></p>
+    <div class="three">
+      <figure><div class="g" id="w-true"></div><figcaption>Cells the rule reads</figcaption></figure>
+      <figure><div class="g" id="w-heat"></div><figcaption>Where the trained 5×5 put its weight</figcaption></figure>
+      <figure><div class="g" id="w-read"></div><figcaption>Read off (≥ <span id="cut"></span> of the largest)</figcaption></figure>
+    </div>
+    <div class="key">
+      <span><b style="background:var(--ink)"></b>read, needed</span>
+      <span><b style="background:var(--red)"></b>read, not needed</span>
+      <span><b style="box-shadow:inset 0 0 0 3px var(--red)"></b>needed, missed</span>
+      <span><b style="position:relative;background:radial-gradient(circle,var(--red) 28%,transparent 30%)"></b>the cell itself</span>
+    </div>
+    <div class="scores" id="scores"></div>
+    <div class="note" id="note" hidden></div>
+  </div>
+  <div>
+    <h2>Test boards, one step</h2>
+    <p class="mute">Boards neither network trained on. Shade is the network's chance a cell is alive; a red edge is a cell it got wrong.</p>
+    <div class="boards" id="boards"></div>
+  </div>
+</div></section>
+
+<section class="band"><div class="in lower" style="padding-top:20px">
+  <div>
+    <h2 id="ctitle">Boards right against training boards</h2>
+    <p class="mute" id="csub"></p>
+    <div class="seg" role="group" aria-label="Curve scope"><button id="c-all" aria-pressed="true">Mean of 17 rules</button><button id="c-one" aria-pressed="false">This rule</button></div>
+    <div class="fig" id="chart"></div>
+  </div>
+  <div>
+    <h2>Every rule</h2>
+    <p class="mute" id="tsub"></p>
+    <div class="scroll"><table id="tbl"></table></div>
+  </div>
+</div></section>
+</main>
+
+<footer class="band"><div class="in" id="foot"></div></footer>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const pct = v => (100 * v).toFixed(v >= 0.995 || v < 0.005 ? 0 : 1) + "%";
+let D = null, sel = 0, scope = "all", ro = null;
+const HL = {"patch (read off the 5x5)": "read", "patch (rule's shape)": "shape", "square 5x5": "sq"};
+const CENTRE = 12;
+
+function cells(arr, cls) { return arr.map((v, i) => `<i class="${cls(v, i)}"></i>`).join(""); }
+function counts(r) {
+  let miss = 0, extra = 0;
+  r.needs.forEach((n, i) => { if (r.wind && i === CENTRE) return; if (n && !r.read_off[i]) miss++; if (!n && r.read_off[i]) extra++; });
+  return {miss, extra, needed: r.needs.reduce((a, b) => a + b, 0) - (r.wind ? 1 : 0), read: r.read_off.reduce((a, b) => a + b, 0)};
+}
+function bits(m) { const o = []; for (let c = 0; c < 32; c++) if ((m >>> c) & 1) o.push(c); return o.join(", "); }
+
+function drawStrip() {
+  $("strip").innerHTML = D.rules.map((r, i) => `<button aria-pressed="${i === sel}" data-i="${i}" title="${esc(r.name)}"><span class="g mini">${cells(r.needs, (v, j) => (v ? "on" : ""))}</span>${esc(short(r))}</button>`).join("");
+}
+function short(r) { return r.level >= 100 ? "R" + (r.level - 100) : r.name.split(/[ ,]/)[0]; }
+
+function drawSpec() {
+  const r = D.rules[sel], c = counts(r);
+  $("rname").textContent = r.name;
+  $("rdesc").textContent = r.wind ? "Rule 110 on the three cells above; the cell itself is not read." :
+    `Reads ${c.needed - 1} neighbours. Born on ${bits(r.born) || "none"} live, survives on ${bits(r.survive) || "none"}.`;
+  $("w-true").innerHTML = cells(r.needs, (v, i) => (i === CENTRE ? "ctr " : "") + (v && !(r.wind && i === CENTRE) ? "on" : ""));
+  $("w-heat").innerHTML = r.weight_map.map((v, i) => `<i style="background:color-mix(in srgb,var(--ink) ${Math.round(v * 100)}%,var(--bg))" title="${(v * 100).toFixed(0)}% of the largest"></i>`).join("");
+  $("w-read").innerHTML = cells(r.read_off, (v, i) => {
+    const need = r.needs[i] && !(r.wind && i === CENTRE);
+    return (i === CENTRE ? "ctr " : "") + (v && need ? "on" : v ? "extra" : need ? "miss" : "");
+  });
+  const verdict = c.miss ? `${c.miss} missed` : c.extra ? `${c.extra} extra` : "exact";
+  $("scores").innerHTML = [
+    ["Read-off shape", `${c.read}<small> of 25 cells · ${verdict}</small>`],
+    ["5×5 square, boards right", `${pct(r.square5.boards_right)}<small> ${r.square5.weights} weights used</small>`],
+    ["Read-off, boards right", `${pct(r.read.boards_right)}<small> ${r.read.weights} weights used</small>`],
+  ].map(([k, v]) => `<div><div class="mute">${k}</div><div class="num">${v}</div></div>`).join("");
+  const n = $("note");
+  if (!c.miss && r.read.boards_right < r.square5.boards_right - 0.05) {
+    n.hidden = false;
+    n.textContent = `The read-off shape covers every needed cell, yet retrained on it the network got fewer boards right (${pct(r.read.boards_right)} against ${pct(r.square5.boards_right)}). Training got stuck, not the shape. One seed.`;
+  } else n.hidden = true;
+
+  const side = D.side, nb = side * side;
+  let h = `<span></span><span class="h">Board</span><span class="h">Next (the rule)</span><span class="h">5×5 square</span><span class="h">Read-off</span>`;
+  r.examples.forEach((e, k) => {
+    const shade = p => p.map((v, i) => `<i class="${(v > 0.5) !== !!e.next[i] ? "wrong" : ""}" style="background:color-mix(in srgb,var(--ink) ${Math.round(v * 100)}%,var(--bg))"></i>`).join("");
+    const wrong = p => p.filter((v, i) => (v > 0.5) !== !!e.next[i]).length;
+    h += `<span class="k">${k + 1}</span><div class="g">${cells(e.board, v => (v ? "on" : ""))}</div><div class="g">${cells(e.next, v => (v ? "on" : ""))}</div>` +
+      `<div class="g" title="${wrong(e.square5)} of ${nb} wrong">${shade(e.square5)}</div><div class="g" title="${wrong(e.read)} of ${nb} wrong">${shade(e.read)}</div>`;
+  });
+  $("boards").innerHTML = h;
+}
+
+function curveData() {
+  const lv = D.rules[sel].level, by = new Map();
+  for (const [rule, boards, net, v] of D.curves) {
+    if (scope === "one" && rule !== lv) continue;
+    if (!by.has(net)) by.set(net, new Map());
+    const m = by.get(net); if (!m.has(boards)) m.set(boards, []); m.get(boards).push(v);
+  }
+  return [...by].map(([net, m]) => ({net, pts: [...m].map(([b, vs]) => [b, vs.reduce((a, c) => a + c, 0) / vs.length]).sort((a, b) => a[0] - b[0])}));
+}
+
+function drawChart() {
+  const s = $("chart"), W = s.clientWidth, H = s.clientHeight;
+  if (!W) return;
+  const series = curveData();
+  const xs = [...new Set(series.flatMap(x => x.pts.map(p => p[0])))].sort((a, b) => a - b);
+  const narrow = W < 520, L = 44, R = narrow ? 12 : 150, T = 12, B = 34;
+  const lx = Math.log(xs[0]), hx = Math.log(xs[xs.length - 1]);
+  const X = b => L + (Math.log(b) - lx) / (hx - lx) * (W - L - R), Y = v => T + (1 - v) * (H - T - B);
+  let g = "";
+  for (const v of [0, 0.25, 0.5, 0.75, 1]) g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${v * 100}%</text>`;
+  xs.forEach(b => g += `<text x="${X(b)}" y="${H - 12}" text-anchor="middle">${b}</text>`);
+  const order = series.sort((a, b) => (HL[a.net] ? 1 : 0) - (HL[b.net] ? 1 : 0));
+  const labels = [];
+  for (const sr of order) {
+    const k = HL[sr.net], col = k === "read" ? "var(--red)" : k ? "var(--ink)" : "var(--mute)";
+    const d = sr.pts.map((p, i) => `${i ? "L" : "M"}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("");
+    g += `<path d="${d}" fill="none" stroke="${col}" stroke-width="${k ? 3 : 1.2}" ${k === "shape" ? 'stroke-dasharray="6 4"' : ""} opacity="${k ? 1 : 0.55}"><title>${esc(sr.net)}</title></path>`;
+    sr.pts.forEach(p => { if (k) g += `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="3.5" fill="${col}"/>`; });
+    if (k && !narrow) { const p = sr.pts[sr.pts.length - 1]; labels.push({y: Y(p[1]), t: sr.net.replace("patch (", "").replace(")", ""), col}); }
+  }
+  labels.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < labels.length; i++) if (labels[i].y - labels[i - 1].y < 16) labels[i].y = labels[i - 1].y + 16;
+  labels.forEach(l => g += `<text x="${W - R + 8}" y="${l.y + 4}" style="fill:${l.col}">${esc(l.t)}</text>`);
+  s.innerHTML = `<svg role="img" aria-label="Boards right against training boards">${g}</svg>`;
+  const one = D.rules[sel];
+  $("csub").innerHTML = (scope === "all" ? "Training boards (across) against test boards entirely right (up), mean over the 17 rules and 5 seeds" : `Training boards (across) against test boards entirely right (up), ${esc(one.name)}, mean of 5 seeds`) +
+    `. Red: read off the 5×5; black dashed: the rule's own shape; black: the 5×5 square; grey: ${narrow ? "other networks" : "3×3, 5×5 with weight decay or 64 channels, locally connected, a wall"}. Shapeproof run ${esc(D.curves_date)}.`;
+}
+
+function drawTable() {
+  $("tsub").textContent = `${D.boards} training boards, ${D.steps.toLocaleString()} steps, ${D.test_boards} test boards, one seed. Click a row.`;
+  let h = `<thead><tr><th>Rule</th><th class="n">Needs</th><th class="n">Read</th><th>Shape</th><th class="n">5×5</th><th class="n">Read-off</th></tr></thead><tbody>`;
+  D.rules.forEach((r, i) => {
+    const c = counts(r), v = c.miss ? `${c.miss} missed` : c.extra ? `+${c.extra}` : "exact";
+    const worse = r.read.boards_right < r.square5.boards_right - 0.05;
+    h += `<tr data-i="${i}" class="${i === sel ? "sel" : ""}"><td>${esc(short(r))}</td><td class="n">${c.needed}</td><td class="n">${c.read}</td><td class="${c.miss || c.extra ? "bad" : ""}">${v}</td>` +
+      `<td class="n">${pct(r.square5.boards_right)}</td><td class="n ${worse ? "bad" : ""}">${pct(r.read.boards_right)}</td></tr>`;
+  });
+  $("tbl").innerHTML = h + "</tbody>";
+}
+
+function pick(i) { sel = i; drawStrip(); drawSpec(); drawChart(); drawTable(); }
+
+function lede() {
+  const cs = D.rules.map(counts), exact = cs.filter(c => !c.miss && !c.extra).length, missed = cs.filter(c => c.miss).length;
+  const stuck = D.rules.filter((r, i) => !cs[i].miss && r.read.boards_right < r.square5.boards_right - 0.05).length;
+  $("lede").textContent = `Train one block on a 5×5 window, keep the cells its weights lean on, and you get back the rule's own neighbourhood: exact for ${exact} of ${D.rules.length} rules, ${missed ? missed + " missing a cell" : "none missing a cell"}, the rest with a few extra. Sharing one set of weights across the board is what learns; the shape only saves data. Retrained on a correct shape, ${stuck} random rules still did worse: training, not the shape, is the open problem.`;
+  $("cut").textContent = Math.round(D.read_cut * 100) + "%";
+  $("foot").innerHTML = `zneuro ${esc(D.commit)}${D.dirty ? " (uncommitted changes)" : ""}, ${esc(D.date)}. One block of 16 channels then a 1×1 answer per cell, 10×10 boards, batch 8, nothing held back. Regenerate: <code>zig build patchview &amp;&amp; zig-out/bin/patchview</code> (writes docs/view/patches.json). Curves: <code>zig-out/bin/shapeproof</code>.`;
+}
+
+function start() {
+  $("strip").addEventListener("click", e => { const b = e.target.closest("button"); if (b) pick(+b.dataset.i); });
+  $("tbl").addEventListener("click", e => { const t = e.target.closest("tr[data-i]"); if (t) pick(+t.dataset.i); });
+  for (const [id, v] of [["c-all", "all"], ["c-one", "one"]]) $(id).addEventListener("click", () => {
+    scope = v; $("c-all").setAttribute("aria-pressed", v === "all"); $("c-one").setAttribute("aria-pressed", v === "one"); drawChart();
+  });
+  lede(); pick(0);
+  ro = new ResizeObserver(drawChart); ro.observe($("chart"));
+}
+
+fetch("patches.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(d => { D = d; start(); })
+  .catch(err => { $("lede").textContent = "Could not load patches.json (" + err.message + "). Run zig-out/bin/patchview and publish it beside this page."; });
+}
+</script>

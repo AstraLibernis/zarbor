@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 AstraLibernis
+//
+// Deltas of the layer below. Invocation (i, j, p): input i of row j of
+// network p. `in_off` is where the layer below sits in an acts row (it is
+// this layer's input), `out_off` where this layer sits.
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "nn_common.glsl"
+
+layout(local_size_x = 64) in;
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    uint j = gl_GlobalInvocationID.y;
+    uint p = gl_GlobalInvocationID.z;
+    if (i >= pc.n_in || j >= pc.B || p >= pc.P) return;
+    uint row = (p * pc.B + j) * pc.TW;
+    uint w = p * pc.PC + pc.w_off + i;
+    float s = 0.0;
+    for (uint k = 0u; k < pc.width; k++) s += params[w + k * pc.n_in] * deltas[row + pc.out_off + k];
+    float a = acts[row + pc.in_off + i];
+    if (pc.drop_below == 0u) {
+        deltas[row + pc.in_off + i] = s * activateGrad(pc.below_act, a);
+    } else {
+        // Stored outputs carry the mask and the scale (as in the reference).
+        deltas[row + pc.in_off + i] = keepUnit(p, j, pc.in_off + i) ? s * activateGrad(pc.below_act, a / pc.drop_scale) * pc.drop_scale : 0.0;
+    }
+}

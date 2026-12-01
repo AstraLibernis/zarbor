@@ -1,0 +1,65 @@
+date	commit	dirty	rule	budget_cells	network	runs	cells_right	cells_sd	whole
+2026-11-30 19:06 UTC	7c69a4e	yes	3D Life B5/S45 (26 neighbours)	16384	cube	5	1.000000	0.000000	1.000000
+2026-11-30 19:06 UTC	7c69a4e	yes	3D Life B5/S45 (26 neighbours)	16384	cube + hub	5	1.000000	0.000000	1.000000
+2026-11-30 19:06 UTC	7c69a4e	yes	3D Life B5/S45 (26 neighbours)	16384	two blocks + hubs	5	0.999345	0.000319	0.739063
+2026-11-30 19:06 UTC	7c69a4e	yes	3D Life B5/S45 (26 neighbours)	16384	wall (dense 256)	5	0.868092	0.003408	0.003125
+2026-11-30 19:06 UTC	7c69a4e	yes	3D Life, births only while under 20% alive overall	16384	cube	5	0.977426	0.001932	0.082031
+2026-11-30 19:06 UTC	7c69a4e	yes	3D Life, births only while under 20% alive overall	16384	cube + hub	5	0.994907	0.002193	0.779688
+2026-11-30 19:06 UTC	7c69a4e	yes	3D Life, births only while under 20% alive overall	16384	two blocks + hubs	5	0.985844	0.002486	0.095313
+2026-11-30 19:06 UTC	7c69a4e	yes	3D Life, births only while under 20% alive overall	16384	wall (dense 256)	5	0.923497	0.002484	0.007031
+2026-11-30 19:06 UTC	7c69a4e	yes	3D Life, survivors die when over 30% alive overall	16384	cube	5	0.973306	0.001728	0.071875
+2026-11-30 19:06 UTC	7c69a4e	yes	3D Life, survivors die when over 30% alive overall	16384	cube + hub	5	0.995392	0.002017	0.785156
+2026-11-30 19:06 UTC	7c69a4e	yes	3D Life, survivors die when over 30% alive overall	16384	two blocks + hubs	5	0.986845	0.004757	0.215625
+2026-11-30 19:06 UTC	7c69a4e	yes	3D Life, survivors die when over 30% alive overall	16384	wall (dense 256)	5	0.899635	0.004003	0.007813
+2026-11-30 19:06 UTC	7c69a4e	yes	flip every cell when the total alive is odd	16384	cube	5	0.488225	0.010470	0.000000
+2026-11-30 19:06 UTC	7c69a4e	yes	flip every cell when the total alive is odd	16384	cube + hub	5	0.484497	0.013181	0.010938
+2026-11-30 19:06 UTC	7c69a4e	yes	flip every cell when the total alive is odd	16384	two blocks + hubs	5	0.493472	0.004649	0.000000
+2026-11-30 19:06 UTC	7c69a4e	yes	flip every cell when the total alive is odd	16384	wall (dense 256)	5	0.502391	0.001950	0.000000
+2026-11-30 19:06 UTC	7c69a4e	yes	3D Life B5/S45 (26 neighbours)	65536	cube	5	1.000000	0.000000	1.000000
+2026-11-30 19:06 UTC	7c69a4e	yes	3D Life B5/S45 (26 neighbours)	65536	cube + hub	5	1.000000	0.000000	1.000000
+2026-11-30 19:06 UTC	7c69a4e	yes	3D Life B5/S45 (26 neighbours)	65536	two blocks + hubs	5	0.999983	0.000017	0.991406
+2026-11-30 19:06 UTC	7c69a4e	yes	3D Life B5/S45 (26 neighbours)	65536	wall (dense 256)	5	0.867049	0.002811	0.000781
+2026-11-30 19:06 UTC	7c69a4e	yes	3D Life, births only while under 20% alive overall	65536	cube	5	0.980966	0.002901	0.503906
+2026-11-30 19:06 UTC	7c69a4e	yes	3D Life, births only while under 20% alive overall	65536	cube + hub	5	0.994373	0.003733	0.888281
+2026-11-30 19:06 UTC	7c69a4e	yes	3D Life, births only while under 20% alive overall	65536	two blocks + hubs	5	0.994560	0.000611	0.507813
+2026-11-30 19:06 UTC	7c69a4e	yes	3D Life, births only while under 20% alive overall	65536	wall (dense 256)	5	0.923611	0.002836	0.007031
+2026-11-30 19:06 UTC	7c69a4e	yes	3D Life, survivors die when over 30% alive overall	65536	cube	5	0.974901	0.001835	0.086719
+2026-11-30 19:06 UTC	7c69a4e	yes	3D Life, survivors die when over 30% alive overall	65536	cube + hub	5	0.996547	0.003084	0.833594
+2026-11-30 19:06 UTC	7c69a4e	yes	3D Life, survivors die when over 30% alive overall	65536	two blocks + hubs	5	0.996083	0.001136	0.639063
+2026-11-30 19:06 UTC	7c69a4e	yes	3D Life, survivors die when over 30% alive overall	65536	wall (dense 256)	5	0.900540	0.003679	0.003125
+2026-11-30 19:06 UTC	7c69a4e	yes	flip every cell when the total alive is odd	65536	cube	5	0.487570	0.008900	0.000000
+2026-11-30 19:06 UTC	7c69a4e	yes	flip every cell when the total alive is odd	65536	cube + hub	5	0.484534	0.009075	0.000000
+2026-11-30 19:06 UTC	7c69a4e	yes	flip every cell when the total alive is odd	65536	two blocks + hubs	5	0.492738	0.005514	0.000000
+2026-11-30 19:06 UTC	7c69a4e	yes	flip every cell when the total alive is odd	65536	wall (dense 256)	5	0.503395	0.008963	0.000000
+2026-11-30 19:26 UTC	4cb7f21	yes	3D Life B5/S45 (26 neighbours)	16384	cube	5	1.000000	0.000000	1.000000
+2026-11-30 19:26 UTC	4cb7f21	yes	3D Life B5/S45 (26 neighbours)	16384	cube + hub	5	1.000000	0.000000	1.000000
+2026-11-30 19:26 UTC	4cb7f21	yes	3D Life B5/S45 (26 neighbours)	16384	two blocks + hubs	5	0.999370	0.000303	0.748438
+2026-11-30 19:26 UTC	4cb7f21	yes	3D Life B5/S45 (26 neighbours)	16384	wall (dense 256)	5	0.868092	0.003408	0.003125
+2026-11-30 19:26 UTC	4cb7f21	yes	3D Life, births only while under 20% alive overall	16384	cube	5	0.977339	0.001807	0.074219
+2026-11-30 19:26 UTC	4cb7f21	yes	3D Life, births only while under 20% alive overall	16384	cube + hub	5	0.994907	0.002193	0.779688
+2026-11-30 19:26 UTC	4cb7f21	yes	3D Life, births only while under 20% alive overall	16384	two blocks + hubs	5	0.985844	0.002486	0.095313
+2026-11-30 19:26 UTC	4cb7f21	yes	3D Life, births only while under 20% alive overall	16384	wall (dense 256)	5	0.923499	0.002485	0.007031
+2026-11-30 19:26 UTC	4cb7f21	yes	3D Life, survivors die when over 30% alive overall	16384	cube	5	0.973306	0.001728	0.071875
+2026-11-30 19:26 UTC	4cb7f21	yes	3D Life, survivors die when over 30% alive overall	16384	cube + hub	5	0.995387	0.002110	0.785938
+2026-11-30 19:26 UTC	4cb7f21	yes	3D Life, survivors die when over 30% alive overall	16384	two blocks + hubs	5	0.986855	0.004567	0.220313
+2026-11-30 19:26 UTC	4cb7f21	yes	3D Life, survivors die when over 30% alive overall	16384	wall (dense 256)	5	0.899632	0.004006	0.007813
+2026-11-30 19:26 UTC	4cb7f21	yes	flip every cell when the total alive is odd	16384	cube	5	0.488263	0.010421	0.000781
+2026-11-30 19:26 UTC	4cb7f21	yes	flip every cell when the total alive is odd	16384	cube + hub	5	0.484563	0.012914	0.010938
+2026-11-30 19:26 UTC	4cb7f21	yes	flip every cell when the total alive is odd	16384	two blocks + hubs	5	0.493472	0.004649	0.000000
+2026-11-30 19:26 UTC	4cb7f21	yes	flip every cell when the total alive is odd	16384	wall (dense 256)	5	0.502356	0.001983	0.000000
+2026-11-30 19:26 UTC	4cb7f21	yes	3D Life B5/S45 (26 neighbours)	65536	cube	5	1.000000	0.000000	1.000000
+2026-11-30 19:26 UTC	4cb7f21	yes	3D Life B5/S45 (26 neighbours)	65536	cube + hub	5	1.000000	0.000000	1.000000
+2026-11-30 19:26 UTC	4cb7f21	yes	3D Life B5/S45 (26 neighbours)	65536	two blocks + hubs	5	0.999983	0.000017	0.991406
+2026-11-30 19:26 UTC	4cb7f21	yes	3D Life B5/S45 (26 neighbours)	65536	wall (dense 256)	5	0.867049	0.002811	0.000781
+2026-11-30 19:26 UTC	4cb7f21	yes	3D Life, births only while under 20% alive overall	65536	cube	5	0.980972	0.002904	0.507813
+2026-11-30 19:26 UTC	4cb7f21	yes	3D Life, births only while under 20% alive overall	65536	cube + hub	5	0.994373	0.003733	0.888281
+2026-11-30 19:26 UTC	4cb7f21	yes	3D Life, births only while under 20% alive overall	65536	two blocks + hubs	5	0.994688	0.000824	0.486719
+2026-11-30 19:26 UTC	4cb7f21	yes	3D Life, births only while under 20% alive overall	65536	wall (dense 256)	5	0.923610	0.002835	0.007031
+2026-11-30 19:26 UTC	4cb7f21	yes	3D Life, survivors die when over 30% alive overall	65536	cube	5	0.974901	0.001835	0.086719
+2026-11-30 19:26 UTC	4cb7f21	yes	3D Life, survivors die when over 30% alive overall	65536	cube + hub	5	0.996567	0.003050	0.833594
+2026-11-30 19:26 UTC	4cb7f21	yes	3D Life, survivors die when over 30% alive overall	65536	two blocks + hubs	5	0.996083	0.001136	0.639063
+2026-11-30 19:26 UTC	4cb7f21	yes	3D Life, survivors die when over 30% alive overall	65536	wall (dense 256)	5	0.900542	0.003676	0.003125
+2026-11-30 19:26 UTC	4cb7f21	yes	flip every cell when the total alive is odd	65536	cube	5	0.487202	0.008858	0.000000
+2026-11-30 19:26 UTC	4cb7f21	yes	flip every cell when the total alive is odd	65536	cube + hub	5	0.484534	0.009075	0.000000
+2026-11-30 19:26 UTC	4cb7f21	yes	flip every cell when the total alive is odd	65536	two blocks + hubs	5	0.493010	0.004141	0.000000
+2026-11-30 19:26 UTC	4cb7f21	yes	flip every cell when the total alive is odd	65536	wall (dense 256)	5	0.503502	0.008821	0.000000

@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 AstraLibernis
+//
+// Deltas of the layer below a conv layer. Workgroup (q tile, input-channel
+// tile, p) computes GT x GT deltas: q = (row j, cell) by input channel ci,
+// summed over columns c = pos*COUT + co GT at a time through shared memory:
+// input cell `cell` fed output cell convOut(cell, pos) through weight
+// [co][pos][ci]. Each invocation keeps 2 x 2 sums in registers and adds its
+// columns in order. Weights outside the mask count as zero. A hub adds its
+// gradient (nn_conv_hub_grad, in the deltas row's hub slots) divided by the
+// cells: every cell fed the average equally. `in_off` is the layer below.
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "nn_common.glsl"
+
+layout(local_size_x = 256) in;
+
+shared float ds[GT][GT + 1u]; // deltas above: q by column
+shared float ws[GT][GT + 1u]; // weights: input channel by column
+
+void main() {
+    ConvInfo cv = convInfo();
+    uint p = gl_WorkGroupID.z;
+    uint t = gl_LocalInvocationID.x;
+    uint q0 = gl_WorkGroupID.x * GT;
+    uint i0 = gl_WorkGroupID.y * GT;
+    uint cells = convCells(cv);
+    uint total = pc.B * cells;
+    uint row = convRow(cv);
+    uint ncols = convWin(cv) * cv.COUT;
+    uint wbase = p * pc.PC + pc.w_off;
+    uint ry = t / 16u;
+    uint rx = t % 16u;
+    float acc00 = 0.0, acc01 = 0.0, acc10 = 0.0, acc11 = 0.0;
+    for (uint c0 = 0u; c0 < ncols; c0 += GT) {
+        for (uint e = t; e < GT * GT; e += 256u) {
+            // Deltas: row a of the q tile, column b (read along channels co).
+            uint a = e / GT;
+            uint b = e % GT;
+            uint c = c0 + b;
+            uint q = q0 + a;
+            float d = 0.0;
+            if (q < total && c < ncols) {
+                int oc = convOut(cv, q % cells, c / cv.COUT);
+                if (oc >= 0) d = deltas[(p * pc.B + q / cells) * pc.TW + pc.out_off + uint(oc) * cv.COUT + c % cv.COUT];
+            }
+            ds[a][b] = d;
+            // Weights: input channel i0 + b2 (read along ci), column c0 + a2.
+            uint b2 = e % GT;
+            uint a2 = e / GT;
+            uint ci = i0 + b2;
+            uint cw = c0 + a2;
+            float w = 0.0;
+            if (ci < cv.CIN && cw < ncols) {
+                uint pos = cw / cv.COUT;
+                if (convSees(cv, pos)) w = params[wbase + (cw % cv.COUT) * row + pos * cv.CIN + ci];
+            }
+            ws[b2][a2] = w;
+        }
+        barrier();
+        for (uint c = 0u; c < GT; c++) {
+            float d0 = ds[ry][c];
+            float d1 = ds[ry + 16u][c];
+            float w0 = ws[rx][c];
+            float w1 = ws[rx + 16u][c];
+            acc00 += d0 * w0;
+            acc01 += d0 * w1;
+            acc10 += d1 * w0;
+            acc11 += d1 * w1;
+        }
+        barrier();
+    }
+    float accs[4] = float[4](acc00, acc01, acc10, acc11);
+    for (uint k = 0u; k < 4u; k++) {
+        uint q = q0 + ry + 16u * (k / 2u);
+        uint ci = i0 + rx + 16u * (k % 2u);
+        if (q >= total || ci >= cv.CIN) continue;
+        uint j = q / cells;
+        uint i = (q % cells) * cv.CIN + ci;
+        uint drow = (p * pc.B + j) * pc.TW;
+        float s = accs[k];
+        if (cv.HUB != 0u) s += deltas[drow + cv.HUB_OFF + ci] / float(cells);
+        float act = acts[drow + pc.in_off + i];
+        if (pc.drop_below == 0u) {
+            deltas[drow + pc.in_off + i] = s * activateGrad(pc.below_act, act);
+        } else {
+            deltas[drow + pc.in_off + i] = keepUnit(p, j, pc.in_off + i) ? s * activateGrad(pc.below_act, act / pc.drop_scale) * pc.drop_scale : 0.0;
+        }
+    }
+}

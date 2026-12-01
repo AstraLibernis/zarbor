@@ -1,0 +1,100 @@
+date	commit	dirty	table	key	mode	start	right	right_grouped	right_alone	fold_sd	secs
+2026-12-01 15:49 UTC	c379d72	yes	titanic	none	features	1	0.81145	nan	0.81145	0.02423	6.09
+2026-12-01 15:49 UTC	c379d72	yes	titanic	none	features	2	0.82155	nan	0.82155	0.03559	5.89
+2026-12-01 15:49 UTC	c379d72	yes	titanic	none	features	3	0.82492	nan	0.82492	0.03026	5.96
+2026-12-01 15:49 UTC	c379d72	yes	titanic	ticket	features	1	0.81033	0.81395	0.80804	0.02509	6.09
+2026-12-01 15:49 UTC	c379d72	yes	titanic	ticket	features	2	0.81930	0.81105	0.82450	0.02811	5.92
+2026-12-01 15:49 UTC	c379d72	yes	titanic	ticket	features	3	0.82492	0.81977	0.82815	0.02841	6.10
+2026-12-01 15:49 UTC	c379d72	yes	titanic	ticket	fates	1	0.83053	0.84593	0.82084	0.01976	6.09
+2026-12-01 15:49 UTC	c379d72	yes	titanic	ticket	fates	2	0.82379	0.81686	0.82815	0.02756	5.87
+2026-12-01 15:49 UTC	c379d72	yes	titanic	ticket	fates	3	0.82828	0.83430	0.82450	0.02445	5.96
+2026-12-01 15:49 UTC	c379d72	yes	titanic	surname	features	1	0.81818	0.82353	0.81461	0.03056	5.92
+2026-12-01 15:49 UTC	c379d72	yes	titanic	surname	features	2	0.81594	0.79832	0.82772	0.02636	5.87
+2026-12-01 15:49 UTC	c379d72	yes	titanic	surname	features	3	0.81818	0.81793	0.81835	0.02960	5.97
+2026-12-01 15:49 UTC	c379d72	yes	titanic	surname	fates	1	0.82492	0.82913	0.82210	0.02446	5.88
+2026-12-01 15:49 UTC	c379d72	yes	titanic	surname	fates	2	0.81481	0.79552	0.82772	0.02502	5.86
+2026-12-01 15:49 UTC	c379d72	yes	titanic	surname	fates	3	0.81930	0.81793	0.82022	0.02245	5.99
+2026-12-01 15:49 UTC	c379d72	yes	titanic	cabin	features	1	0.81033	0.77670	0.81472	0.02790	6.14
+2026-12-01 15:49 UTC	c379d72	yes	titanic	cabin	features	2	0.82043	0.79612	0.82360	0.04145	5.85
+2026-12-01 15:49 UTC	c379d72	yes	titanic	cabin	features	3	0.81257	0.74757	0.82107	0.03011	6.00
+2026-12-01 15:49 UTC	c379d72	yes	titanic	cabin	fates	1	0.81594	0.77670	0.82107	0.03357	6.09
+2026-12-01 15:49 UTC	c379d72	yes	titanic	cabin	fates	2	0.81706	0.77670	0.82234	0.03739	5.97
+2026-12-01 15:49 UTC	c379d72	yes	titanic	cabin	fates	3	0.81369	0.75728	0.82107	0.02979	5.94
+2026-12-01 15:49 UTC	c379d72	yes	titanic	random	features	1	0.80920	0.79651	0.81718	0.03101	5.95
+2026-12-01 15:49 UTC	c379d72	yes	titanic	random	features	2	0.81818	0.80233	0.82815	0.03216	5.85
+2026-12-01 15:49 UTC	c379d72	yes	titanic	random	features	3	0.81369	0.80233	0.82084	0.03319	6.02
+2026-12-01 15:49 UTC	c379d72	yes	titanic	random	fates	1	0.81033	0.78779	0.82450	0.02491	6.11
+2026-12-01 15:49 UTC	c379d72	yes	titanic	random	fates	2	0.81369	0.79942	0.82267	0.03381	5.85
+2026-12-01 15:49 UTC	c379d72	yes	titanic	random	fates	3	0.81594	0.80523	0.82267	0.03528	5.94
+2026-12-01 17:49 UTC	33fbd24	yes	v0-hub	none	features	1	0.80479	nan	0.80479	0.00682	7.82
+2026-12-01 17:49 UTC	33fbd24	yes	v0-hub	none	features	2	0.80387	nan	0.80387	0.00454	7.07
+2026-12-01 17:49 UTC	33fbd24	yes	v0-hub	none	features	3	0.80410	nan	0.80410	0.00724	7.28
+2026-12-01 17:49 UTC	33fbd24	yes	v0-hub	Group	features	1	0.79972	0.81842	0.78460	0.00825	6.93
+2026-12-01 17:49 UTC	33fbd24	yes	v0-hub	Group	features	2	0.79995	0.82047	0.78335	0.00372	7.01
+2026-12-01 17:49 UTC	33fbd24	yes	v0-hub	Group	features	3	0.80502	0.82613	0.78793	0.00148	6.96
+2026-12-01 17:49 UTC	33fbd24	yes	v0-hub	Surname	features	1	0.79823	0.79583	0.83162	0.00649	6.88
+2026-12-01 17:49 UTC	33fbd24	yes	v0-hub	Surname	features	2	0.79489	0.79287	0.82302	0.00741	6.81
+2026-12-01 17:49 UTC	33fbd24	yes	v0-hub	Surname	features	3	0.79915	0.79645	0.83677	0.00508	6.74
+2026-12-01 17:49 UTC	33fbd24	yes	v0-hub	Cabin	features	1	0.80536	0.83632	0.78848	0.00810	6.82
+2026-12-01 17:49 UTC	33fbd24	yes	v0-hub	Cabin	features	2	0.80352	0.83437	0.78670	0.00677	7.14
+2026-12-01 17:49 UTC	33fbd24	yes	v0-hub	Cabin	features	3	0.80110	0.83274	0.78386	0.00529	6.82
+2026-12-01 17:49 UTC	33fbd24	yes	v0-hub	random (sizes of Group)	features	1	0.79857	0.80607	0.79251	0.00398	6.84
+2026-12-01 17:49 UTC	33fbd24	yes	v0-hub	random (sizes of Group)	features	2	0.80110	0.81327	0.79126	0.00927	6.81
+2026-12-01 17:49 UTC	33fbd24	yes	v0-hub	random (sizes of Group)	features	3	0.79351	0.79604	0.79147	0.00776	6.51
+2026-12-01 17:51 UTC	33fbd24	yes	v0-hub	none (fold seed 2)	features	1	0.80133	nan	0.80133	0.00914	6.67
+2026-12-01 17:51 UTC	33fbd24	yes	v0-hub	none (fold seed 2)	features	2	0.80260	nan	0.80260	0.00905	7.12
+2026-12-01 17:51 UTC	33fbd24	yes	v0-hub	none (fold seed 2)	features	3	0.80271	nan	0.80271	0.00834	7.70
+2026-12-01 17:51 UTC	33fbd24	yes	v0-hub	Group (fold seed 2)	features	1	0.79834	0.81224	0.78710	0.00846	6.71
+2026-12-01 17:51 UTC	33fbd24	yes	v0-hub	Group (fold seed 2)	features	2	0.80605	0.82742	0.78876	0.00963	6.99
+2026-12-01 17:51 UTC	33fbd24	yes	v0-hub	Group (fold seed 2)	features	3	0.80202	0.82150	0.78626	0.00961	7.41
+2026-12-01 17:51 UTC	33fbd24	yes	v0-hub	Surname (fold seed 2)	features	1	0.79719	0.79546	0.82131	0.01127	6.65
+2026-12-01 17:51 UTC	33fbd24	yes	v0-hub	Surname (fold seed 2)	features	2	0.80214	0.80027	0.82818	0.00777	7.09
+2026-12-01 17:51 UTC	33fbd24	yes	v0-hub	Surname (fold seed 2)	features	3	0.80007	0.79731	0.83849	0.00933	7.18
+2026-12-01 17:51 UTC	33fbd24	yes	v0-hub	Cabin (fold seed 2)	features	1	0.79880	0.83045	0.78155	0.00941	6.63
+2026-12-01 17:51 UTC	33fbd24	yes	v0-hub	Cabin (fold seed 2)	features	2	0.80502	0.83730	0.78742	0.01148	7.05
+2026-12-01 17:51 UTC	33fbd24	yes	v0-hub	Cabin (fold seed 2)	features	3	0.80317	0.83111	0.78795	0.01011	7.32
+2026-12-01 17:51 UTC	33fbd24	yes	v0-hub	random (sizes of Group) (fold seed 2)	features	1	0.79742	0.80658	0.79001	0.00929	6.74
+2026-12-01 17:51 UTC	33fbd24	yes	v0-hub	random (sizes of Group) (fold seed 2)	features	2	0.79823	0.80401	0.79355	0.00442	6.86
+2026-12-01 17:51 UTC	33fbd24	yes	v0-hub	random (sizes of Group) (fold seed 2)	features	3	0.79857	0.80195	0.79584	0.01103	6.96
+2026-12-01 17:53 UTC	33fbd24	yes	v0-hub	none (fold seed 3)	features	1	0.80122	nan	0.80122	0.00744	7.48
+2026-12-01 17:53 UTC	33fbd24	yes	v0-hub	none (fold seed 3)	features	2	0.79892	nan	0.79892	0.00863	7.64
+2026-12-01 17:53 UTC	33fbd24	yes	v0-hub	none (fold seed 3)	features	3	0.80271	nan	0.80271	0.00647	7.40
+2026-12-01 17:53 UTC	33fbd24	yes	v0-hub	Group (fold seed 3)	features	1	0.80076	0.82124	0.78418	0.00577	6.88
+2026-12-01 17:53 UTC	33fbd24	yes	v0-hub	Group (fold seed 3)	features	2	0.80145	0.82073	0.78585	0.00991	7.09
+2026-12-01 17:53 UTC	33fbd24	yes	v0-hub	Group (fold seed 3)	features	3	0.80317	0.82124	0.78855	0.00847	6.94
+2026-12-01 17:53 UTC	33fbd24	yes	v0-hub	Surname (fold seed 3)	features	1	0.79857	0.79546	0.84192	0.01356	6.90
+2026-12-01 17:53 UTC	33fbd24	yes	v0-hub	Surname (fold seed 3)	features	2	0.79926	0.79670	0.83505	0.01459	6.96
+2026-12-01 17:53 UTC	33fbd24	yes	v0-hub	Surname (fold seed 3)	features	3	0.80087	0.79867	0.83162	0.01581	6.86
+2026-12-01 17:53 UTC	33fbd24	yes	v0-hub	Cabin (fold seed 3)	features	1	0.80456	0.83665	0.78706	0.00901	7.06
+2026-12-01 17:53 UTC	33fbd24	yes	v0-hub	Cabin (fold seed 3)	features	2	0.80191	0.83860	0.78191	0.00927	7.37
+2026-12-01 17:53 UTC	33fbd24	yes	v0-hub	Cabin (fold seed 3)	features	3	0.79880	0.82589	0.78404	0.00775	7.19
+2026-12-01 17:53 UTC	33fbd24	yes	v0-hub	random (sizes of Group) (fold seed 3)	features	1	0.79800	0.81147	0.78710	0.00822	6.87
+2026-12-01 17:53 UTC	33fbd24	yes	v0-hub	random (sizes of Group) (fold seed 3)	features	2	0.79961	0.80581	0.79459	0.00943	7.13
+2026-12-01 17:53 UTC	33fbd24	yes	v0-hub	random (sizes of Group) (fold seed 3)	features	3	0.80099	0.80581	0.79709	0.01285	7.04
+2026-12-01 17:56 UTC	33fbd24	yes	v0-hub	none	features	1	0.80479	nan	0.80479	0.00682	7.78
+2026-12-01 17:56 UTC	33fbd24	yes	v0-hub	none	features	2	0.80387	nan	0.80387	0.00454	7.08
+2026-12-01 17:56 UTC	33fbd24	yes	v0-hub	none	features	3	0.80410	nan	0.80410	0.00724	7.25
+2026-12-01 17:56 UTC	33fbd24	yes	v0-hub	Surname	fates	1	0.79777	0.79472	0.84021	0.00954	6.95
+2026-12-01 17:56 UTC	33fbd24	yes	v0-hub	Surname	fates	2	0.79754	0.79583	0.82131	0.00915	7.00
+2026-12-01 17:56 UTC	33fbd24	yes	v0-hub	Surname	fates	3	0.79731	0.79534	0.82474	0.00717	6.77
+2026-12-01 17:56 UTC	33fbd24	yes	v0-hub	random (sizes of Surname)	fates	1	0.79719	0.79596	0.81443	0.00519	6.89
+2026-12-01 17:56 UTC	33fbd24	yes	v0-hub	random (sizes of Surname)	fates	2	0.79558	0.79546	0.79725	0.00520	6.96
+2026-12-01 17:56 UTC	33fbd24	yes	v0-hub	random (sizes of Surname)	fates	3	0.79708	0.79719	0.79553	0.00378	6.80
+2026-12-01 17:57 UTC	33fbd24	yes	v0-hub	none (fold seed 2)	features	1	0.80133	nan	0.80133	0.00914	6.67
+2026-12-01 17:57 UTC	33fbd24	yes	v0-hub	none (fold seed 2)	features	2	0.80260	nan	0.80260	0.00905	7.11
+2026-12-01 17:57 UTC	33fbd24	yes	v0-hub	none (fold seed 2)	features	3	0.80271	nan	0.80271	0.00834	7.67
+2026-12-01 17:57 UTC	33fbd24	yes	v0-hub	Surname (fold seed 2)	fates	1	0.79386	0.79127	0.82990	0.01107	6.83
+2026-12-01 17:57 UTC	33fbd24	yes	v0-hub	Surname (fold seed 2)	fates	2	0.79823	0.79596	0.82990	0.00796	6.69
+2026-12-01 17:57 UTC	33fbd24	yes	v0-hub	Surname (fold seed 2)	fates	3	0.79685	0.79448	0.82990	0.01302	6.95
+2026-12-01 17:57 UTC	33fbd24	yes	v0-hub	random (sizes of Surname) (fold seed 2)	fates	1	0.79639	0.79670	0.79210	0.00846	6.52
+2026-12-01 17:57 UTC	33fbd24	yes	v0-hub	random (sizes of Surname) (fold seed 2)	fates	2	0.79961	0.79892	0.80928	0.01417	6.72
+2026-12-01 17:57 UTC	33fbd24	yes	v0-hub	random (sizes of Surname) (fold seed 2)	fates	3	0.79869	0.79830	0.80412	0.01277	7.10
+2026-12-01 17:58 UTC	33fbd24	yes	v0-hub	none (fold seed 3)	features	1	0.80122	nan	0.80122	0.00744	7.60
+2026-12-01 17:58 UTC	33fbd24	yes	v0-hub	none (fold seed 3)	features	2	0.79892	nan	0.79892	0.00863	7.69
+2026-12-01 17:58 UTC	33fbd24	yes	v0-hub	none (fold seed 3)	features	3	0.80271	nan	0.80271	0.00647	7.39
+2026-12-01 17:58 UTC	33fbd24	yes	v0-hub	Surname (fold seed 3)	fates	1	0.80122	0.79830	0.84192	0.01314	6.99
+2026-12-01 17:58 UTC	33fbd24	yes	v0-hub	Surname (fold seed 3)	fates	2	0.80179	0.79842	0.84880	0.00901	7.04
+2026-12-01 17:58 UTC	33fbd24	yes	v0-hub	Surname (fold seed 3)	fates	3	0.79834	0.79633	0.82646	0.00928	6.89
+2026-12-01 17:58 UTC	33fbd24	yes	v0-hub	random (sizes of Surname) (fold seed 3)	fates	1	0.79639	0.79670	0.79210	0.00888	6.91
+2026-12-01 17:58 UTC	33fbd24	yes	v0-hub	random (sizes of Surname) (fold seed 3)	fates	2	0.79972	0.80015	0.79381	0.00489	6.93
+2026-12-01 17:58 UTC	33fbd24	yes	v0-hub	random (sizes of Surname) (fold seed 3)	fates	3	0.79719	0.79731	0.79553	0.01292	6.96

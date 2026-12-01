@@ -1,0 +1,5 @@
+.zig-cache/
+zig-out/
+zig-pkg/
+# Run records (zarbor's docs/runs.md) belong beside the data's work, never in the repository.
+runs/

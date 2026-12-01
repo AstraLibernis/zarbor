@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 AstraLibernis
+//
+// One conv layer's gradient, second half: workgroup (n, co, p) adds the
+// slices' partial sums (nn_conv_grad_w), each invocation a fixed stride of
+// slices, then a fixed tree, so the result is the same every run; it writes
+// the batch mean: weight n of channel co's row (convRow), the bias of
+// channel co for n = ROW. Weights outside the mask get zero.
+// (One invocation adding every slice in turn waited on memory: as slow as
+// the first half on small layers, blockspeed profile.)
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "nn_common.glsl"
+
+#define WG 64u
+layout(local_size_x = 64) in;
+
+layout(set = 0, binding = 12) buffer Part { float part[]; };
+
+shared float acc[WG];
+
+void main() {
+    uint n = gl_WorkGroupID.x;
+    uint co = gl_WorkGroupID.y;
+    uint p = gl_WorkGroupID.z;
+    uint t = gl_LocalInvocationID.x;
+    ConvInfo cv = convInfo();
+    GradTiling gt = gradTiling(cv);
+    uint kkc = gt.cols - 1u; // the row's length: column kkc is the bias
+    bool on = n == kkc || convColumnOn(cv, n);
+    float s = 0.0;
+    if (on) {
+        for (uint sl = t; sl < gt.S; sl += WG) s += part[((p * gt.S + sl) * cv.COUT + co) * gt.cols + n];
+    }
+    acc[t] = s;
+    barrier();
+    for (uint half_n = WG / 2u; half_n > 0u; half_n >>= 1u) {
+        if (t < half_n) acc[t] += acc[t + half_n];
+        barrier();
+    }
+    if (t != 0u) return;
+    uint base = p * pc.PC;
+    if (n == kkc) {
+        grad[base + pc.b_off + co] = acc[0] * pc.inv_b;
+    } else {
+        grad[base + pc.w_off + co * kkc + n] = acc[0] * pc.inv_b;
+    }
+}

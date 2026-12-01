@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 AstraLibernis
+//
+// One conv layer forward for narrow layers (fewer than `wide_channels`
+// out channels, src/vk_trainer.zig), where a tile of nn_conv_forward would
+// sit mostly idle. Invocation (u, j, p): unit u = cell*COUT + co of row j
+// of network p. Zero padding, stride 1, the patch mask honoured, then the
+// hub's average when the layer has one.
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "nn_common.glsl"
+
+layout(local_size_x = 64) in;
+
+void main() {
+    uint u = gl_GlobalInvocationID.x;
+    uint j = gl_GlobalInvocationID.y;
+    uint p = gl_GlobalInvocationID.z;
+    if (u >= pc.width || j >= pc.B || p >= pc.P) return;
+    ConvInfo cv = convInfo();
+    uint cell = u / cv.COUT;
+    uint co = u % cv.COUT;
+    uint base = p * pc.PC;
+    float z = params[base + pc.b_off + co];
+    uint wrow = base + pc.w_off + co * convRow(cv);
+    uint win = convWin(cv);
+    for (uint pos = 0u; pos < win; pos++) {
+        if (!convSees(cv, pos)) continue;
+        int ic = convIn(cv, cell, pos);
+        if (ic < 0) continue;
+        uint wi = wrow + pos * cv.CIN;
+        uint ii = uint(ic) * cv.CIN;
+        for (uint ci = 0u; ci < cv.CIN; ci++) z += params[wi + ci] * layerInput(p, j, ii + ci);
+    }
+    if (cv.HUB != 0u) {
+        uint hrow = (p * pc.B + j) * pc.TW + cv.HUB_OFF;
+        uint wi = wrow + win * cv.CIN;
+        for (uint ci = 0u; ci < cv.CIN; ci++) z += params[wi + ci] * acts[hrow + ci];
+    }
+    float o = activate(pc.act, z);
+    if (pc.drop_below != 0u) o = keepUnit(p, j, pc.out_off + u) ? o * pc.drop_scale : 0.0;
+    acts[(p * pc.B + j) * pc.TW + pc.out_off + u] = o;
+}

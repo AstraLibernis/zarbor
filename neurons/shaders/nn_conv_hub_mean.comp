@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 AstraLibernis
+//
+// A hub's input (spec.Conv.hub): invocation (ci, j, p) averages input
+// channel ci over every cell of row j's layer input, into the acts row's
+// hub slots, where the conv kernels read it (convInput) and the backward
+// pass finds it again. Cells added in order, as on the CPU.
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "nn_common.glsl"
+
+layout(local_size_x = 64) in;
+
+void main() {
+    uint ci = gl_GlobalInvocationID.x;
+    uint j = gl_GlobalInvocationID.y;
+    uint p = gl_GlobalInvocationID.z;
+    ConvInfo cv = convInfo();
+    if (ci >= cv.CIN || j >= pc.B || p >= pc.P) return;
+    uint cells = convCells(cv);
+    float s = 0.0;
+    for (uint cell = 0u; cell < cells; cell++) s += layerInput(p, j, cell * cv.CIN + ci);
+    acts[(p * pc.B + j) * pc.TW + cv.HUB_OFF + ci] = s / float(cells);
+}

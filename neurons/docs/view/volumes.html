@@ -1,0 +1,596 @@
+<title>Cube versus flat windows</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an engineering explainer with measured numbers
+   IDEA a drafting sheet: stacking decides who is next to whom, the window decides what is read
+   PICTURE the 3x3x3 window as plates (stacked / side by side); a rules x windows matrix of 3D glyphs; the learned 5x5x5 slice by slice
+   COLOUR white, black ink, signal red for the cell itself, misses and wrong neighbours, one grey
+   TYPE Archivo wide 800 titles, Archivo text (same as the patch page)
+   LAYOUT laptop: answer left, cube right; then sections each text + graphic; phone: stacked, wide graphics scroll in their own box */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f1f1ef);--mute:light-dark(#6b6b6b,#9a9a96);--rule:light-dark(#d6d6d2,#333);--red:light-dark(#e4002b,#ff4d5e);--soft:light-dark(#f3f3f1,#1a1a19);--plate:light-dark(#e9e9e6,#262624);--top:light-dark(#fafaf8,#2e2e2b)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.in{max-width:1240px;margin:0 auto}
+header.band{border-top:8px solid var(--ink)}
+h1{font-size:clamp(30px,4.2vw,48px);line-height:1.05;letter-spacing:-.02em;font-weight:800;font-stretch:112%;margin:0 0 14px}
+h2{font-size:clamp(22px,2.6vw,28px);line-height:1.1;font-weight:800;font-stretch:112%;margin:0 0 8px;letter-spacing:-.01em}
+h3{font-size:18px;line-height:1.2;font-weight:700;margin:22px 0 6px}
+p{margin:0 0 12px;max-width:66ch}
+.mute{color:var(--mute);font-size:14px}
+.sec{border-top:2px solid var(--ink);padding-top:20px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(20px,4vw,56px);align-items:start}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:start}
+.ans{display:grid;gap:10px;margin-top:6px}
+.ans div{border-left:4px solid var(--ink);padding:2px 0 2px 12px}
+.ans div.red{border-color:var(--red)}
+.ans b{display:block;font-size:17px}
+.fig{position:relative}
+.fig>svg{display:block;width:100%;height:100%}
+#cube{height:400px}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--ink)}
+.seg button{all:unset;cursor:pointer;padding:8px 14px;font-size:15px;min-height:28px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.plate{transition:transform .7s cubic-bezier(.3,.7,.2,1)}
+@media(prefers-reduced-motion:reduce){.plate{transition:none}}
+svg text{font:13px Archivo,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.scroll{overflow-x:auto}
+.panes{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:24px;margin-top:16px;align-items:start}
+#iso{height:400px}
+#strip{height:150px}
+.tally{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px;margin-top:14px}
+.num{font-size:clamp(28px,3.5vw,40px);font-weight:800;font-stretch:112%;line-height:1;font-variant-numeric:tabular-nums}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute);margin-top:10px}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.key b{display:inline-block;width:14px;height:14px;border:1px solid var(--rule)}
+svg .hit{cursor:pointer}
+.dots{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 14px;align-items:center;margin-top:12px}
+.dots .l{font-size:14px;line-height:1.2}
+.dots .t{position:relative;height:26px;border-left:1px solid var(--rule);border-right:1px solid var(--rule);background:linear-gradient(var(--rule),var(--rule)) center/100% 1px no-repeat}
+.dots .ci{position:absolute;top:8px;height:10px;background:color-mix(in srgb,var(--ink) 22%,transparent)}
+.dots .m{position:absolute;top:5px;width:4px;height:16px;margin-left:-2px;background:var(--ink)}
+.dots .m.b{background:var(--red)}
+.axis{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-left:calc(var(--lw,0px))}
+table{border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
+th,td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--rule);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:600;border-bottom:2px solid var(--ink);vertical-align:bottom}
+.mx{border-collapse:separate;border-spacing:4px}
+.mx th,.mx td{border:0;padding:0;text-align:center;vertical-align:middle}
+.mx th.rl{text-align:left;padding-right:8px;font-weight:600;font-size:14px;line-height:1.2;white-space:normal;min-width:120px}
+.mx td.c{width:84px;height:58px;font-size:14px;font-weight:600;border:2px solid transparent}
+.mx td.c.cov{border-color:var(--red);box-shadow:inset 0 0 0 1px var(--red)}
+.mx td.c small{display:block;font-weight:400;font-size:12px}
+.mx .gl{width:78px;height:78px;display:block;margin:0 auto}
+.mx .wn{font-size:13px;font-weight:600;display:block;line-height:1.2}
+.slices{display:grid;grid-template-columns:max-content repeat(5,minmax(0,1fr));gap:6px 8px;align-items:center;margin-top:12px;max-width:640px}
+.slices .h{font-size:13px;color:var(--mute);text-align:center}
+.slices .rl{font-size:13px;line-height:1.2;max-width:9em}
+.g{display:grid;grid-template-columns:repeat(5,1fr);gap:1px;background:var(--rule);border:1px solid var(--rule)}
+.g i{display:block;aspect-ratio:1;background:var(--bg)}
+.g i.on{background:var(--ink)}
+.g i.extra{background:var(--red)}
+.g i.miss{box-shadow:inset 0 0 0 3px var(--red)}
+.g i.ctr{background:radial-gradient(circle,var(--red) 30%,transparent 33%) var(--ink)}
+.cost-bars{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;gap:8px 14px;align-items:center;margin-top:14px}
+.cost-bars .l{font-size:15px;line-height:1.25}
+.cost-bars .l small{display:block;color:var(--mute);font-size:13px}
+.cost-bars .t{height:22px;background:var(--soft);position:relative}
+.cost-bars .t i{position:absolute;inset:0 auto 0 0;background:var(--ink)}
+.cost-bars .t i.cube{background:var(--red)}
+.cost-bars .v{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:15px}
+.v3{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:start;margin-top:14px}
+#view3d{height:min(560px,80vw);border:1px solid var(--rule);background:var(--soft);touch-action:none;cursor:grab}
+#view3d:active{cursor:grabbing}
+#view3d svg{display:block;width:100%;height:100%}
+.ctl{display:grid;gap:12px;align-content:start}
+.ctl .seg{width:fit-content}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(8em,1fr));gap:12px;border-top:2px solid var(--ink);padding-top:10px}
+.facts .num{font-size:clamp(24px,3vw,34px)}
+.tag{display:inline-block;font-size:12px;font-weight:700;color:var(--red);border:1px solid var(--red);padding:0 6px;margin-left:6px;vertical-align:middle}
+footer{font-size:14px;color:var(--mute)}
+code{font-size:13px;overflow-wrap:anywhere}
+@media(max-width:860px){.top,.two,.panes,.v3{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){#cube{height:230px}#iso{height:300px}table{font-size:13px}th,td{padding:5px 4px}}
+</style>
+
+<header class="band"><div class="in top">
+  <div>
+    <h1>Stacking decides who is next to whom. The window decides what is read.</h1>
+    <p>The network never sees a stack. Each cell sees only the cells its window reaches. Putting boards on top of each other makes the cell above a neighbour, so a 3D window becomes possible. Whether it works depends on two things:</p>
+    <div class="ans">
+      <div><b>The window must cover what the rule reads.</b>Miss one kind of neighbour and nothing is learned, however much data there is. Cover it exactly and the rule is learned from the least data.</div>
+      <div class="red"><b>Training must show cells with neighbours on every side.</b>Cubes and boxes of any shape do that equally. A 2-board sheet barely does; a single board never does.</div>
+      <div><b>The cost is the window's cell count.</b>27 cells stacked or 25 side by side cost the same, within about 3%.</div>
+    </div>
+  </div>
+  <div>
+    <div class="seg" role="group" aria-label="Arrangement"><button id="m-stack" aria-pressed="true">Stacked 3×3×3</button><button id="m-flat" aria-pressed="false">Side by side 3×9</button></div>
+    <div class="fig" id="cube"></div>
+    <p class="mute" id="cubecap"></p>
+  </div>
+</div></header>
+
+<main>
+<section class="band"><div class="in sec">
+  <h2>Turn it around: what one cell is connected to</h2>
+  <p>A 5×5×5 corner of a volume. Drag to turn it. Pick a cell by clicking it, then a way of connecting cells. The lines are what that cell reads.</p>
+  <div class="v3">
+    <div class="fig" id="view3d" role="img" aria-label="Rotatable 5 by 5 by 5 volume"></div>
+    <div class="ctl">
+      <div class="seg" role="group" aria-label="What to show" id="v3what"><button data-v="conn" aria-pressed="true">Connections</button><button data-v="learned" aria-pressed="false">What the 5×5×5 learned</button></div>
+      <div id="v3conn">
+        <div class="seg" role="group" aria-label="Connection pattern" id="v3mode"></div>
+        <p id="v3text" style="margin-top:12px"></p>
+        <div class="facts" id="v3facts"></div>
+      </div>
+      <div id="v3learn" hidden>
+        <div class="seg" role="group" aria-label="Rule" id="v3rule"></div>
+        <p id="v3ltext" style="margin-top:12px"></p>
+        <div class="key"><span><b style="background:var(--ink)"></b>kept, the rule reads it</span><span><b style="background:var(--red)"></b>kept, not read by the rule</span><span><b style="box-shadow:inset 0 0 0 3px var(--red)"></b>read by the rule, not kept</span></div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band"><div class="in sec">
+  <h2>The hub, measured: news from the whole volume</h2>
+  <p>Four rules on 8×8×8 volumes. Plain 3D Life needs only the 26 neighbours. Two rules add a whole-volume term: births only while the volume is under 20% alive, survivors die when it is over 30% alive. The last flips every cell when the total alive is odd. Four networks learn each, on the same data. Bars: wrong cells per 1,000 (shorter is better).</p>
+  <div class="seg" role="group" aria-label="Training data" id="hbud"><button data-v="0" aria-pressed="true">32 training volumes</button><button data-v="1" aria-pressed="false">128 training volumes</button></div>
+  <div id="hubbars"></div>
+  <div class="two" style="margin-top:18px">
+    <p><b>The hub does what you expected.</b> On the two crowding rules a plain cube can only guess how full the volume is from its 27 cells; the hub tells every cell exactly. About 5 times fewer wrong cells, and most volumes become entirely right. On plain 3D Life it costs nothing.</p>
+    <p><b>What a hub cannot carry.</b> It passes an average: how full, not which cells or whether the count is odd. On the odd-total rule every network stays at chance, the hub included. The wall, which sees everything, learns none of these rules: it has millions of weights and no sharing.</p>
+  </div>
+</div></section>
+
+<section class="band"><div class="in sec">
+  <h2>The window decides what is read</h2>
+  <p>Four 3D rules, each reading one kind of neighbour: all 26 (3D Life), only the 6 sharing a face, only the 12 sharing an edge, only the 8 sharing a corner. Seven windows try to learn each. A red frame means the window covers the rule's cells. Shade is how much of the gap between answering "dead" everywhere and perfect the window closed.</p>
+  <div class="seg" role="group" aria-label="Training data"><button id="b0" aria-pressed="false">4 training volumes</button><button id="b1" aria-pressed="true">32 training volumes</button></div>
+  <div class="scroll" style="margin-top:14px"><table class="mx" id="mx"></table></div>
+  <p class="mute" id="mxnote" style="margin-top:10px"></p>
+
+  <h3>What the big 5×5×5 learned, layer by layer</h3>
+  <p>Give the block a 5×5×5 window (125 cells), train it on 32 volumes, and look at where its weights went. The cells it leans on are the rule's own. Read them off and you have the rule's shape without being told it.</p>
+  <div class="seg" role="group" aria-label="Rule" id="rpick"></div>
+  <div class="scroll"><div class="slices" id="slices"></div></div>
+  <div class="key"><span><b style="background:var(--ink)"></b>kept, the rule reads it</span><span><b style="background:var(--red)"></b>kept, the rule does not read it</span><span><b style="box-shadow:inset 0 0 0 3px var(--red)"></b>the rule reads it, not kept</span></div>
+  <p class="mute" id="readnote" style="margin-top:10px"></p>
+</div></section>
+
+<section class="band"><div class="in sec">
+  <h2>Time as the third direction</h2>
+  <div class="two">
+    <div>
+      <p>The third direction does not have to be space. Here it is time: the last three boards of a flat game, and the next board to predict. Three rules: plain Life (reads only now), Life with memory (nothing is born where the cell lived before), and Life over space and time (counts neighbours across all three boards).</p>
+      <p>The same three boards are handed over two ways: stacked 3 deep and read by a 3×3×3 window, or as one flat board where every cell holds its three values over time, read by a flat 3×3. A red frame means the reading holds every cell the rule reads.</p>
+      <div class="seg" role="group" aria-label="Training data" id="tbud"><button data-v="0" aria-pressed="false">20 histories</button><button data-v="1" aria-pressed="true">200 histories</button></div>
+    </div>
+    <div>
+      <p><b>The past is learned only by a reading that can see it.</b> "Now only" gets plain Life and nothing that depends on earlier boards.</p>
+      <p><b>Depth or values per cell: the same accuracy, not the same cost.</b> Both reach every rule exactly. Stacked as depth the network works out all three layers to use one, so a step takes longer:</p>
+      <div class="cost-bars" id="ttime"></div>
+    </div>
+  </div>
+  <div class="scroll" style="margin-top:14px"><table class="mx" id="tmx"></table></div>
+  <p class="mute" id="tnote" style="margin-top:8px"></p>
+</div></section>
+
+<section class="band"><div class="in sec">
+  <h2>Stacking decides who is next to whom</h2>
+  <div class="two">
+    <div>
+      <p>The same 512 cells as a cube, a box, the box turned on its side, a thin sheet or a single board, all learning 3D Life from the same amount of data. Cubes and boxes tie. The sheet lags: every cell in it touches the top or the bottom, so no training cell ever has neighbours on all sides.</p>
+      <div id="stackdots"></div>
+    </div>
+    <div>
+      <p>The single board looks best on its own test, because it is a different, easier problem: with no layer above or below, only 8 neighbours count. Played on real volumes it fails. Its weights for the layers above and below never moved from where they started.</p>
+      <h3>Trained on one stack, played on another</h3>
+      <div class="scroll"><table>
+        <thead><tr><th>Trained on</th><th>8×8×8 cells right</th><th>8×8×8 whole right</th><th>16×16×16 cells right</th></tr></thead>
+        <tbody>
+          <tr><td>cube 4×4×4</td><td>0.9995</td><td>83%</td><td>0.9994</td></tr>
+          <tr><td>cube 8×8×8</td><td>0.9998</td><td>94%</td><td>0.9998</td></tr>
+          <tr><td>sheet 2×16×16</td><td>0.9951</td><td>53%</td><td>0.9940</td></tr>
+          <tr><td>one board 1×16×32</td><td style="color:var(--red)">0.829</td><td style="color:var(--red)">3%</td><td style="color:var(--red)">0.792</td></tr>
+        </tbody>
+      </table></div>
+      <p class="mute" style="margin-top:8px">4,096 training cells, 3 runs (<code>volshape transfer</code>). "All dead" scores about 0.87 on these volumes.</p>
+    </div>
+  </div>
+
+  <h3>Pick a cell: what side by side does to neighbours</h3>
+  <p class="mute">A 4×4×4 volume, and the same 64 cells unfolded into 4 boards in a row. Click any cell in either view. A flat 3×3 window on the strip sees the outlined square.</p>
+  <div class="panes">
+    <div class="fig" id="iso"></div>
+    <div>
+      <div class="scroll"><div class="fig" id="strip" style="min-width:420px"></div></div>
+      <div class="key">
+        <span><b style="background:var(--red)"></b>the cell</span>
+        <span><b style="background:var(--ink)"></b>true neighbour, in the window</span>
+        <span><b style="box-shadow:inset 0 0 0 3px var(--ink)"></b>true neighbour, missed</span>
+        <span><b style="background:repeating-linear-gradient(45deg,var(--red) 0 3px,transparent 3px 6px)"></b>in the window, not a neighbour</span>
+      </div>
+      <div class="tally" id="tally"></div>
+    </div>
+  </div>
+  <p style="margin-top:18px">In the strip, a cell's neighbours above and below sit a whole board away. A flat window that reaches them must span <b>3 rows × (2·w + 3) columns</b> for boards w wide: 33 cells here, 57 on 8×8 boards, 105 on 16×16. It grows with the board and takes in cells that are not neighbours. The cube stays at 27.</p>
+</div></section>
+
+<section class="band"><div class="in sec">
+  <div class="two">
+    <div>
+      <h2>The cost is the window's cell count</h2>
+      <p class="mute">Time per training step, one CPU thread, 64 examples a step, one block of 16 then an answer per cell. Every grid has 512 cells. Median of 3 runs.</p>
+      <div class="cost-bars" id="bars"></div>
+    </div>
+    <div>
+      <h2>Two different things called layers</h2>
+      <p><b>The data</b> can be layered: 8 boards, 8×8 each. That is free: it costs what a flat board with the same 512 cells costs.</p>
+      <p><b>The window</b> is what each cell reads. Its cell count is the bill. A masked window (faces: 7 of 27) still pays for all 27 today, because the hidden cells are multiplied as zeros.</p>
+      <p>A third arrangement: put 3 layers in each cell as 3 values (channels). A flat 3×3 then reads 27 numbers at the same cost. It suits a fixed, shallow stack such as the last 3 boards of a game, but gives one answer per column and cannot slide through a deeper volume.</p>
+    </div>
+  </div>
+</div></section>
+</main>
+
+<footer class="band"><div class="in" id="foot">Speeds: <code>zig-out/bin/blockspeed volume</code>. Windows and rules: <code>zig-out/bin/volwindow</code>. Stacks: <code>zig-out/bin/volshape [focus | transfer]</code>. zneuro, docs/PLAN.md D2.</div></footer>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const iso = (o, a, x, y, z) => [o[0] + (x - y) * a, o[1] + (x + y) * a * 0.5 - z];
+const pts = (o, a, x, y, z, s = 1) => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]].map(([u, v]) => iso(o, a, u, v, z).map(n => n.toFixed(1)).join(",")).join(" ");
+
+// ---- cost bars (measured, blockspeed volume) ----
+const COST = [["Flat 3×3", "9 cells, 16×32 board", 5.99], ["Flat 3×3 on each layer", "9 cells, 8×8×8 volume", 6.33], ["Flat 5×5", "25 cells, 16×32 board", 8.12], ["Cube 3×3×3", "27 cells, 8×8×8 volume", 9.06, true], ["Faces of the cube", "7 of 27 cells used", 9.58], ["Ball, reach 2", "33 of 125 cells used", 21.35]];
+const cmax = Math.max(...COST.map(c => c[2]));
+$("bars").innerHTML = COST.map(([l, s, ms, cube]) => `<div class="l">${l}<small>${s}</small></div><div class="t"><i class="${cube ? "cube" : ""}" style="width:${(ms / cmax * 100).toFixed(1)}%"></i></div><div class="v">${ms.toFixed(1)} ms</div>`).join("");
+
+// ---- the 27-cell window, stacked or side by side ----
+let mode = "stack";
+function drawCube() {
+  const s = $("cube"), W = s.clientWidth, H = s.clientHeight;
+  if (!W) return;
+  const a = Math.min((W - 100) / 14.5, H / 7.6), lift = a * 2.1;
+  const o = [W / 2 - a * 1.2 - 48, H / 2 - a * 1.5];
+  let g = "";
+  for (let z = 0; z < 3; z++) {
+    const shift = mode === "flat" ? iso([0, 0], a, (z - 1) * 4, 0, 0) : [0, 0];
+    const up = mode === "flat" ? 0 : (z - 1) * lift;
+    const tx = (shift[0] + (mode === "flat" ? a * 1.2 : 0)).toFixed(1), ty = (shift[1] - up + (mode === "flat" ? a * 0.9 : 0)).toFixed(1);
+    let cells = `<polygon points="${pts(o, a, 0, 0, -a * 0.18, 3)}" fill="var(--plate)" stroke="var(--rule)"/>`;
+    for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) cells += `<polygon points="${pts(o, a, x, y, 0)}" fill="${z === 1 && y === 1 && x === 1 ? "var(--red)" : "var(--top)"}" stroke="var(--ink)" stroke-width="1.2"/>`;
+    const lab = iso(o, a, 3.2, 0, 0);
+    cells += `<text x="${lab[0].toFixed(1)}" y="${lab[1].toFixed(1)}">${["below", "the cell's layer", "above"][z]}</text>`;
+    g += `<g class="plate" style="transform:translate(${tx}px,${ty}px)">${cells}</g>`;
+  }
+  s.innerHTML = `<svg role="img" aria-label="A 3 by 3 by 3 window as three plates of 9 cells">${g}</svg>`;
+  $("cubecap").textContent = mode === "stack" ? "Three plates of 9, stacked: the red cell's 26 neighbours all touch it, above and below included." : "The same 27 cells side by side as a 3×9 strip. Same count, same cost; but the plates now sit apart.";
+}
+for (const [id, m] of [["m-stack", "stack"], ["m-flat", "flat"]]) $(id).addEventListener("click", () => { mode = m; $("m-stack").setAttribute("aria-pressed", m === "stack"); $("m-flat").setAttribute("aria-pressed", m === "flat"); drawCube(); });
+
+// ---- 3D glyph of a 5x5x5 cell list (drawn 3 or 5 plates as needed) ----
+function glyph(cells, size) {
+  let outer = false;
+  for (let i = 0; i < 125; i++) if (cells[i]) { const z = Math.floor(i / 25), y = Math.floor(i / 5) % 5, x = i % 5; if (z % 4 === 0 || y % 4 === 0 || x % 4 === 0) outer = true; }
+  const k = outer ? 5 : 3, off = outer ? 0 : 1;
+  const a = size / (2 * k + 1.2), lift = a * (k === 3 ? 1.35 : 0.95);
+  const o = [size / 2, size - k * a - 2];
+  let g = "";
+  for (let z = 0; z < k; z++) {
+    const zo = [o[0], o[1] - z * lift];
+    for (let y = 0; y < k; y++) for (let x = 0; x < k; x++) {
+      const i = ((z + off) * 5 + y + off) * 5 + x + off, c = i === 62;
+      g += `<polygon points="${pts(zo, a, x, y, 0)}" fill="${c ? "var(--red)" : cells[i] ? "var(--ink)" : "var(--top)"}" stroke="var(--rule)" stroke-width=".6"/>`;
+    }
+  }
+  return `<svg class="gl" viewBox="0 0 ${size} ${size}" aria-hidden="true">${g}</svg>`;
+}
+
+let D = null, budget = 1, rsel = 0;
+const SHORT = ["3D Life", "faces only", "edges only", "corners only"];
+function covers(w, r) { return r.needs.every((n, i) => !n || w.cells[i]); }
+function drawMatrix() {
+  const ws = D.windows;
+  let h = `<thead><tr><th></th>${ws.map(w => `<th>${glyph(w.cells, 78)}<span class="wn">${esc(w.name)}</span></th>`).join("")}<th><span class="wn" style="margin-top:58px">read off the 5×5×5</span></th></tr></thead><tbody>`;
+  D.rules.forEach((r, ri) => {
+    const res = r.results[budget];
+    h += `<tr><th class="rl">${glyph(r.needs, 64)}${esc(SHORT[ri] || r.name)}<br><span class="mute" style="font-weight:400">dead everywhere: ${r.all_dead.toFixed(2)}</span></th>`;
+    res.forEach((v, wi) => {
+      const frac = v == null ? 0 : Math.max(0, Math.min(1, (v - r.all_dead) / (1 - r.all_dead)));
+      const cov = wi < ws.length && covers(ws[wi], r);
+      const dark = frac > 0.55;
+      h += `<td class="c${cov ? " cov" : ""}" style="background:color-mix(in srgb,var(--ink) ${Math.round(frac * 100)}%,var(--soft));color:${dark ? "var(--bg)" : "var(--ink)"}">${v == null ? "–" : v.toFixed(3)}<small>${Math.round(frac * 100)}% of the gap</small></td>`;
+    });
+    h += "</tr>";
+  });
+  $("mx").innerHTML = h + "</tbody>";
+  $("mxnote").textContent = budget === 1
+    ? `${D.budgets[1] / 512} volumes of 8×8×8 (${D.budgets[1].toLocaleString()} cells). All or nothing: every red-framed window learns its rule, every unframed one stays at "dead everywhere". Mean of ${D.runs} runs, the same data for every window.`
+    : `${D.budgets[0] / 512} volumes (${D.budgets[0].toLocaleString()} cells). Little data: the window that fits the rule exactly (faces for faces, edges for edges, corners for corners) beats the full cube, and the 5×5×5 has too many weights to learn anything. Mean of ${D.runs} runs.`;
+}
+function drawSlices() {
+  const r = D.rules[rsel];
+  const row = (label, cls) => `<div class="rl">${label}</div>` + [0, 1, 2, 3, 4].map(z => `<div class="g">${Array.from({length: 25}, (_, j) => cls(z * 25 + j)).join("")}</div>`).join("");
+  let h = `<span></span>` + ["2 below", "1 below", "the cell's layer", "1 above", "2 above"].map(t => `<div class="h">${t}</div>`).join("");
+  h += row("The rule reads", i => `<i class="${i === 62 ? "ctr" : r.needs[i] ? "on" : ""}"></i>`);
+  h += row("Weight the 5×5×5 put there", i => `<i style="background:color-mix(in srgb,var(--ink) ${Math.round(r.map[i] * 100)}%,var(--bg))" title="${Math.round(r.map[i] * 100)}% of the largest"></i>`);
+  h += row(`Kept (≥ ${Math.round(D.read_cut * 100)}%)`, i => `<i class="${r.read[i] && r.needs[i] ? "on" : r.read[i] ? "extra" : r.needs[i] ? "miss" : ""}"></i>`);
+  $("slices").innerHTML = h;
+  let extra = 0, miss = 0;
+  r.read.forEach((v, i) => { if (v && !r.needs[i]) extra++; if (!v && r.needs[i]) miss++; });
+  $("readnote").textContent = `This run: ${extra ? extra + " cells kept that the rule does not read" : "exactly the rule's cells"}${miss ? `, ${miss} missed` : ", none missed"}. Over 5 runs: faces exact 5 of 5, corners 4 of 5, edges 2 of 5 (the others a few cells extra), never a missed cell. 3D Life keeps its 27 plus about 49 more: with all 26 neighbours in play the outer cells never fall below the cut. Retrained on the kept shape: ${r.results[1][7].toFixed(4)} of cells right.`;
+}
+function drawPicker() {
+  $("rpick").innerHTML = D.rules.map((r, i) => `<button aria-pressed="${i === rsel}" data-i="${i}">${esc(SHORT[i] || r.name)}</button>`).join("");
+}
+function drawStacks() {
+  // The focus runs (20 per entry) at 2,048 and 3,072 cells.
+  const rows = D.stacks.filter(r => r[3] >= 20);
+  const names = [...new Set(rows.map(r => r[1]))];
+  const lo = 0.86, hi = 1.0, X = v => ((Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * 100).toFixed(2);
+  let h = `<div class="dots">`;
+  for (const n of names) {
+    h += `<div class="l">${esc(n)}</div><div class="t">`;
+    for (const r of rows.filter(r => r[1] === n)) {
+      const half = 1.96 * r[5] / Math.sqrt(r[3]);
+      h += `<span class="ci" style="left:${X(r[4] - half)}%;width:${(X(r[4] + half) - X(r[4] - half)).toFixed(2)}%"></span><span class="m${r[2] === 3072 ? " b" : ""}" style="left:${X(r[4])}%" title="${r[2]} cells: ${r[4].toFixed(3)}"></span>`;
+    }
+    h += `</div>`;
+  }
+  h += `</div><div class="axis" style="margin-left:0"><span>0.86 (about "dead everywhere")</span><span>0.93</span><span>1.00</span></div>`;
+  h += `<div class="key"><span><b style="background:var(--ink)"></b>2,048 training cells</span><span><b style="background:var(--red)"></b>3,072</span><span><b style="background:color-mix(in srgb,var(--ink) 22%,transparent)"></b>95% range of 20 runs</span></div>`;
+  $("stackdots").innerHTML = h;
+}
+$("rpick").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; rsel = +b.dataset.i; drawPicker(); drawSlices(); });
+for (const [id, v] of [["b0", 0], ["b1", 1]]) $(id).addEventListener("click", () => { budget = v; $("b0").setAttribute("aria-pressed", v === 0); $("b1").setAttribute("aria-pressed", v === 1); if (D) drawMatrix(); });
+
+// ---- 4x4x4 explorer ----
+const N = 4;
+let sel = {z: 1, y: 1, x: 3};
+const near = (p, q) => Math.max(Math.abs(p.z - q.z), Math.abs(p.y - q.y), Math.abs(p.x - q.x)) <= 1 && !(p.z === q.z && p.y === q.y && p.x === q.x);
+const same = (p, q) => p.z === q.z && p.y === q.y && p.x === q.x;
+function windowCells() {
+  const col = sel.z * N + sel.x, out = [];
+  for (let r = sel.y - 1; r <= sel.y + 1; r++) for (let c = col - 1; c <= col + 1; c++) if (r >= 0 && r < N && c >= 0 && c < N * N) out.push({z: Math.floor(c / N), y: r, x: c % N});
+  return out;
+}
+function state(p, win) {
+  if (same(p, sel)) return "sel";
+  const inWin = win.some(q => same(q, p));
+  if (near(p, sel)) return inWin ? "hit" : "miss";
+  return inWin ? "false" : "";
+}
+const FILL = {sel: "var(--red)", hit: "var(--ink)", miss: "var(--top)", false: "url(#hatch)", "": "var(--top)"};
+const defs = `<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--top)"/><rect width="3" height="6" fill="var(--red)"/></pattern></defs>`;
+function drawIso() {
+  const s = $("iso"), W = s.clientWidth, H = s.clientHeight;
+  if (!W) return;
+  const win = windowCells();
+  const a = Math.min(W / 11, H / 10), lift = a * 1.9, o = [W / 2 - a * 0.6, H - N * a - 6];
+  let g = "";
+  for (let z = 0; z < N; z++) {
+    const zo = [o[0], o[1] - z * lift];
+    g += `<polygon points="${pts(zo, a, 0, 0, -a * 0.12, N)}" fill="var(--plate)" stroke="var(--rule)"/>`;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const st = state({z, y, x}, win);
+      g += `<polygon class="hit" data-z="${z}" data-y="${y}" data-x="${x}" points="${pts(zo, a, x, y, 0)}" fill="${FILL[st]}" stroke="${st === "miss" ? "var(--ink)" : "var(--rule)"}" stroke-width="${st === "miss" ? 2.5 : 1}"/>`;
+    }
+    const lab = iso(zo, a, N + 0.3, 0, 0);
+    g += `<text x="${lab[0].toFixed(1)}" y="${lab[1].toFixed(1)}">layer ${z + 1}</text>`;
+  }
+  s.innerHTML = `<svg role="img" aria-label="A 4 by 4 by 4 volume">${defs}${g}</svg>`;
+}
+function drawStrip() {
+  const s = $("strip"), W = s.clientWidth, H = s.clientHeight;
+  if (!W) return;
+  const win = windowCells(), gap = 10, top = 22;
+  const c = Math.min((W - gap * (N - 1)) / (N * N), (H - top - 4) / N);
+  const X = (z, x) => z * (N * c + gap) + x * c;
+  let g = "";
+  for (let z = 0; z < N; z++) {
+    g += `<text x="${X(z, 0)}" y="14">layer ${z + 1}</text>`;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const st = state({z, y, x}, win);
+      g += `<rect class="hit" data-z="${z}" data-y="${y}" data-x="${x}" x="${X(z, x) + 1}" y="${top + y * c + 1}" width="${c - 2}" height="${c - 2}" fill="${FILL[st]}" stroke="${st === "miss" ? "var(--ink)" : "var(--rule)"}" stroke-width="${st === "miss" ? 3 : 1}"/>`;
+    }
+  }
+  const col = sel.z * N + sel.x, cx = cc => Math.floor(cc / N) * (N * c + gap) + (cc % N) * c;
+  const c0 = Math.max(0, col - 1), c1 = Math.min(N * N - 1, col + 1), r0 = Math.max(0, sel.y - 1), r1 = Math.min(N - 1, sel.y + 1);
+  for (let cc = c0; cc <= c1; cc++) g += `<rect x="${cx(cc)}" y="${top + r0 * c}" width="${c}" height="${(r1 - r0 + 1) * c}" fill="none" stroke="var(--red)" stroke-width="2.5" stroke-dasharray="5 3" pointer-events="none"/>`;
+  s.innerHTML = `<svg role="img" aria-label="The same volume unfolded into 4 boards">${defs}${g}</svg>`;
+  let hit = 0, miss = 0, fal = 0, all = 0;
+  for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const st = state({z, y, x}, win);
+    if (st === "hit") hit++; if (st === "miss") miss++; if (st === "false") fal++; if (st === "hit" || st === "miss") all++;
+  }
+  $("tally").innerHTML = [["True neighbours", all], ["Seen by the flat 3×3", hit], ["Missed", miss], ["Seen but wrong", fal]].map(([k, v]) => `<div><div class="mute">${k}</div><div class="num">${v}</div></div>`).join("");
+}
+function drawEx() { drawIso(); drawStrip(); }
+for (const id of ["iso", "strip"]) $(id).addEventListener("click", e => { const t = e.target.closest(".hit"); if (!t) return; sel = {z: +t.dataset.z, y: +t.dataset.y, x: +t.dataset.x}; drawEx(); });
+const roC = new ResizeObserver(drawCube); roC.observe($("cube"));
+const roE = new ResizeObserver(drawEx); roE.observe($("iso")); roE.observe($("strip"));
+
+// ---- rotatable 5x5x5 view ----
+// Cell i = (z·5 + y)·5 + x; world: x across, z (the layer) up, y into the page.
+const V = {yaw: 0.6, pitch: 0.45, auto: !matchMedia("(prefers-reduced-motion: reduce)").matches, what: "conn", mode: "cube", sel: 62, rule: 0};
+const cz = i => Math.floor(i / 25), cy = i => Math.floor(i / 5) % 5, cx = i => i % 5;
+const world = i => [cx(i) - 2, cz(i) - 2, cy(i) - 2];
+const HUB = [0, 4.3, 0];
+// Per pattern: cells read (offsets from the cell), and facts for an 8x8x8 volume, one block of 16.
+const offsetsOf = cells => cells.map((on, i) => on && i !== 62 ? [cz(i) - 2, cy(i) - 2, cx(i) - 2] : null).filter(Boolean);
+const CUBE = []; for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dz || dy || dx) CUBE.push([dz, dy, dx]);
+const MODES = [
+  {id: "cube", name: "Local cube", reads: () => CUBE, n: 26, w: 448, shared: "yes", built: true,
+    text: "Each cell reads the 26 cells touching it, with the same weights at every cell. This is the block that learned 3D Life exactly."},
+  {id: "faces", name: "Faces", reads: () => D ? offsetsOf(D.windows[1].cells) : [], n: 6, w: 128, shared: "yes", built: true,
+    text: "Only the 6 cells sharing a face. Learns a faces rule from the least data; blind to edges and corners."},
+  {id: "edges", name: "Edges", reads: () => D ? offsetsOf(D.windows[2].cells) : [], n: 12, w: 224, shared: "yes", built: true,
+    text: "Only the 12 cells sharing an edge: diagonal within a layer, and diagonal up and down, never straight."},
+  {id: "corners", name: "Corners", reads: () => D ? offsetsOf(D.windows[3].cells) : [], n: 8, w: 160, shared: "yes", built: true,
+    text: "Only the 8 cells touching at a corner. Reads diagonally, nothing straight ahead."},
+  {id: "wall", name: "Everyone (a wall)", reads: null, n: 511, w: 4202496, shared: "no", built: true,
+    text: "Every cell reads every other cell, each connection its own weight. It can see anything, but has millions of weights and no sharing: on flat boards bigger than 8×8 walls never learned Life."},
+  {id: "hub", name: "Hub + local cubes", reads: () => CUBE, n: "26 + hub", w: 464, shared: "yes", built: true,
+    text: "Your idea, built and measured: each cell reads its local cube and one hub above the volume. The hub is the average of every cell, so news from anywhere reaches every cell through one shared connection (16 more weights). On rules that depend on how full the whole volume is, it cut wrong cells about 5 times; on plain 3D Life it changed nothing; an odd-or-even total it cannot carry (see \"The hub, measured\" below)."},
+];
+function inGrid(z, y, x) { return z >= 0 && y >= 0 && x >= 0 && z < 5 && y < 5 && x < 5; }
+function project(p, W, H) {
+  const [x0, y0, z0] = p, cyw = Math.cos(V.yaw), syw = Math.sin(V.yaw), cp = Math.cos(V.pitch), sp = Math.sin(V.pitch);
+  const x1 = x0 * cyw - z0 * syw, z1 = x0 * syw + z0 * cyw;
+  const y2 = y0 * cp - z1 * sp, z2 = y0 * sp + z1 * cp;
+  const s = Math.min(W, H) / 8.2, f = 14 / (14 + z2);
+  return [W / 2 + x1 * s * f, H * 0.56 - y2 * s * f, z2, f];
+}
+function draw3d() {
+  const el = $("view3d"), W = el.clientWidth, H = el.clientHeight;
+  if (!W) return;
+  const P = i => project(world(i), W, H);
+  let lines = "", nodes = [];
+  // The volume's frame.
+  const corners = [];
+  for (const a of [-2.4, 2.4]) for (const b of [-2.4, 2.4]) for (const c of [-2.4, 2.4]) corners.push([a, b, c]);
+  for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) {
+    const d = corners[i].filter((v, k) => v !== corners[j][k]).length;
+    if (d !== 1) continue;
+    const a = project(corners[i], W, H), b = project(corners[j], W, H);
+    lines += `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" stroke="var(--rule)" stroke-width="1"/>`;
+  }
+  const line = (pa, pb, stroke, w, op) => `<line x1="${pa[0].toFixed(1)}" y1="${pa[1].toFixed(1)}" x2="${pb[0].toFixed(1)}" y2="${pb[1].toFixed(1)}" stroke="${stroke}" stroke-width="${w}" opacity="${op}"/>`;
+  if (V.what === "conn") {
+    const m = MODES.find(m => m.id === V.mode), s = V.sel, read = new Set();
+    if (m.reads) for (const [dz, dy, dx] of m.reads()) {
+      const z = cz(s) + dz, y = cy(s) + dy, x = cx(s) + dx;
+      if (inGrid(z, y, x)) read.add((z * 5 + y) * 5 + x);
+    } else for (let i = 0; i < 125; i++) if (i !== s) read.add(i);
+    const ps = P(s);
+    if (m.id === "hub") {
+      const ph = project(HUB, W, H);
+      for (let i = 0; i < 125; i++) if (i !== s) lines += line(P(i), ph, "var(--mute)", 0.6, 0.22);
+      lines += line(ps, ph, "var(--red)", 2.5, 1);
+      nodes.push({p: ph, r: 13, fill: "var(--red)", stroke: "var(--ink)", hub: true});
+    }
+    for (const i of read) lines += line(ps, P(i), "var(--ink)", m.id === "wall" ? 0.8 : 1.8, m.id === "wall" ? 0.4 : 0.9);
+    for (let i = 0; i < 125; i++) {
+      const p = P(i), on = read.has(i);
+      nodes.push({p, i, r: (i === s ? 8 : on ? 6 : 3.2) * p[3], fill: i === s ? "var(--red)" : on ? "var(--ink)" : "var(--rule)", stroke: "none"});
+    }
+  } else if (D) {
+    const r = D.rules[V.rule];
+    for (let i = 0; i < 125; i++) {
+      const p = P(i), kept = r.read[i], need = r.needs[i], share = r.map[i];
+      const fill = i === 62 ? "var(--red)" : kept && need ? "var(--ink)" : kept ? "var(--red)" : need ? "var(--bg)" : "var(--rule)";
+      nodes.push({p, i, r: (2.5 + 8 * share) * p[3], fill, stroke: need && !kept ? "var(--red)" : "none", sw: 2.5, op: kept || need ? 1 : 0.6});
+    }
+  }
+  nodes.sort((a, b) => b.p[2] - a.p[2]);
+  const ns = nodes.map(n => n.hub
+    ? `<circle cx="${n.p[0].toFixed(1)}" cy="${n.p[1].toFixed(1)}" r="${n.r}" fill="${n.fill}" stroke="${n.stroke}" stroke-width="2"/><text x="${(n.p[0] + 18).toFixed(1)}" y="${(n.p[1] + 4).toFixed(1)}">hub: reads every cell</text>`
+    : `<circle data-i="${n.i}" cx="${n.p[0].toFixed(1)}" cy="${n.p[1].toFixed(1)}" r="${Math.max(1.5, n.r).toFixed(1)}" fill="${n.fill}" stroke="${n.stroke}" stroke-width="${n.sw || 0}" opacity="${n.op || 1}"/>`).join("");
+  const up = project([-2.4, 2.9, -2.4], W, H);
+  el.innerHTML = `<svg>${lines}${ns}<text x="${up[0].toFixed(1)}" y="${up[1].toFixed(1)}" style="fill:var(--mute)">layers stack upward</text></svg>`;
+}
+function drawV3Text() {
+  const m = MODES.find(m => m.id === V.mode);
+  $("v3mode").innerHTML = MODES.map(x => `<button data-v="${x.id}" aria-pressed="${x.id === V.mode}">${esc(x.name)}</button>`).join("");
+  $("v3text").innerHTML = esc(m.text) + (m.built ? "" : `<span class="tag">not built yet</span>`);
+  $("v3facts").innerHTML = [["Cells one cell reads", m.n], ["Weights in the block (16 channels, 8×8×8)", m.w.toLocaleString()], ["Same weights at every cell", m.shared]]
+    .map(([k, v]) => `<div><div class="mute">${k}</div><div class="num">${v}</div></div>`).join("");
+}
+function drawV3Learn() {
+  if (!D) return;
+  $("v3rule").innerHTML = D.rules.map((r, i) => `<button data-v="${i}" aria-pressed="${i === V.rule}">${esc(SHORT[i] || r.name)}</button>`).join("");
+  const r = D.rules[V.rule];
+  let extra = 0, miss = 0; r.read.forEach((v, i) => { if (v && !r.needs[i]) extra++; if (!v && r.needs[i]) miss++; });
+  $("v3ltext").textContent = `Dot size is how much weight the trained 5×5×5 put on each cell. ${r.needs.filter(Boolean).length} cells are the rule's own (the cell and its ${SHORT[V.rule] === "3D Life" ? "26 neighbours" : SHORT[V.rule].replace(" only", "")}); it kept ${r.read.filter(Boolean).length}, ${extra} extra, ${miss} missed. Turn it to see the shape from every side.`;
+}
+$("v3what").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; V.what = b.dataset.v; for (const x of $("v3what").children) x.setAttribute("aria-pressed", x === b); $("v3conn").hidden = V.what !== "conn"; $("v3learn").hidden = V.what === "conn"; drawV3Learn(); draw3d(); });
+$("v3mode").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; V.mode = b.dataset.v; drawV3Text(); draw3d(); });
+$("v3rule").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; V.rule = +b.dataset.v; drawV3Learn(); draw3d(); });
+{
+  const el = $("view3d");
+  let drag = null;
+  el.addEventListener("pointerdown", e => { drag = {x: e.clientX, y: e.clientY, yaw: V.yaw, pitch: V.pitch, moved: false}; V.auto = false; el.setPointerCapture(e.pointerId); });
+  el.addEventListener("pointermove", e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+    V.yaw = drag.yaw + dx * 0.01; V.pitch = Math.max(-1.4, Math.min(1.4, drag.pitch + dy * 0.01)); draw3d();
+  });
+  el.addEventListener("pointerup", e => {
+    if (drag && !drag.moved && V.what === "conn") {
+      // Nearest cell to the click, on screen.
+      const r = el.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+      let best = -1, bd = 1e9;
+      for (let i = 0; i < 125; i++) { const p = project(world(i), r.width, r.height); const d = (p[0] - mx) ** 2 + (p[1] - my) ** 2 - p[2] * 4; if (d < bd) { bd = d; best = i; } }
+      if (best >= 0 && bd < 400) { V.sel = best; draw3d(); }
+    }
+    drag = null;
+  });
+  const spin = () => { if (V.auto) { V.yaw += 0.004; draw3d(); requestAnimationFrame(spin); } };
+  requestAnimationFrame(spin);
+  const ro3 = new ResizeObserver(draw3d); ro3.observe(el);
+}
+drawV3Text();
+
+// ---- the hub, measured (hub.json, volhub) ----
+let HB = null, hb = 0;
+const HSHORT = ["plain 3D Life", "births only under 20% alive", "survivors die over 30% alive", "flip when the total is odd"];
+function drawHub() {
+  if (!HB) return;
+  let h = `<div class="cost-bars" style="grid-template-columns:max-content minmax(0,1fr) max-content">`;
+  HB.rules.forEach((r, ri) => {
+    // Each rule on its own scale: a full bar is the worst of its answers and "dead everywhere".
+    const maxErr = Math.max(...[...r.results[hb], r.all_dead].filter(v => v != null).map(v => (1 - v) * 1000), 1);
+    h += `<div class="l" style="grid-column:1/-1;margin-top:10px"><b>${esc(HSHORT[ri] || r.name)}</b><small>${r.global ? "needs the whole volume" : "local only"}; answering "dead" everywhere: ${((1 - r.all_dead) * 1000).toFixed(0)} wrong per 1,000</small></div>`;
+    r.results[hb].forEach((v, ni) => {
+      const err = (1 - v) * 1000, hubnet = ni === 1;
+      h += `<div class="l">${esc(HB.nets[ni])}</div><div class="t"><i class="${hubnet ? "cube" : ""}" style="width:${(err / maxErr * 100).toFixed(1)}%"></i></div><div class="v">${err < 0.5 ? "0" : err.toFixed(err < 10 ? 1 : 0)} wrong</div>`;
+    });
+  });
+  $("hubbars").innerHTML = h + `</div><p class="mute" style="margin-top:8px">Mean of ${HB.runs} runs per bar. Red: cube + hub. Each rule has its own scale: a full bar is its worst answer. ${HB.date}, commit ${esc(HB.commit)}${HB.dirty ? " (uncommitted changes)" : ""}; <code>zig-out/bin/volhub</code>.</p>`;
+}
+$("hbud").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; hb = +b.dataset.v; for (const x of $("hbud").children) x.setAttribute("aria-pressed", x === b); drawHub(); });
+fetch("hub.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => { HB = d; drawHub(); })
+  .catch(err => { $("hubbars").textContent = "Could not load hub.json (" + err.message + ")."; });
+
+// ---- time as the third direction (timestack.json) ----
+let TS = null, tb = 1;
+const TSHORT = ["plain Life (now)", "Life with memory", "Life over space and time"];
+function drawTime() {
+  if (!TS) return;
+  let h = `<thead><tr><th></th>${TS.readings.map(n => n.replace("channels", "values per cell")).map(n => `<th><span class="wn" style="max-width:9em;white-space:normal;display:inline-block">${esc(n)}</span></th>`).join("")}</tr></thead><tbody>`;
+  TS.rules.forEach((r, ri) => {
+    h += `<tr><th class="rl">${esc(TSHORT[ri] || r.name)}<br><span class="mute" style="font-weight:400">dead everywhere: ${r.all_dead.toFixed(2)}</span></th>`;
+    r.results[tb].forEach((v, ai) => {
+      const frac = v == null ? 0 : Math.max(0, Math.min(1, (v - r.all_dead) / (1 - r.all_dead)));
+      h += `<td class="c${r.covers[ai] ? " cov" : ""}" style="width:120px;background:color-mix(in srgb,var(--ink) ${Math.round(frac * 100)}%,var(--soft));color:${frac > 0.55 ? "var(--bg)" : "var(--ink)"}">${v == null ? "–" : v.toFixed(3)}<small>${Math.round(frac * 100)}% of the gap</small></td>`;
+    });
+    h += "</tr>";
+  });
+  $("tmx").innerHTML = h + "</tbody>";
+  $("tnote").textContent = `${TS.side}×${TS.side} boards, ${TS.budgets[tb]} training histories, mean of ${TS.runs} runs on the same boards. ${TS.date}, commit ${TS.commit}${TS.dirty ? " (uncommitted changes)" : ""}; zig-out/bin/timestack.`;
+  const t = TS.step_ms, rows = [["As depth, 1 CPU thread", t.depth[0], true], ["As values per cell, 1 CPU thread", t.channels[0], false], ["As depth, GPU", t.depth[1], true], ["As values per cell, GPU", t.channels[1], false]];
+  $("ttime").innerHTML = rows.map(([l, ms, deep], i) => {
+    const max = i < 2 ? t.depth[0] : t.depth[1];
+    return `<div class="l">${l}</div><div class="t"><i class="${deep ? "cube" : ""}" style="width:${(ms / max * 100).toFixed(1)}%"></i></div><div class="v">${ms.toFixed(ms < 0.1 ? 3 : 2)} ms</div>`;
+  }).join("");
+}
+$("tbud").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; tb = +b.dataset.v; for (const x of $("tbud").children) x.setAttribute("aria-pressed", x === b); drawTime(); });
+fetch("timestack.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => { TS = d; drawTime(); })
+  .catch(err => { $("tnote").textContent = "Could not load timestack.json (" + err.message + ")."; });
+
+fetch("volumes.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
+  D = d; drawMatrix(); drawPicker(); drawSlices(); drawStacks(); drawV3Learn(); draw3d();
+  $("foot").insertAdjacentText("beforeend", ` Window results: ${d.date}, commit ${d.commit}${d.dirty ? " (uncommitted changes)" : ""}.`);
+}).catch(err => { $("mxnote").textContent = "Could not load volumes.json (" + err.message + "): run zig-out/bin/volwindow and publish it beside this page."; });
+}
+</script>

@@ -1,0 +1,238 @@
+<title>__TITLE__ error map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a diagnostic read by the person who trained the model
+   IDEA a fault map from a control room: every pair of columns is a panel lamp, lit by how much of the error it explains
+   PICTURE the column x column triangle, then the selected pair's own cells
+   COLOUR steel panel, white, black ink; one blue ramp for "explains"; blue/red with a grey middle for "too high / too low"
+   TYPE Inter Tight 600 for figures and titles, Inter for text
+   LAYOUT laptop: title and figures across the top, triangle 60% left, ranked strips right, the cells below full width; phone: stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16191c);--panel:light-dark(#d5dbe0,#22272b);--ink:light-dark(#0d0f11,#eef1f3);--soft:light-dark(#4a5560,#a7b1ba);--rule:light-dark(#b9c2ca,#353c42);--empty:light-dark(#eef1f3,#1d2125);--mid:light-dark(#efefef,#383838);--neg:light-dark(#1b64be,#519ced);--pos:light-dark(#d93a3b,#eb6263);--s0:light-dark(#cce3fd,#0e3d7e);--s1:light-dark(#0e3d7e,#cce3fd)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--panel)}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.08;margin:0}
+h1{font-size:clamp(28px,3.4vw,44px);max-width:24ch}
+h2{font-size:22px}
+.meta{color:var(--soft);font-size:14px;margin-top:8px;overflow-wrap:anywhere}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px 24px;margin-top:22px}
+.fig-n{font:600 clamp(24px,2.6vw,32px)/1 "Inter Tight",sans-serif;white-space:nowrap}
+.fig-l{font-size:13px;color:var(--soft);margin-top:4px}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.tabs button{font:500 15px Inter,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:10px 14px;cursor:pointer;min-height:44px}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs button:focus-visible{outline:2px solid var(--neg);outline-offset:2px}
+.main{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:32px;align-items:start}
+.chart{position:relative;height:min(68vw,620px);min-height:360px}
+.chart svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:13px Inter,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:3px}
+.key{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--soft);margin-top:10px;flex-wrap:wrap}
+.ramp{width:140px;height:10px;border-radius:2px}
+.list h2{margin-bottom:12px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:8px 6px;border-top:1px solid var(--rule);cursor:pointer;border-radius:4px}
+.row:hover,.row.on{background:var(--empty)}
+.row:focus-visible{outline:2px solid var(--neg)}
+.row .nm{font-weight:500;overflow-wrap:anywhere}
+.row .v{font:600 15px "Inter Tight",sans-serif;white-space:nowrap;text-align:right}
+.row .bar{grid-column:1/-1;height:6px;background:var(--empty);border-radius:3px;overflow:hidden}
+.row .bar i{display:block;height:100%;background:var(--s1);border-radius:3px}
+.row .z{grid-column:1/-1;font-size:13px;color:var(--soft)}
+.none{padding:16px;border:1px solid var(--rule);border-radius:6px;color:var(--soft)}
+.detail{border-top:1px solid var(--rule)}
+.dhead{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;margin-bottom:14px}
+.dhead p{margin:0;color:var(--soft);font-size:14px}
+.scroll{overflow-x:auto}
+.grid{display:grid;gap:2px;font-size:13px}
+.grid .h{color:var(--soft);padding:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grid .c{height:34px;border-radius:2px;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums;cursor:default}
+.grid .c.thin{opacity:.35}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule)}
+th{font-weight:600;color:var(--soft);font-size:13px}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sw{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-1px;margin-right:6px}
+.tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.4;padding:8px 10px;border-radius:6px;max-width:300px;z-index:9}
+.read{color:var(--soft);font-size:14px;max-width:78ch}
+.read p{margin:6px 0}
+@media(max-width:860px){.main{grid-template-columns:minmax(0,1fr)}.chart{height:min(96vw,560px)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}}
+</style>
+
+<div class="top band"><div class="wrap">
+  <h1 id="finding">Where the model is wrong</h1>
+  <div class="meta" id="meta"></div>
+  <div class="figs" id="figs"></div>
+  <div class="tabs" role="group" aria-label="Measure">
+    <button id="tab-t" aria-pressed="true">Wrong the same way inside a group</button>
+    <button id="tab-u" aria-pressed="false">Confident and wrong, bunched</button>
+  </div>
+</div></div>
+
+<div class="band"><div class="wrap main">
+  <div>
+    <div class="chart" id="chart"></div>
+    <div class="key"><span>Explains</span><span class="ramp" id="ramp"></span><span id="rampmax"></span><span>Outlined, unfilled: not above chance. Click a square for its cells.</span></div>
+  </div>
+  <div class="list"><h2 id="listh">Above chance</h2><div id="list"></div></div>
+</div></div>
+
+<div class="band detail"><div class="wrap">
+  <div class="dhead"><h2 id="dname"></h2><p id="dstat"></p></div>
+  <div id="dbody"></div>
+</div></div>
+
+<div class="band"><div class="wrap read">
+  <h2>How to read it</h2>
+  <p><b>Wrong the same way:</b> inside a group, the model misses in the same direction (too high for all, or too low for all). That is what a learned hub over the group can read.</p>
+  <p><b>Confident and wrong:</b> mistakes beyond the model's own doubt gather in some groups (at 55% it expects to miss 45% of the time; only the excess counts).</p>
+  <p><b>Explains:</b> the share of the error that a row's group-mates could account for: how useful the weak spot is. <b>z:</b> how sure, from the analysis-of-variance F test, lowest over the fold seeds. <b>Chance bar:</b> the best z any grouping reached with the errors shuffled across rows. Only out-of-fold predictions are used.</p>
+</div></div>
+<div class="tip" id="tip" hidden></div>
+
+<script>
+{
+const D = __DATA__;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct = x => (100 * x).toFixed(x < 0.01 ? 2 : 1) + '%';
+const nice = s => s.replace(/ x /g, ' × ').replace(/^key /, '').replace(/ key /g, ' ');
+const cols = D.cols, groups = D.groups, nC = cols.length;
+const at = new Map(groups.map((g, i) => [g.a + ',' + g.b, i]));
+const cell = (i, j) => groups[at.get(Math.min(i, j) + ',' + Math.max(i, j))];
+let which = 't', sel = null;
+const above = g => g[which].z > D.bar;
+const ranked = () => groups.filter(above).sort((x, y) => y[which].e - x[which].e);
+const name = D.table.split('/').slice(-3).join('/');
+const tip = $('tip');
+const showTip = (e, html) => { tip.innerHTML = html; tip.hidden = false; const r = tip.getBoundingClientRect(); tip.style.left = Math.min(e.clientX + 14, innerWidth - r.width - 8) + 'px'; tip.style.top = Math.min(e.clientY + 14, innerHeight - r.height - 8) + 'px'; };
+const hideTip = () => { tip.hidden = true; };
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+function seq(t) { return `color-mix(in oklab, var(--s1) ${Math.round(100 * t)}%, var(--s0))`; }
+function div(v, m) { const t = Math.min(1, Math.abs(v) / m); return `color-mix(in oklab, ${v < 0 ? 'var(--neg)' : 'var(--pos)'} ${Math.round(100 * t)}%, var(--mid))`; }
+
+function header() {
+  const r = ranked(), best = r[0];
+  const what = which === 't' ? 'of what it gets wrong, the same way inside each group' : 'of its confident mistakes, bunched in some cells';
+  $('finding').textContent = best ? `${nice(best.name)} explains ${pct(best[which].e)} ${what}` : (which === 't' ? 'Nothing above chance: its mistakes do not move together in any column or pair' : 'Nothing above chance: no column or pair gathers its confident mistakes');
+  const acc = D.accuracy.map((a, i) => `fold seed ${D.seeds[i]}: ${(100 * a).toFixed(2)}% right`).join(', ');
+  $('meta').textContent = `${name} · answer ${D.label} · ${D.rows.toLocaleString()} rows · ${D.records} record${D.records > 1 ? 's' : ''} · ${acc}`;
+  const figs = [[best ? pct(best[which].e) : 'none', 'best grouping explains'], [best ? best[which].z.toFixed(1) : '·', 'its z (lowest over seeds)'], [D.bar.toFixed(1), `chance bar (${D.nulls} shuffles)`], [`${r.length} of ${groups.length}`, 'groupings above chance']];
+  $('figs').innerHTML = figs.map(([n, l]) => `<div><div class="fig-n">${esc(n)}</div><div class="fig-l">${esc(l)}</div></div>`).join('');
+}
+
+function list() {
+  const r = ranked().slice(0, 12), max = Math.max(0.10, r.length ? r[0][which].e : 0);
+  $('listh').textContent = r.length ? `Above chance, by how much they explain` : 'Above chance';
+  $('list').innerHTML = r.length ? r.map(g => `<div class="row${g === sel ? ' on' : ''}" tabindex="0" data-i="${groups.indexOf(g)}"><span class="nm">${esc(nice(g.name))}</span><span class="v">${pct(g[which].e)}</span><span class="bar"><i style="width:${(100 * g[which].e / max).toFixed(1)}%"></i></span><span class="z">z ${g[which].zs.map(z => z.toFixed(1)).join(', ')} · ${g.cells.toLocaleString()} cells</span></div>`).join('')
+    : `<div class="none">No grouping clears the chance bar (z ${D.bar.toFixed(1)}). The model's mistakes look like noise along every column and pair tested.</div>`;
+  for (const el of $('list').querySelectorAll('.row')) {
+    const go = () => pick(groups[+el.dataset.i]);
+    el.onclick = go; el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
+  }
+}
+
+const chartEl = $('chart');
+function draw() {
+  const W = chartEl.clientWidth, H = chartEl.clientHeight;
+  const labels = cols.map(c => nice(c.name));
+  const lw = Math.min(150, 12 + 7.2 * Math.max(...labels.map(l => l.length)));
+  const side = Math.max(8, Math.min((W - lw - 8) / nC, (H - lw * 0.75 - 8) / nC));
+  // A fixed scale (0 to 10%, wider only if something passes it), so two pages compare: a
+  // grouping explaining 1% looks pale on every page, not dark on a page where 1% is the most.
+  const ox = lw, oy = 4, emax = Math.max(0.10, ...groups.filter(above).map(g => g[which].e));
+  let s = '';
+  for (let i = 0; i < nC; i++) {
+    s += `<text x="${ox - 8}" y="${oy + i * side + side / 2 + 4}" text-anchor="end">${esc(labels[i])}</text>`;
+    for (let j = 0; j <= i; j++) {
+      const g = cell(i, j), up = above(g), x = ox + j * side, y = oy + i * side;
+      const f = up ? seq(Math.sqrt(g[which].e / emax)) : 'var(--empty)';
+      s += `<rect class="sq" data-i="${groups.indexOf(g)}" x="${x + 1}" y="${y + 1}" width="${side - 2}" height="${side - 2}" rx="2" fill="${f}" stroke="${g === sel ? 'var(--ink)' : up ? 'none' : 'var(--rule)'}" stroke-width="${g === sel ? 2.5 : 1}"/>`;
+    }
+  }
+  const by = oy + nC * side + 6;
+  for (let j = 0; j < nC; j++) {
+    const x = ox + j * side + side / 2;
+    s += `<text transform="translate(${x + 4},${by}) rotate(-40)" text-anchor="end">${esc(labels[j])}</text>`;
+  }
+  chartEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Every column against every other, coloured by how much of the error each grouping explains">${s}</svg>`;
+  $('ramp').style.background = `linear-gradient(90deg, ${seq(0)}, ${seq(1)})`;
+  $('rampmax').textContent = `0 to ${pct(emax)}`;
+  for (const r of chartEl.querySelectorAll('.sq')) {
+    const g = groups[+r.dataset.i];
+    r.style.cursor = 'pointer';
+    r.onclick = () => pick(g);
+    r.onmousemove = e => showTip(e, `<b>${esc(nice(g.name))}</b><br>explains ${pct(g[which].e)} · z ${g[which].zs.map(z => z.toFixed(1)).join(', ')}<br>${above(g) ? 'above chance' : 'not above chance'} · ${g.cells.toLocaleString()} cells`);
+    r.onmouseleave = hideTip;
+  }
+}
+const ro = new ResizeObserver(draw);
+ro.observe(chartEl);
+
+function detail() {
+  const g = sel; if (!g) return;
+  const m = g[which], A = cols[g.a], B = cols[g.b], one = g.a === g.b;
+  const word = which === 't' ? 'answer minus the model\'s chance' : 'wrong beyond the model\'s own doubt';
+  $('dname').textContent = nice(g.name);
+  $('dstat').textContent = `explains ${pct(m.e)} · z ${m.zs.map(z => z.toFixed(1)).join(', ')} (bar ${D.bar.toFixed(1)}) · ${g.of.toLocaleString()} cells${g.c.length < g.of ? `, the ${g.c.length} that differ most shown` : ''} · colour: mean ${word}`;
+  const val = c => which === 't' ? c[3] : c[4];
+  const solid = g.c.filter(c => c[2] >= 5);
+  const M = Math.max(0.05, ...(solid.length ? solid : g.c).map(c => Math.abs(val(c))));
+  const say = c => which === 't'
+    ? `${D.label} ${Math.abs(100 * c[3]).toFixed(0)} points ${c[3] >= 0 ? 'more' : 'less'} often than the model said`
+    : `wrong ${Math.abs(100 * c[4]).toFixed(0)} points ${c[4] >= 0 ? 'more' : 'less'} often than it expected`;
+  const tipOf = c => `<b>${esc(A.labels[c[0]])}${one ? '' : ' · ' + esc(B.labels[c[1]])}</b><br>${c[2]} rows · ${say(c)}`;
+  const legend = `<div class="key"><span class="ramp" style="background:linear-gradient(90deg,var(--neg),var(--mid),var(--pos))"></span><span>${which === 't' ? 'blue: model too high · red: model too low' : 'blue: fewer misses than expected · red: more'} (±${(100 * M).toFixed(0)} points). Faded: under 5 rows.</span></div>`;
+  const small = !one && A.labels.length <= 30 && B.labels.length <= 30 && g.c.length === g.of;
+  if (one && g.c.length === g.of && g.c.length <= 40) {
+    const cs = [...g.c].sort((x, y) => x[0] - y[0]);
+    $('dbody').innerHTML = `<div class="scroll"><div class="grid" style="grid-template-columns:repeat(${cs.length},minmax(44px,1fr))">${cs.map(c => `<div class="h" title="${esc(A.labels[c[0]])}">${esc(A.labels[c[0]])}</div>`).join('')}${cs.map((c, k) => `<div class="c${c[2] < 5 ? ' thin' : ''}" data-k="${k}" style="background:${div(val(c), M)}">${c[2]}</div>`).join('')}</div></div>${legend}`;
+    hook(cs, tipOf);
+  } else if (small) {
+    const ia = [...new Set(g.c.map(c => c[0]))].sort((x, y) => x - y), ib = [...new Set(g.c.map(c => c[1]))].sort((x, y) => x - y);
+    const byKey = new Map(g.c.map(c => [c[0] + ',' + c[1], c]));
+    const cs = [];
+    let h = `<div class="h"></div>${ib.map(b => `<div class="h" title="${esc(B.labels[b])}">${esc(B.labels[b])}</div>`).join('')}`;
+    for (const a of ia) {
+      h += `<div class="h" title="${esc(A.labels[a])}">${esc(A.labels[a])}</div>`;
+      for (const b of ib) {
+        const c = byKey.get(a + ',' + b);
+        if (!c) { h += `<div class="c" style="background:transparent"></div>`; continue; }
+        cs.push(c);
+        h += `<div class="c${c[2] < 5 ? ' thin' : ''}" data-k="${cs.length - 1}" style="background:${div(val(c), M)}">${c[2]}</div>`;
+      }
+    }
+    $('dbody').innerHTML = `<div class="scroll"><div class="grid" style="grid-template-columns:minmax(80px,max-content) repeat(${ib.length},minmax(44px,1fr))">${h}</div></div><div class="key"><span>Rows: ${esc(nice(A.name))} · columns: ${esc(nice(B.name))} · number in a square: its rows</span></div>${legend}`;
+    hook(cs, tipOf);
+  } else {
+    // One or two rows prove nothing: list cells of 3 or more when there are enough of them.
+    const pool = g.c.filter(c => c[2] >= 3);
+    const cs = [...(pool.length >= 10 ? pool : g.c)].sort((x, y) => Math.abs(val(y)) * Math.sqrt(y[2]) - Math.abs(val(x)) * Math.sqrt(x[2])).slice(0, 25);
+    $('dbody').innerHTML = `<div class="scroll"><table><thead><tr><th>${esc(nice(A.name))}</th>${one ? '' : `<th>${esc(nice(B.name))}</th>`}<th class="n">Rows</th><th>What happens there</th></tr></thead><tbody>${cs.map(c => `<tr><td>${esc(A.labels[c[0]])}</td>${one ? '' : `<td>${esc(B.labels[c[1]])}</td>`}<td class="n">${c[2]}</td><td><span class="sw" style="background:${div(val(c), M)}"></span>${esc(say(c))}</td></tr>`).join('')}</tbody></table></div>${legend}`;
+  }
+}
+function hook(cs, tipOf) {
+  for (const el of $('dbody').querySelectorAll('.c[data-k]')) {
+    const c = cs[+el.dataset.k];
+    el.onmousemove = e => showTip(e, tipOf(c));
+    el.onmouseleave = hideTip;
+  }
+}
+
+function pick(g) { sel = g; draw(); list(); detail(); }
+function setWhich(w) {
+  which = w;
+  $('tab-t').setAttribute('aria-pressed', w === 't'); $('tab-u').setAttribute('aria-pressed', w === 'u');
+  const r = ranked(); if (!sel || !above(sel)) sel = r[0] || [...groups].sort((x, y) => y[w].z - x[w].z)[0];
+  header(); list(); draw(); detail();
+}
+$('tab-t').onclick = () => setWhich('t');
+$('tab-u').onclick = () => setWhich('u');
+setWhich('t');
+}
+</script>

@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 AstraLibernis
+//
+// One layer forward. Invocation (k, j, p): output k of row j of network p.
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "nn_common.glsl"
+
+layout(local_size_x = 64) in;
+
+void main() {
+    uint k = gl_GlobalInvocationID.x;
+    uint j = gl_GlobalInvocationID.y;
+    uint p = gl_GlobalInvocationID.z;
+    if (k >= pc.width || j >= pc.B || p >= pc.P) return;
+    uint base = p * pc.PC;
+    float z = params[base + pc.b_off + k];
+    uint w = base + pc.w_off + k * pc.n_in;
+    for (uint i = 0u; i < pc.n_in; i++) z += params[w + i] * layerInput(p, j, i);
+    float o = activate(pc.act, z);
+    // Dropout (hidden layers in training): kept outputs are stored scaled.
+    if (pc.drop_below != 0u) o = keepUnit(p, j, pc.out_off + k) ? o * pc.drop_scale : 0.0;
+    acts[(p * pc.B + j) * pc.TW + pc.out_off + k] = o;
+}

@@ -1,0 +1,358 @@
+date	commit	dirty	table	shape	start	inputs	right	fold_sd	secs
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	linear (no hidden layer)	1	137	0.80359	0.02652	0.23
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	linear (no hidden layer)	2	137	0.80247	0.02144	0.07
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	linear (no hidden layer)	3	137	0.79910	0.03247	0.14
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	1 x 4	1	137	0.82267	0.02484	0.25
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	1 x 4	2	137	0.81818	0.03167	0.10
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	1 x 4	3	137	0.81257	0.02726	0.13
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	1 x 16	1	137	0.82604	0.02814	0.40
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	1 x 16	2	137	0.81706	0.02020	0.21
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	1 x 16	3	137	0.81706	0.03167	0.24
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	1 x 64	1	137	0.81033	0.02663	0.96
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	1 x 64	2	137	0.81481	0.03200	0.64
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	1 x 64	3	137	0.81481	0.02816	0.64
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	1 x 256	1	137	0.82492	0.02653	3.45
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	1 x 256	2	137	0.81930	0.02642	2.56
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	1 x 256	3	137	0.81145	0.02599	2.51
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	2 x 64 (default)	1	137	0.81257	0.01747	1.43
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	2 x 64 (default)	2	137	0.82267	0.02597	1.00
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	2 x 64 (default)	3	137	0.81481	0.02065	1.09
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	2 x 256	1	137	0.80696	0.02492	7.68
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	2 x 256	2	137	0.80022	0.04123	5.94
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	2 x 256	3	137	0.81145	0.01958	5.96
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	4 x 16 (deep, narrow)	1	137	0.80808	0.02126	0.70
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	4 x 16 (deep, narrow)	2	137	0.81145	0.01340	0.43
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	4 x 16 (deep, narrow)	3	137	0.80584	0.02703	0.43
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	4 x 64 (deep)	1	137	0.81369	0.01916	2.44
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	4 x 64 (deep)	2	137	0.82043	0.02474	1.80
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	4 x 64 (deep)	3	137	0.80584	0.01893	1.76
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	funnel 128, 32, 8	1	137	0.81257	0.02422	2.01
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	funnel 128, 32, 8	2	137	0.82828	0.02076	1.37
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	funnel 128, 32, 8	3	137	0.81145	0.01284	1.37
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	2 x 64, tanh	1	137	0.81369	0.03102	3.09
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	2 x 64, tanh	2	137	0.80359	0.02275	1.79
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	2 x 64, tanh	3	137	0.81145	0.02452	1.92
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	2 x 64, elu	1	137	0.81257	0.02175	2.54
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	2 x 64, elu	2	137	0.80247	0.02624	1.62
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	2 x 64, elu	3	137	0.81481	0.03727	1.67
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	2 x 64, dropout 0.3	1	137	0.82043	0.02724	1.80
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	2 x 64, dropout 0.3	2	137	0.82379	0.02662	1.32
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	2 x 64, dropout 0.3	3	137	0.81257	0.02425	1.42
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	2 x 64, weight decay 0.1	1	137	0.81481	0.01603	1.45
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	2 x 64, weight decay 0.1	2	137	0.82267	0.02785	0.98
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	2 x 64, weight decay 0.1	3	137	0.81818	0.01640	1.06
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	2 x 64, ensemble of 5	1	137	0.81706	0.02228	3.60
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	2 x 64, ensemble of 5	2	137	0.82492	0.02976	1.66
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	2 x 64, ensemble of 5	3	137	0.82379	0.01786	1.72
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	2 x 64, Fourier 2 bands	1	137	0.80920	0.02053	5.41
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	2 x 64, Fourier 2 bands	2	137	0.80920	0.02607	3.82
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	2 x 64, Fourier 2 bands	3	137	0.79686	0.02384	3.31
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	blocks 8, 8 on the inputs in a line, then 64	1	137	0.81481	0.02180	27.29
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	blocks 8, 8 on the inputs in a line, then 64	2	137	0.81818	0.02259	18.59
+2026-12-01 13:55 UTC	9cab9f0	yes	titanic	blocks 8, 8 on the inputs in a line, then 64	3	137	0.81706	0.02228	19.38
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	linear (no hidden layer)	1	137	0.80247	0.02413	0.23
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	linear (no hidden layer)	2	137	0.80135	0.01718	0.07
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	linear (no hidden layer)	3	137	0.79798	0.03161	0.14
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	1 x 4	1	137	0.81706	0.01760	0.24
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	1 x 4	2	137	0.81481	0.02510	0.10
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	1 x 4	3	137	0.81481	0.03340	0.14
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	1 x 16	1	137	0.81257	0.02542	0.40
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	1 x 16	2	137	0.81706	0.03437	0.22
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	1 x 16	3	137	0.81033	0.02567	0.24
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	1 x 64	1	137	0.81145	0.02549	0.99
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	1 x 64	2	137	0.81706	0.02901	0.62
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	1 x 64	3	137	0.81706	0.03267	0.68
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	1 x 256	1	137	0.81033	0.01886	3.40
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	1 x 256	2	137	0.81594	0.02738	2.46
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	1 x 256	3	137	0.81594	0.02736	2.66
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	2 x 64 (default)	1	137	0.81930	0.02485	1.46
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	2 x 64 (default)	2	137	0.81369	0.02708	1.03
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	2 x 64 (default)	3	137	0.82155	0.02190	1.04
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	2 x 256	1	137	0.81481	0.02021	7.74
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	2 x 256	2	137	0.80471	0.03451	5.92
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	2 x 256	3	137	0.80920	0.02428	5.99
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	4 x 16 (deep, narrow)	1	137	0.82043	0.02196	0.70
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	4 x 16 (deep, narrow)	2	137	0.80696	0.02312	0.42
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	4 x 16 (deep, narrow)	3	137	0.80247	0.02436	0.42
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	4 x 64 (deep)	1	137	0.81481	0.02635	2.40
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	4 x 64 (deep)	2	137	0.81818	0.01141	1.97
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	4 x 64 (deep)	3	137	0.82267	0.01876	1.77
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	funnel 128, 32, 8	1	137	0.80584	0.02397	2.15
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	funnel 128, 32, 8	2	137	0.81930	0.03931	1.39
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	funnel 128, 32, 8	3	137	0.81706	0.02112	1.40
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	2 x 64, tanh	1	137	0.81369	0.03224	3.07
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	2 x 64, tanh	2	137	0.80247	0.02597	1.80
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	2 x 64, tanh	3	137	0.79910	0.02105	1.92
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	2 x 64, elu	1	137	0.81145	0.03345	2.64
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	2 x 64, elu	2	137	0.80135	0.02556	1.57
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	2 x 64, elu	3	137	0.81481	0.03296	1.65
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	2 x 64, dropout 0.3	1	137	0.81369	0.02305	1.76
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	2 x 64, dropout 0.3	2	137	0.82828	0.02829	1.30
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	2 x 64, dropout 0.3	3	137	0.81706	0.02693	1.45
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	2 x 64, weight decay 0.1	1	137	0.81706	0.02196	1.43
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	2 x 64, weight decay 0.1	2	137	0.81706	0.03003	0.94
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	2 x 64, weight decay 0.1	3	137	0.81257	0.02171	1.08
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	2 x 64, ensemble of 5	1	137	0.81706	0.02448	3.64
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	2 x 64, ensemble of 5	2	137	0.82043	0.02532	1.67
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	2 x 64, ensemble of 5	3	137	0.81706	0.02672	1.69
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	2 x 64, Fourier 2 bands	1	137	0.79461	0.03437	6.02
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	2 x 64, Fourier 2 bands	2	137	0.81033	0.02339	3.64
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	2 x 64, Fourier 2 bands	3	137	0.80359	0.01189	3.82
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	blocks 8, 8 on the inputs in a line, then 64	1	137	0.81257	0.01705	27.19
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	blocks 8, 8 on the inputs in a line, then 64	2	137	0.81930	0.02704	18.81
+2026-12-01 14:20 UTC	526d3ba	no	v0-base	blocks 8, 8 on the inputs in a line, then 64	3	137	0.82379	0.01549	19.17
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	linear (no hidden layer)	1	32	0.81257	0.01716	0.14
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	linear (no hidden layer)	2	32	0.81481	0.01152	0.06
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	linear (no hidden layer)	3	32	0.81481	0.01925	0.08
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	1 x 4	1	32	0.83053	0.01803	0.19
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	1 x 4	2	32	0.81930	0.02034	0.08
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	1 x 4	3	32	0.82604	0.01150	0.10
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	1 x 16	1	32	0.82155	0.02275	0.27
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	1 x 16	2	32	0.81594	0.01674	0.13
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	1 x 16	3	32	0.81145	0.02366	0.14
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	1 x 64	1	32	0.82043	0.02180	0.61
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	1 x 64	2	32	0.82379	0.01639	0.36
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	1 x 64	3	32	0.81706	0.02888	0.37
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	1 x 256	1	32	0.82267	0.01974	1.83
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	1 x 256	2	32	0.82604	0.01602	1.12
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	1 x 256	3	32	0.82155	0.02565	1.05
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	2 x 64 (default)	1	32	0.82828	0.02286	1.10
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	2 x 64 (default)	2	32	0.82155	0.01699	0.70
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	2 x 64 (default)	3	32	0.81818	0.03541	0.71
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	2 x 256	1	32	0.81257	0.02220	6.49
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	2 x 256	2	32	0.81930	0.02024	4.84
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	2 x 256	3	32	0.81369	0.02416	4.77
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	4 x 16 (deep, narrow)	1	32	0.80247	0.02009	0.59
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	4 x 16 (deep, narrow)	2	32	0.82492	0.01082	0.36
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	4 x 16 (deep, narrow)	3	32	0.81594	0.02924	0.36
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	4 x 64 (deep)	1	32	0.81706	0.02372	2.17
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	4 x 64 (deep)	2	32	0.80471	0.02899	1.44
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	4 x 64 (deep)	3	32	0.81818	0.02275	1.51
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	funnel 128, 32, 8	1	32	0.81594	0.01736	1.40
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	funnel 128, 32, 8	2	32	0.82492	0.02077	0.87
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	funnel 128, 32, 8	3	32	0.82604	0.02396	0.86
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	2 x 64, tanh	1	32	0.82267	0.01384	2.90
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	2 x 64, tanh	2	32	0.82043	0.01872	1.48
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	2 x 64, tanh	3	32	0.81369	0.02332	1.50
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	2 x 64, elu	1	32	0.81706	0.02174	2.39
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	2 x 64, elu	2	32	0.82379	0.02644	1.36
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	2 x 64, elu	3	32	0.81481	0.03176	1.34
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	2 x 64, dropout 0.3	1	32	0.82155	0.02632	1.45
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	2 x 64, dropout 0.3	2	32	0.82155	0.02303	1.03
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	2 x 64, dropout 0.3	3	32	0.82492	0.02095	1.19
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	2 x 64, weight decay 0.1	1	32	0.82492	0.02364	1.11
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	2 x 64, weight decay 0.1	2	32	0.81930	0.01769	0.70
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	2 x 64, weight decay 0.1	3	32	0.81706	0.03246	0.72
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	2 x 64, ensemble of 5	1	32	0.81818	0.02224	2.98
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	2 x 64, ensemble of 5	2	32	0.82604	0.01196	1.10
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	2 x 64, ensemble of 5	3	32	0.82492	0.02612	1.13
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	2 x 64, Fourier 2 bands	1	32	0.81145	0.02423	1.60
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	2 x 64, Fourier 2 bands	2	32	0.81706	0.01711	0.93
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	2 x 64, Fourier 2 bands	3	32	0.81369	0.01176	0.90
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	blocks 8, 8 on the inputs in a line, then 64	1	32	0.82716	0.01950	7.87
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	blocks 8, 8 on the inputs in a line, then 64	2	32	0.82492	0.01630	5.12
+2026-12-01 14:22 UTC	526d3ba	yes	v1-singles	blocks 8, 8 on the inputs in a line, then 64	3	32	0.82828	0.02761	5.25
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	linear (no hidden layer)	1	46	0.79798	0.02001	0.17
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	linear (no hidden layer)	2	46	0.80920	0.01990	0.06
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	linear (no hidden layer)	3	46	0.80808	0.01907	0.10
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	1 x 4	1	46	0.80359	0.01990	0.22
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	1 x 4	2	46	0.79686	0.01428	0.08
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	1 x 4	3	46	0.81033	0.02342	0.10
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	1 x 16	1	46	0.79798	0.01605	0.35
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	1 x 16	2	46	0.80808	0.01621	0.16
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	1 x 16	3	46	0.80808	0.01405	0.20
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	1 x 64	1	46	0.81145	0.01642	0.90
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	1 x 64	2	46	0.82267	0.02349	0.49
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	1 x 64	3	46	0.80696	0.01430	0.51
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	1 x 256	1	46	0.81033	0.01843	2.95
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	1 x 256	2	46	0.81257	0.02321	1.72
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	1 x 256	3	46	0.81594	0.01668	1.77
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	2 x 64 (default)	1	46	0.80920	0.02172	1.38
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	2 x 64 (default)	2	46	0.81145	0.00786	0.86
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	2 x 64 (default)	3	46	0.81481	0.02176	0.83
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	2 x 256	1	46	0.81257	0.02484	7.54
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	2 x 256	2	46	0.79237	0.04742	5.47
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	2 x 256	3	46	0.81145	0.02502	5.50
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	4 x 16 (deep, narrow)	1	46	0.79461	0.01164	0.69
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	4 x 16 (deep, narrow)	2	46	0.81257	0.02238	0.40
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	4 x 16 (deep, narrow)	3	46	0.79798	0.01316	0.40
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	4 x 64 (deep)	1	46	0.79798	0.02680	2.39
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	4 x 64 (deep)	2	46	0.77441	0.03775	1.61
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	4 x 64 (deep)	3	46	0.78900	0.01671	1.62
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	funnel 128, 32, 8	1	46	0.81706	0.01641	1.92
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	funnel 128, 32, 8	2	46	0.81481	0.00822	1.20
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	funnel 128, 32, 8	3	46	0.80696	0.01181	1.15
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	2 x 64, tanh	1	46	0.80471	0.01970	3.35
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	2 x 64, tanh	2	46	0.80808	0.02040	1.74
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	2 x 64, tanh	3	46	0.80022	0.01755	1.74
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	2 x 64, elu	1	46	0.80920	0.01282	2.83
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	2 x 64, elu	2	46	0.81481	0.02108	1.56
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	2 x 64, elu	3	46	0.81145	0.02221	1.55
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	2 x 64, dropout 0.3	1	46	0.81930	0.02043	1.69
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	2 x 64, dropout 0.3	2	46	0.80920	0.02053	1.19
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	2 x 64, dropout 0.3	3	46	0.81481	0.01466	1.20
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	2 x 64, weight decay 0.1	1	46	0.80696	0.02042	1.36
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	2 x 64, weight decay 0.1	2	46	0.80696	0.01283	0.88
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	2 x 64, weight decay 0.1	3	46	0.81594	0.02801	0.87
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	2 x 64, ensemble of 5	1	46	0.81481	0.01321	3.74
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	2 x 64, ensemble of 5	2	46	0.81594	0.01813	1.36
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	2 x 64, ensemble of 5	3	46	0.82043	0.02016	1.35
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	2 x 64, Fourier 2 bands	1	46	0.81033	0.01635	2.14
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	2 x 64, Fourier 2 bands	2	46	0.81033	0.01865	1.20
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	2 x 64, Fourier 2 bands	3	46	0.81145	0.01767	1.24
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	blocks 8, 8 on the inputs in a line, then 64	1	46	0.81145	0.01488	11.19
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	blocks 8, 8 on the inputs in a line, then 64	2	46	0.80920	0.01494	7.27
+2026-12-01 14:24 UTC	526d3ba	yes	v2-pairs	blocks 8, 8 on the inputs in a line, then 64	3	46	0.81818	0.02144	7.16
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	linear (no hidden layer)	1	54	0.82043	0.01392	0.22
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	linear (no hidden layer)	2	54	0.81145	0.02389	0.07
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	linear (no hidden layer)	3	54	0.82941	0.01170	0.10
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	1 x 4	1	54	0.81706	0.01557	0.24
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	1 x 4	2	54	0.82379	0.02465	0.08
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	1 x 4	3	54	0.82492	0.02959	0.09
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	1 x 16	1	54	0.82267	0.01068	0.37
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	1 x 16	2	54	0.81369	0.02705	0.16
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	1 x 16	3	54	0.82043	0.01614	0.16
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	1 x 64	1	54	0.82604	0.01574	0.86
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	1 x 64	2	54	0.82828	0.01623	0.46
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	1 x 64	3	54	0.82604	0.02536	0.47
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	1 x 256	1	54	0.82043	0.00952	2.74
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	1 x 256	2	54	0.81930	0.02043	1.55
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	1 x 256	3	54	0.82492	0.02566	1.51
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	2 x 64 (default)	1	54	0.81930	0.02121	1.38
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	2 x 64 (default)	2	54	0.80920	0.01718	0.79
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	2 x 64 (default)	3	54	0.82604	0.02211	0.80
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	2 x 256	1	54	0.81369	0.01769	7.62
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	2 x 256	2	54	0.80584	0.03981	5.33
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	2 x 256	3	54	0.82043	0.01838	5.28
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	4 x 16 (deep, narrow)	1	54	0.80920	0.01241	0.75
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	4 x 16 (deep, narrow)	2	54	0.82155	0.01920	0.39
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	4 x 16 (deep, narrow)	3	54	0.83277	0.01698	0.38
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	4 x 64 (deep)	1	54	0.80920	0.02668	2.51
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	4 x 64 (deep)	2	54	0.80808	0.02582	1.60
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	4 x 64 (deep)	3	54	0.82604	0.02376	1.58
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	funnel 128, 32, 8	1	54	0.82043	0.01458	1.90
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	funnel 128, 32, 8	2	54	0.81257	0.02619	1.10
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	funnel 128, 32, 8	3	54	0.82267	0.01258	1.07
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	2 x 64, tanh	1	54	0.82155	0.01154	3.57
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	2 x 64, tanh	2	54	0.82828	0.02037	1.64
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	2 x 64, tanh	3	54	0.82155	0.02303	1.67
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	2 x 64, elu	1	54	0.81818	0.02170	3.01
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	2 x 64, elu	2	54	0.82492	0.01737	1.51
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	2 x 64, elu	3	54	0.83277	0.02618	1.52
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	2 x 64, dropout 0.3	1	54	0.81369	0.01998	1.78
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	2 x 64, dropout 0.3	2	54	0.82604	0.02112	1.16
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	2 x 64, dropout 0.3	3	54	0.82267	0.02073	1.18
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	2 x 64, weight decay 0.1	1	54	0.82155	0.01969	1.38
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	2 x 64, weight decay 0.1	2	54	0.81257	0.01274	0.82
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	2 x 64, weight decay 0.1	3	54	0.82155	0.02190	0.83
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	2 x 64, ensemble of 5	1	54	0.80584	0.01071	3.92
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	2 x 64, ensemble of 5	2	54	0.82155	0.00685	1.30
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	2 x 64, ensemble of 5	3	54	0.82043	0.02330	1.32
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	2 x 64, Fourier 2 bands	1	54	0.80696	0.02056	2.73
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	2 x 64, Fourier 2 bands	2	54	0.82267	0.02890	1.36
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	2 x 64, Fourier 2 bands	3	54	0.81818	0.02587	1.39
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	blocks 8, 8 on the inputs in a line, then 64	1	54	0.82043	0.01998	13.87
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	blocks 8, 8 on the inputs in a line, then 64	2	54	0.81818	0.01514	8.20
+2026-12-01 14:25 UTC	526d3ba	yes	v3-both	blocks 8, 8 on the inputs in a line, then 64	3	54	0.82492	0.01551	8.30
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	linear (no hidden layer)	1	41	0.81033	0.02192	0.19
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	linear (no hidden layer)	2	41	0.82043	0.02180	0.05
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	linear (no hidden layer)	3	41	0.81818	0.01369	0.10
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	1 x 4	1	41	0.82155	0.01549	0.20
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	1 x 4	2	41	0.82492	0.01882	0.08
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	1 x 4	3	41	0.80808	0.01884	0.09
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	1 x 16	1	41	0.81033	0.02645	0.32
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	1 x 16	2	41	0.83277	0.02866	0.16
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	1 x 16	3	41	0.82828	0.01383	0.16
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	1 x 64	1	41	0.82155	0.01330	0.78
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	1 x 64	2	41	0.82828	0.02169	0.44
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	1 x 64	3	41	0.82043	0.01868	0.44
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	1 x 256	1	41	0.82604	0.02655	2.46
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	1 x 256	2	41	0.82828	0.01951	1.47
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	1 x 256	3	41	0.81594	0.02513	1.43
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64 (default)	1	41	0.82155	0.01699	1.25
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64 (default)	2	41	0.82155	0.01876	0.80
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64 (default)	3	41	0.81930	0.03061	0.78
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 256	1	41	0.81369	0.01388	7.14
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 256	2	41	0.80920	0.02542	5.22
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 256	3	41	0.81818	0.01807	5.40
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	4 x 16 (deep, narrow)	1	41	0.81033	0.03202	0.64
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	4 x 16 (deep, narrow)	2	41	0.82043	0.00963	0.36
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	4 x 16 (deep, narrow)	3	41	0.80359	0.02592	0.37
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	4 x 64 (deep)	1	41	0.81706	0.02112	2.26
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	4 x 64 (deep)	2	41	0.81818	0.03935	1.57
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	4 x 64 (deep)	3	41	0.80696	0.01467	1.52
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	funnel 128, 32, 8	1	41	0.81706	0.01813	1.72
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	funnel 128, 32, 8	2	41	0.81930	0.01674	1.05
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	funnel 128, 32, 8	3	41	0.82155	0.00860	1.03
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, tanh	1	41	0.81818	0.02148	3.16
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, tanh	2	41	0.82267	0.00586	1.60
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, tanh	3	41	0.81257	0.03073	1.62
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, elu	1	41	0.82043	0.02892	2.61
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, elu	2	41	0.84063	0.01787	1.43
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, elu	3	41	0.82716	0.02592	1.42
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, dropout 0.3	1	41	0.82716	0.01098	1.58
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, dropout 0.3	2	41	0.82716	0.02376	1.08
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, dropout 0.3	3	41	0.82379	0.03118	1.11
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, weight decay 0.1	1	41	0.81930	0.01769	1.25
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, weight decay 0.1	2	41	0.81930	0.01498	0.76
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, weight decay 0.1	3	41	0.82267	0.02871	0.77
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, ensemble of 5	1	41	0.83053	0.01460	3.44
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, ensemble of 5	2	41	0.82492	0.01270	1.26
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, ensemble of 5	3	41	0.81930	0.02192	1.25
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, Fourier 2 bands	1	41	0.81818	0.01648	2.08
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, Fourier 2 bands	2	41	0.80135	0.01759	1.23
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	2 x 64, Fourier 2 bands	3	41	0.80584	0.01718	1.21
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	blocks 8, 8 on the inputs in a line, then 64	1	41	0.82828	0.01466	9.98
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	blocks 8, 8 on the inputs in a line, then 64	2	41	0.82267	0.01715	6.46
+2026-12-01 14:49 UTC	41b3053	no	v4-titleage	blocks 8, 8 on the inputs in a line, then 64	3	41	0.82716	0.02643	6.45
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	linear (no hidden layer)	1	24	0.81706	0.02710	0.18
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	linear (no hidden layer)	2	24	0.81818	0.02498	0.09
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	linear (no hidden layer)	3	24	0.82267	0.01316	0.10
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	1 x 4	1	24	0.82941	0.02493	0.23
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	1 x 4	2	24	0.83053	0.01812	0.13
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	1 x 4	3	24	0.83277	0.01229	0.17
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	1 x 16	1	24	0.82379	0.01519	0.30
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	1 x 16	2	24	0.83389	0.02524	0.16
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	1 x 16	3	24	0.82492	0.01673	0.37
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	1 x 64	1	24	0.81818	0.02111	1.52
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	1 x 64	2	24	0.82155	0.01408	0.99
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	1 x 64	3	24	0.82828	0.02370	1.10
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	1 x 256	1	24	0.81594	0.00897	2.03
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	1 x 256	2	24	0.82492	0.01778	1.17
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	1 x 256	3	24	0.81930	0.02301	1.26
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64 (default)	1	24	0.82043	0.02393	1.19
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64 (default)	2	24	0.82267	0.02687	0.83
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64 (default)	3	24	0.81930	0.02460	0.75
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 256	1	24	0.81145	0.01234	6.85
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 256	2	24	0.82828	0.02010	5.05
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 256	3	24	0.82716	0.02161	5.04
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	4 x 16 (deep, narrow)	1	24	0.81369	0.02737	0.63
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	4 x 16 (deep, narrow)	2	24	0.81145	0.02577	0.35
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	4 x 16 (deep, narrow)	3	24	0.80359	0.03370	0.36
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	4 x 64 (deep)	1	24	0.82155	0.02211	2.26
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	4 x 64 (deep)	2	24	0.82492	0.02553	1.58
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	4 x 64 (deep)	3	24	0.80920	0.01536	1.50
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	funnel 128, 32, 8	1	24	0.81033	0.01496	1.48
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	funnel 128, 32, 8	2	24	0.81481	0.02151	0.90
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	funnel 128, 32, 8	3	24	0.82043	0.01443	0.90
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, tanh	1	24	0.82941	0.01382	3.00
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, tanh	2	24	0.82604	0.01442	1.54
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, tanh	3	24	0.82155	0.02468	1.54
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, elu	1	24	0.82828	0.01058	2.46
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, elu	2	24	0.82828	0.01909	1.41
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, elu	3	24	0.82155	0.03127	1.40
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, dropout 0.3	1	24	0.82492	0.00924	1.56
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, dropout 0.3	2	24	0.82941	0.02401	1.07
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, dropout 0.3	3	24	0.82043	0.02269	1.14
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, weight decay 0.1	1	24	0.81706	0.02068	1.15
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, weight decay 0.1	2	24	0.82267	0.02753	0.77
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, weight decay 0.1	3	24	0.81818	0.02391	0.76
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, ensemble of 5	1	24	0.82155	0.02755	3.21
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, ensemble of 5	2	24	0.82828	0.02107	1.17
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, ensemble of 5	3	24	0.83277	0.01806	1.20
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, Fourier 2 bands	1	24	0.81818	0.02107	1.62
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, Fourier 2 bands	2	24	0.82043	0.01197	0.96
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	2 x 64, Fourier 2 bands	3	24	0.81481	0.01282	0.95
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	blocks 8, 8 on the inputs in a line, then 64	1	24	0.82155	0.01281	6.39
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	blocks 8, 8 on the inputs in a line, then 64	2	24	0.82379	0.02577	4.23
+2026-12-01 15:02 UTC	41b3053	yes	v5-decklevel	blocks 8, 8 on the inputs in a line, then 64	3	24	0.82604	0.01685	4.70

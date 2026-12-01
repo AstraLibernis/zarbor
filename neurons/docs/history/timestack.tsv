@@ -1,0 +1,25 @@
+date	commit	dirty	rule	histories	reading	runs	cells_right	cells_sd	whole
+2026-11-30 19:49 UTC	75d61cf	yes	plain Life on the current board	20	depth, cube 3x3x3	5	0.999880	0.000148	0.988000
+2026-11-30 19:49 UTC	75d61cf	yes	plain Life on the current board	20	depth, now only	5	0.999396	0.001351	0.946800
+2026-11-30 19:49 UTC	75d61cf	yes	plain Life on the current board	20	depth, now + own past	5	1.000000	0.000000	1.000000
+2026-11-30 19:49 UTC	75d61cf	yes	plain Life on the current board	20	channels, flat 3x3	5	0.998904	0.001952	0.913600
+2026-11-30 19:49 UTC	75d61cf	yes	Life with memory (no birth where it lived before)	20	depth, cube 3x3x3	5	0.999736	0.000283	0.974800
+2026-11-30 19:49 UTC	75d61cf	yes	Life with memory (no birth where it lived before)	20	depth, now only	5	0.941852	0.001852	0.053200
+2026-11-30 19:49 UTC	75d61cf	yes	Life with memory (no birth where it lived before)	20	depth, now + own past	5	0.999860	0.000202	0.986400
+2026-11-30 19:49 UTC	75d61cf	yes	Life with memory (no birth where it lived before)	20	channels, flat 3x3	5	0.997516	0.003906	0.830000
+2026-11-30 19:49 UTC	75d61cf	yes	Life over space and time (26 cells, B5/S45)	20	depth, cube 3x3x3	5	0.995888	0.008528	0.814000
+2026-11-30 19:49 UTC	75d61cf	yes	Life over space and time (26 cells, B5/S45)	20	depth, now only	5	0.835744	0.007932	0.000000
+2026-11-30 19:49 UTC	75d61cf	yes	Life over space and time (26 cells, B5/S45)	20	depth, now + own past	5	0.822864	0.010854	0.000000
+2026-11-30 19:49 UTC	75d61cf	yes	Life over space and time (26 cells, B5/S45)	20	channels, flat 3x3	5	0.993752	0.005916	0.624400
+2026-11-30 19:49 UTC	75d61cf	yes	plain Life on the current board	200	depth, cube 3x3x3	5	1.000000	0.000000	1.000000
+2026-11-30 19:49 UTC	75d61cf	yes	plain Life on the current board	200	depth, now only	5	1.000000	0.000000	1.000000
+2026-11-30 19:49 UTC	75d61cf	yes	plain Life on the current board	200	depth, now + own past	5	1.000000	0.000000	1.000000
+2026-11-30 19:49 UTC	75d61cf	yes	plain Life on the current board	200	channels, flat 3x3	5	1.000000	0.000000	1.000000
+2026-11-30 19:49 UTC	75d61cf	yes	Life with memory (no birth where it lived before)	200	depth, cube 3x3x3	5	1.000000	0.000000	1.000000
+2026-11-30 19:49 UTC	75d61cf	yes	Life with memory (no birth where it lived before)	200	depth, now only	5	0.940608	0.001823	0.044400
+2026-11-30 19:49 UTC	75d61cf	yes	Life with memory (no birth where it lived before)	200	depth, now + own past	5	1.000000	0.000000	1.000000
+2026-11-30 19:49 UTC	75d61cf	yes	Life with memory (no birth where it lived before)	200	channels, flat 3x3	5	1.000000	0.000000	1.000000
+2026-11-30 19:49 UTC	75d61cf	yes	Life over space and time (26 cells, B5/S45)	200	depth, cube 3x3x3	5	1.000000	0.000000	1.000000
+2026-11-30 19:49 UTC	75d61cf	yes	Life over space and time (26 cells, B5/S45)	200	depth, now only	5	0.846524	0.003466	0.000800
+2026-11-30 19:49 UTC	75d61cf	yes	Life over space and time (26 cells, B5/S45)	200	depth, now + own past	5	0.846284	0.003572	0.000800
+2026-11-30 19:49 UTC	75d61cf	yes	Life over space and time (26 cells, B5/S45)	200	channels, flat 3x3	5	1.000000	0.000000	1.000000

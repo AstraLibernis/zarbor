@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 AstraLibernis
+//
+// Deltas of the layer below a conv layer, for narrow inputs (fewer than
+// `wide_channels` input channels, src/vk_trainer.zig). Invocation (i, j, p):
+// input unit i = cell*CIN + ci of row j of network p. It fed output cell
+// convOut(cell, pos) through weight [co][pos][ci] for every window position
+// the mask sees, and (with a hub) every cell through the average: the hub's
+// gradient (nn_conv_hub_grad) divided by the cells. `in_off` is the layer below.
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "nn_common.glsl"
+
+layout(local_size_x = 64) in;
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    uint j = gl_GlobalInvocationID.y;
+    uint p = gl_GlobalInvocationID.z;
+    if (i >= pc.n_in || j >= pc.B || p >= pc.P) return;
+    ConvInfo cv = convInfo();
+    uint cell = i / cv.CIN;
+    uint ci = i % cv.CIN;
+    uint drow = (p * pc.B + j) * pc.TW;
+    uint row = convRow(cv);
+    uint win = convWin(cv);
+    uint wbase = p * pc.PC + pc.w_off + ci;
+    float s = 0.0;
+    for (uint pos = 0u; pos < win; pos++) {
+        if (!convSees(cv, pos)) continue;
+        int oc = convOut(cv, cell, pos);
+        if (oc < 0) continue;
+        uint dr = drow + pc.out_off + uint(oc) * cv.COUT;
+        uint wi = wbase + pos * cv.CIN;
+        for (uint co = 0u; co < cv.COUT; co++) s += params[wi + co * row] * deltas[dr + co];
+    }
+    if (cv.HUB != 0u) s += deltas[drow + cv.HUB_OFF + ci] / float(convCells(cv));
+    float a = acts[drow + pc.in_off + i];
+    if (pc.drop_below == 0u) {
+        deltas[drow + pc.in_off + i] = s * activateGrad(pc.below_act, a);
+    } else {
+        deltas[drow + pc.in_off + i] = keepUnit(p, j, pc.in_off + i) ? s * activateGrad(pc.below_act, a / pc.drop_scale) * pc.drop_scale : 0.0;
+    }
+}
