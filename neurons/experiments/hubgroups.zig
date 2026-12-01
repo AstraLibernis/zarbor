@@ -64,7 +64,40 @@ pub const Arch = enum {
     }
 };
 
-pub const Key = enum { none, ticket, surname, cabin, random };
+/// A column's text names the group: rows with the same text (up to `stop`, if given) share
+/// one. Spelled `COLUMN` or `COLUMN/STOP` on the command line (`Name/,`: Titanic's surname).
+pub const Column = struct {
+    spec: []const u8,
+    name: []const u8,
+    stop: ?u8 = null,
+
+    pub fn parse(spec: []const u8) error{BadKey}!Column {
+        const slash = std.mem.findScalar(u8, spec, '/') orelse
+            return if (spec.len == 0) error.BadKey else .{ .spec = spec, .name = spec };
+        if (slash == 0 or spec.len != slash + 2) return error.BadKey;
+        return .{ .spec = spec, .name = spec[0..slash], .stop = spec[slash + 1] };
+    }
+};
+
+/// Which rows form a group: none, a column's text, or (the control) random groups with the
+/// sizes of a column's groups.
+pub const Key = union(enum) {
+    none,
+    column: Column,
+    random: Column,
+
+    pub fn label(k: Key, gpa: Allocator) ![]const u8 {
+        return switch (k) {
+            .none => "none",
+            .column => |c| c.spec,
+            .random => |c| try gpa.print("random (sizes of {s})", .{c.spec}),
+        };
+    }
+};
+
+/// Titanic's keys, used when none are named: ticket, surname, cabin.
+const titanic_keys = [_][]const u8{ "Ticket", "Name/,", "Cabin" };
+
 pub const Mode = enum { features, fates };
 
 /// Per row, its group's id, or -1 for a row in no group (alone, or an empty key field).
@@ -74,17 +107,13 @@ pub fn groupsOf(gpa: Allocator, f: *const tb.Frame, key: Key, seed: u64) ![]i32 
     @memset(g, -1);
     switch (key) {
         .none => {},
-        .ticket, .cabin => {
-            const c = f.columnIndex(if (key == .ticket) "Ticket" else "Cabin") orelse return error.NoGroupColumn;
-            try idsByText(gpa, f, c, g, null);
+        .column => |col| {
+            const c = f.columnIndex(col.name) orelse return error.NoGroupColumn;
+            try idsByText(gpa, f, c, g, col.stop);
         },
-        .surname => {
-            const c = f.columnIndex("Name") orelse return error.NoGroupColumn;
-            try idsByText(gpa, f, c, g, ',');
-        },
-        .random => {
-            // Tickets' group sizes, members drawn at random: the same sizes, no real link.
-            const t = try groupsOf(gpa, f, .ticket, seed);
+        .random => |col| {
+            // The column's group sizes, members drawn at random: the same sizes, no real link.
+            const t = try groupsOf(gpa, f, .{ .column = col }, seed);
             defer gpa.free(t);
             const order = try tb.allRows(gpa, f.n_rows);
             defer gpa.free(order);
@@ -113,6 +142,8 @@ pub const TextIds = struct {
     }
 
     pub fn assign(t: *TextIds, gpa: Allocator, f: *const tb.Frame, c: usize, g: []i32, stop: ?u8) !void {
+        // A number column has no text to cut ("0001_01" reads as 101): every row would be alone.
+        if (stop != null and f.kinds[c] != .categorical) return error.KeyCutOnNumberColumn;
         var text_buf: [64]u8 = undefined;
         for (g, 0..) |*out, r| {
             const v = f.values[c][r];
@@ -536,10 +567,32 @@ pub fn main(init: std.process.Init) !void {
     var arch: Arch = .one;
     var test_path: ?[]const u8 = null;
     var out_path: ?[]const u8 = null;
+    var fold_seed: u64 = 1;
+    var drop: std.ArrayList([]const u8) = .empty;
+    var key_specs: std.ArrayList([]const u8) = .empty;
+    var only: ?Mode = null;
     var bad = args.len < 4;
     if (!bad) for (args[3..]) |a| {
         if (std.mem.eql(u8, a, "dry")) {
             dry = true;
+        } else if (std.mem.startsWith(u8, a, "fold_seed=")) {
+            fold_seed = std.fmt.parseInt(u64, a["fold_seed=".len..], 10) catch {
+                bad = true;
+                continue;
+            };
+        } else if (std.mem.startsWith(u8, a, "drop=")) {
+            try drop.append(arena, a["drop=".len..]);
+        } else if (std.mem.startsWith(u8, a, "key=")) {
+            _ = Column.parse(a["key=".len..]) catch {
+                bad = true;
+                continue;
+            };
+            try key_specs.append(arena, a["key=".len..]);
+        } else if (std.mem.startsWith(u8, a, "only=")) {
+            only = std.meta.stringToEnum(Mode, a["only=".len..]) orelse {
+                bad = true;
+                continue;
+            };
         } else if (std.mem.startsWith(u8, a, "arch=")) {
             arch = std.meta.stringToEnum(Arch, a["arch=".len..]) orelse {
                 bad = true;
@@ -556,6 +609,10 @@ pub fn main(init: std.process.Init) !void {
     if (bad or (runs == null and test_path == null) or (test_path != null and out_path == null)) {
         try out.print(
             \\usage: hubgroups TABLE.csv LABEL runs=DIR [arch=one|deep_first|deep_all] [dry]
+            \\         [key=COLUMN[/STOP]]... [only=features|fates] [fold_seed=N] [drop=COLUMN]...
+            \\         (keys: rows with the same COLUMN text, cut at STOP, form a group; none named:
+            \\          Titanic's Ticket, Name/, and Cabin. Always also no group, and random groups
+            \\          with the first key's sizes)
             \\       hubgroups TRAIN.csv LABEL submit=TEST.csv out=SUBMISSION.csv [arch=...]
             \\         (ticket groups, members' features and fates, three starts averaged)
             \\
@@ -572,23 +629,31 @@ pub fn main(init: std.process.Init) !void {
     var frame = try tb.readFile(gpa, io, args[1], null);
     defer frame.deinit();
     const class = try tablecv.classNumbers(arena, &frame, args[2]);
-    const fold = try tb.folds(arena, class, tablecv.n_folds, 1);
+    const fold = try tb.folds(arena, class, tablecv.n_folds, fold_seed);
     const cores = try std.Thread.getCpuCount();
     const pool = try zn.cpu.Pool.init(gpa, @intCast(@max(1, cores - 1)));
     defer pool.deinit();
     const stamp = try history.stampNow(arena, io);
     const name = std.Io.Dir.path.basename(std.Io.Dir.path.dirname(std.Io.Dir.path.dirname(args[1]) orelse "") orelse "");
     const n_starts: usize = if (dry) 1 else starts;
-    // The same columns as tablecv's "without text columns over 255 values"; the group keys'
-    // own columns (Name, Ticket) are among those left out, Cabin stays.
-    const opt: tb.Options = .{ .label = args[2], .max_levels = 255 };
+    // The same columns as tablecv's "without text columns over 255 values"; a key column with
+    // more values is left out as an input (Titanic: Name, Ticket; Cabin stays).
+    const opt: tb.Options = .{ .label = args[2], .drop = drop.items, .max_levels = 255 };
 
-    try out.print("# Group hubs on {s}, answer {s}\n\n{d} rows; five parts as zarbor's cv; {d} start{s}; boards of {d} cells; {s}, {s}{s}. Records: {s}\n\n| group | members show | in a group | right | right, in a group | right, alone | s per start |\n| --- | --- | ---: | ---: | ---: | ---: | ---: |\n", .{
-        args[1], args[2], frame.n_rows, n_starts, if (n_starts == 1) "" else "s", max_cells, stamp.date, stamp.commit, stamp.note(), runs.?,
+    // No group, each named key, then random groups with the first key's sizes.
+    if (key_specs.items.len == 0) try key_specs.appendSlice(arena, &titanic_keys);
+    var keys: std.ArrayList(Key) = .empty;
+    try keys.append(arena, .none);
+    for (key_specs.items) |s| try keys.append(arena, .{ .column = try Column.parse(s) });
+    try keys.append(arena, .{ .random = try Column.parse(key_specs.items[0]) });
+
+    try out.print("# Group hubs on {s}, answer {s}\n\n{d} rows; five parts as zarbor's cv (fold seed {d}); {d} start{s}; boards of {d} cells; {t}; {s}, {s}{s}. Records: {s}\n\n| group | members show | in a group | right | right, in a group | right, alone | s per start |\n| --- | --- | ---: | ---: | ---: | ---: | ---: |\n", .{
+        args[1], args[2], frame.n_rows, fold_seed, n_starts, if (n_starts == 1) "" else "s", max_cells, arch, stamp.date, stamp.commit, stamp.note(), runs.?,
     });
     try out.flush();
     var lines: std.Io.Writer.Allocating = .init(arena);
-    for (std.enums.values(Key)) |key| {
+    for (keys.items) |key| {
+        const key_label = try key.label(arena);
         const g = try groupsOf(gpa, &frame, key, 7);
         defer gpa.free(g);
         const members = try membersOf(gpa, g);
@@ -597,6 +662,7 @@ pub fn main(init: std.process.Init) !void {
         for (members) |m| in_group += @intFromBool(m.len > 0);
         for (std.enums.values(Mode)) |mode| {
             if (key == .none and mode == .fates) continue; // no members: nothing to show
+            if (key != .none) if (only) |o| if (o != mode) continue;
             var mean: f64 = 0;
             var mg: f64 = 0;
             var ma: f64 = 0;
@@ -605,11 +671,13 @@ pub fn main(init: std.process.Init) !void {
                 var recipe = arch.recipe(start + 1);
                 if (dry) recipe.steps = 300;
                 const flags: zn.runrec.Flags = .{ .runs = runs };
-                const rec_args = [_][]const u8{
-                    args[1],   "--label", args[2],                        "--group", @tagName(key), "--members-show", @tagName(mode), "--arch", @tagName(arch),
-                    "--seed",  try arena.print("{d}", .{start + 1}), "--steps", try arena.print("{d}", .{recipe.steps}),
-                };
-                var rec = (try zn.runrec.begin(gpa, io, arena, flags, "zneuro-hubgroups", &rec_args, args[1], null, build_options.version, build_options.commit)).?;
+                var rec_args: std.ArrayList([]const u8) = .empty;
+                try rec_args.appendSlice(arena, &.{
+                    args[1],   "--label", args[2],                        "--group", key_label, "--members-show", @tagName(mode), "--arch", @tagName(arch),
+                    "--seed",  try arena.print("{d}", .{start + 1}), "--steps", try arena.print("{d}", .{recipe.steps}), "--fold-seed", try arena.print("{d}", .{fold_seed}),
+                });
+                for (drop.items) |d| try rec_args.appendSlice(arena, &.{ "--drop", d });
+                var rec = (try zn.runrec.begin(gpa, io, arena, flags, "zneuro-hubgroups", rec_args.items, args[1], null, build_options.version, build_options.commit)).?;
                 defer rec.deinit();
                 var preds = try rec.table("predictions.csv", record.headers.predictions);
                 var found: Found = .{};
@@ -638,7 +706,8 @@ pub fn main(init: std.process.Init) !void {
                 const share = Score.share(s.right, s.rows);
                 const sg = Score.share(s.right_grouped, s.grouped);
                 const sa = Score.share(s.right - s.right_grouped, s.rows - s.grouped);
-                try rec.put("group", @tagName(key));
+                try rec.put("group", key_label);
+                try rec.putf("fold_seed", "{d}", .{fold_seed});
                 try rec.put("arch", @tagName(arch));
                 try rec.put("members_show", @tagName(mode));
                 try rec.putf("rows.in_group", "{d}", .{in_group});
@@ -649,15 +718,15 @@ pub fn main(init: std.process.Init) !void {
                 try rec.putf("score.oof", "{d}", .{share});
                 try rec.putf("score.in_group", "{d}", .{sg});
                 try rec.putf("score.alone", "{d}", .{sa});
-                try rec.finish(.{ .label = args[2], .model = try arena.print("group hub: {t}, {t}", .{ key, mode }), .metric = "accuracy", .score = share, .sample = "out", .rows = frame.n_rows });
+                try rec.finish(.{ .label = args[2], .model = try arena.print("group hub: {s}, {t}", .{ key_label, mode }), .metric = "accuracy", .score = share, .sample = "out", .rows = frame.n_rows });
                 const fsd = meanSd(&s.fold)[1];
                 mean += share / @as(f64, @floatFromInt(n_starts));
                 mg += sg / @as(f64, @floatFromInt(n_starts));
                 ma += sa / @as(f64, @floatFromInt(n_starts));
                 secs += took / @as(f64, @floatFromInt(n_starts));
-                try lines.writer.print("{s}\t{s}\t{s}\t{s}\t{t}\t{t}\t{d}\t{d:.5}\t{d:.5}\t{d:.5}\t{d:.5}\t{d:.2}\n", .{ stamp.date, stamp.commit, stamp.yesNo(), name, key, mode, start + 1, share, sg, sa, fsd, took });
+                try lines.writer.print("{s}\t{s}\t{s}\t{s}\t{s}\t{t}\t{d}\t{d:.5}\t{d:.5}\t{d:.5}\t{d:.5}\t{d:.2}\n", .{ stamp.date, stamp.commit, stamp.yesNo(), name, if (fold_seed == 1) key_label else try arena.print("{s} (fold seed {d})", .{ key_label, fold_seed }), mode, start + 1, share, sg, sa, fsd, took });
             }
-            try out.print("| {t} | {s} | {d} | {d:.2}% | {d:.2}% | {d:.2}% | {d:.1} |\n", .{ key, if (mode == .fates) "features and fates" else "features", in_group, 100 * mean, 100 * mg, 100 * ma, secs });
+            try out.print("| {s} | {s} | {d} | {d:.2}% | {d:.2}% | {d:.2}% | {d:.1} |\n", .{ key_label, if (mode == .fates) "features and fates" else "features", in_group, 100 * mean, 100 * mg, 100 * ma, secs });
             try out.flush();
         }
     }
@@ -716,4 +785,53 @@ test "membersOf: groups capped at max_cells - 1 others" {
     defer freeMembers(a, m);
     for (m) |x| try std.testing.expectEqual(@as(usize, max_cells - 1), x.len);
     for (m, 0..) |x, r| for (x) |o| try std.testing.expect(o != r);
+}
+
+test "keys named on the command line: a column's text, cut at a stop, random with its sizes" {
+    const a = std.testing.allocator;
+    const io = std.testing.io;
+    try std.testing.expectError(error.BadKey, Column.parse(""));
+    try std.testing.expectError(error.BadKey, Column.parse("/,"));
+    try std.testing.expectError(error.BadKey, Column.parse("Name/,,"));
+    const cut = try Column.parse("Name/,");
+    try std.testing.expectEqualStrings("Name", cut.name);
+    try std.testing.expectEqual(@as(?u8, ','), cut.stop);
+
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(io, .{ .sub_path = "k.csv", .data = 
+        \\Id,Group,Name,n
+        \\1,g1,"Ash, A",1
+        \\2,g1,"Ash, B",2
+        \\3,g2,"Birch, C",3
+        \\4,,"Cole, D",4
+        \\5,g2,"Ash, E",5
+        \\
+    });
+    const path = try std.Io.Dir.path.join(a, &.{ ".zig-cache", "tmp", &tmp.sub_path, "k.csv" });
+    defer a.free(path);
+    var frame = try tb.readFile(a, io, path, null);
+    defer frame.deinit();
+
+    const g = try groupsOf(a, &frame, .{ .column = try Column.parse("Group") }, 1);
+    defer a.free(g);
+    try std.testing.expectEqualSlices(i32, &.{ 0, 0, 1, -1, 1 }, g);
+    const s = try groupsOf(a, &frame, .{ .column = cut }, 1);
+    defer a.free(s);
+    try std.testing.expectEqualSlices(i32, &.{ 0, 0, 1, 2, 0 }, s);
+    // Random groups keep the key's sizes: two groups of two, one row alone.
+    const r = try groupsOf(a, &frame, .{ .random = try Column.parse("Group") }, 3);
+    defer a.free(r);
+    var sizes: [2]usize = @splat(0);
+    var alone: usize = 0;
+    for (r) |id| if (id < 0) {
+        alone += 1;
+    } else {
+        sizes[@intCast(id)] += 1;
+    };
+    try std.testing.expectEqual(@as(usize, 1), alone);
+    try std.testing.expectEqualSlices(usize, &.{ 2, 2 }, &sizes);
+    // Cutting a number column is refused, not silently a group of one per row.
+    try std.testing.expectError(error.KeyCutOnNumberColumn, groupsOf(a, &frame, .{ .column = try Column.parse("n/_") }, 1));
+    try std.testing.expectError(error.NoGroupColumn, groupsOf(a, &frame, .{ .column = try Column.parse("Ticket") }, 1));
 }

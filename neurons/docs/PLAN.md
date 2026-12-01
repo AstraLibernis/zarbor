@@ -187,6 +187,171 @@ owner's best on Titanic (before: 0.78947, a random forest, 2025-09). As
 expected from 82.7% cross-validated after choosing among many settings on
 the same folds.
 
+## Spaceship Titanic: does a group hub match a carefully worked forest? (2026-12-01)
+
+On Titanic the hub network (0.79186 public) reached the level of an
+extensively worked random forest (0.78947), but 891 rows cannot separate
+differences of that size (folds' spread ~2.5 points). Spaceship Titanic
+settles it: 8,693 training rows, 4,277 test, `Transported` balanced
+(4,378 / 4,315), and groups built into `PassengerId` (`gggg_pp`): 3,888
+passengers share a group, the largest has 8, so boards of 8 cells hold
+every group whole.
+
+Owner (2026-12-01): baselines for both first; then "careful person" tuning
+of zarbor's gbdt or random forest, whichever scores better; do not chase a
+top score, the goal is not spending hours on it. Then build and explore the
+hubs: we choose a few groups, the network chooses what to include and how
+much to weigh it.
+
+Data: `~/workspace/kaggle/competitions/spaceship-titanic/` (pure copy);
+ours in `~/workspace/kaggle/work/spaceship-titanic/` (prepared/, runs-*/,
+submissions/). Same five folds and seeds for every model, 3 repeats.
+
+| # | What | Done when | Status |
+| --- | --- | --- | --- |
+| S1 | Baselines, raw columns (Cabin split into deck / number / side, nothing else): zarbor gbdt, zarbor random forest, zneuro default network; 5 folds x 3 repeats, a run record each | the three scores and the spread between repeats (the noise floor: a smaller difference does not count) | done 2026-12-01, below |
+| S2 | Careful-person work on the better of gbdt / forest only: the usual hand features (group size, total spend, cryosleep means zero spend, surname group size, group-mates' answers from outside the scored fold only) and a short tune. Time-boxed: one pass of features, one tune, stop | the forest score the network must match; prepared files and records kept | done 2026-12-01: **80.90%**, below |
+| S3 | `hubgroups` beyond Titanic: answer and key columns as arguments, a `group` key (PassengerId before `_`) beside surname, cabin, random | leakage tests pass on the new keys (a board shown its own answer is caught) | done 2026-12-01: `key=COLUMN[/STOP]`, `only=`, `fold_seed=`, `drop=`; Titanic's keys the default; a cut on a number column refused; test added |
+| S4 | Hub runs on a few chosen groups (group, surname, cabin; random as the control), members' features with and without their answers, `one` and `deep_all`; same folds and repeats as S1; knock-outs show what the network chose to read | the table; random groups gain nothing (else leakage) | done 2026-12-01: no key gains, below |
+| S5 | Verdict: plain network, hub network, plain trees, worked trees; a gap counts only above the S1 noise and if it recurs across repeats. Optionally one Kaggle submission each for the best network and the best trees (the public board scores about half the test rows, ~1 point of noise) | the table and a written conclusion here; then stop | done 2026-12-01 (no submissions), below |
+
+Not in scope: the network choosing its own groups (attention), a masked
+average, tuning past S2's time box.
+
+S1, accuracy out of fold, 5 folds stratified, fold seeds 1-3
+(`prepared/v0-raw`: PassengerId and Name dropped; records `runs-s1/`,
+`runs-s1-net/`, logs `s1-trees.log`, `s1-net.log`):
+
+| Model | seed 1 | seed 2 | seed 3 | mean | range |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| zarbor gbdt (defaults) | 80.35 | 80.42 | 80.50 | **80.42** | 0.15 |
+| zarbor random forest (defaults) | 80.57 | 80.13 | 80.20 | 80.30 | 0.44 |
+| zneuro default net (2 x 64), 3 starts | 80.30 | 79.87 | 80.10 | 80.09 | 0.43 |
+| same, numbers also in 8 bins | 80.11 | 79.58 | 80.08 | 79.92 | 0.53 |
+
+- Noise floor: **0.45 points** (the widest range of one model over the
+  three fold seeds). All three baselines sit inside it: on raw columns
+  the network is level with the trees.
+- gbdt is the better tree model (and 6x faster): S2 works on gbdt.
+- Found on the way: groups and cabins never cross files (0 of 3,063 test
+  groups and 0 cabins appear in train); surnames do (1,536 shared). So on
+  Kaggle's test no passenger has a group-mate with a known answer. Answers
+  of group-mates can only come through surnames; group and cabin hubs can
+  read members' features only. Cross-validation that shows group-mates'
+  answers must keep groups whole in a fold (as the test does) or it
+  measures something the test never offers.
+- `tablecv` gained `fold_seed=N` and `drop=COLUMN` for this.
+
+S2, gbdt only (`prepared/make_v1.py` -> `v1-worked`: GroupSize, Solo,
+SurnameSize, TotalSpend, NoSpend; HomePlanet / Deck / Side filled from
+group-mates; CryoSleep filled False when there is spending, missing
+spending 0 when asleep; no answers used. Group-mates' answers left out:
+the test never has them, see above). Records `runs-s2/`, logs `s2-*.log`,
+every trial `s2-tune.csv`.
+
+| gbdt | seed 1 | seed 2 | seed 3 | mean |
+| --- | ---: | ---: | ---: | ---: |
+| raw columns, defaults (S1) | 80.35 | 80.42 | 80.50 | 80.42 |
+| hand features, defaults | 80.35 | 80.73 | 80.50 | 80.53 |
+| hand features, tuned | 80.88 | 81.19 | 80.64 | **80.90** |
+| raw columns, same tuned settings | | | | 80.87 |
+
+- One random search, 40 trials on fold seed 1, 33 s; the top three
+  re-scored on unseen seeds 2-3 (winner 80.59 there with nested early
+  stopping; 80.92 with its 107 rounds fixed). Seed 1 was the search's
+  own, so 80.90 leans slightly optimistic.
+- The hand features add ~0.1 (inside the noise); the tune adds ~0.4-0.5,
+  at the noise floor. A careful person gets ~81% here and stops.
+- What the trees use (perm_drop, out of fold): CryoSleep 4.2 pts, the
+  spending columns 1-3 each, CabinNum 1.8, Deck / Side 1.3. Group size,
+  Solo and SurnameSize ~0: knowing how big the group is says nothing.
+  A hub must find something else in the group (its members' features)
+  to gain.
+
+Target for S4: the network has to reach 80.90% (worked gbdt) on the same
+fold seeds; a gap under 0.45 points is a tie.
+
+S4 (`prepared/make_hub.py` -> `v0-hub`: v0-raw plus key columns Group =
+PassengerId before `_`, Surname = last word of Name, Cabin = the whole
+field; none are inputs, each has thousands of values). Boards of 8: groups
+and cabins fit whole; 1,172 passengers have surnames shared by more than 8
+(capped at 7 others). Records `runs-hub-one/`, `runs-hub-deep_all/`, logs
+`s4-features.log`, `s4-fates.log`. Mean of fold seeds 1-3, 3 starts each:
+
+| Group key | Members show | `one` | `deep_all` | Removing the group costs | Hiding answers costs |
+| --- | --- | ---: | ---: | ---: | ---: |
+| none | | 80.34 | 80.25 | | |
+| Group | features | 80.23 | 80.18 | 0.0 to -0.1 | |
+| Cabin | features | 80.25 | 80.25 | 0.0 to -0.1 | |
+| Surname | features | 79.94 | 79.89 | -0.1 to -0.2 | |
+| Surname | features and answers | 79.80 | 79.81 | -0.1 to -0.3 | 0.0 |
+| random (Group sizes) | features | 80.09 | 79.84 | -0.1 | |
+| random (Surname sizes) | features and answers | 79.79 | 79.75 | -0.1 to -0.3 | 0.0 |
+
+- No key helps, with either network. The trained networks ignore the
+  group: removing it changes the score by 0.0 to 0.3 points (it slightly
+  *helps*), no single member column is worth more than 0.5. On Titanic
+  the same knock-out cost 2-3 points.
+- Why: group-mates here barely share an outcome. Pairs within a group
+  agree 55.5% of the time, within a cabin 57.4%, within a surname 52.3%
+  (chance 50%). Titanic's tickets were families that lived or died
+  together; Spaceship's groups are not. The hub has nothing to find, and
+  it correctly learns to read nothing (the random control behaves the
+  same, so no leakage).
+- Surname is a little worse than none (-0.4): a board of 7 loosely
+  related strangers is noise the network must learn to ignore.
+
+## S5 verdict (2026-12-01)
+
+| Model (5 folds x fold seeds 1-3) | Right |
+| --- | ---: |
+| zarbor gbdt, hand features + one tune (S2) | **80.90** |
+| zarbor gbdt, defaults, raw | 80.42 |
+| zneuro net, no group (hubgroups `one`) | 80.34 |
+| zarbor random forest, defaults, raw | 80.30 |
+| zneuro net + best group hub (Cabin) | 80.25 |
+| zneuro default net (tablecv) | 80.09 |
+
+- Settled: the hub is not a general win. It found real structure on
+  Titanic because Titanic's groups share fates; on Spaceship Titanic, where
+  they barely do, it adds nothing and the network learns to switch it off.
+  The Titanic result says more about Titanic's tickets than about hubs.
+- On raw columns the network is level with both tree models (within the
+  0.45 noise floor). The worked gbdt leads the best network by 0.56 to
+  0.81 points: just above the floor, and nearly all from the tune, not
+  from the hand features (the same tune on raw columns: 80.87).
+- What the hub is good for: telling whether a chosen group matters. A
+  knock-out near zero, or a random control level with the real key, says
+  the grouping carries no signal; that is a finding in itself.
+- Kaggle submissions not made: the hub does not change the network, and
+  `hubgroups submit=` is still Titanic-only (Ticket key, a numeric
+  PassengerId; Spaceship's ids are text such as `0013_01`). Open if wanted.
+
+## Boosted networks: is there a pattern in what the network gets wrong? (2026-12-01)
+
+Owner: "a boosted NN? like take away all the things the first NN does wrong
+and let it see if there are any connections of what's left over?" As gbdt
+does with trees: a later stage sees every row, its target is what the
+stages before it left over (the first network's answer is its starting
+point), earlier stages stay fixed. Not a network trained on the wrong rows
+only: on a new passenger nobody knows whether the first network is wrong.
+
+Two cautions known before starting (Spaceship Titanic, S1-S5 above):
+leftovers must be measured on rows a network did not train on (on its own
+training rows it has memorised the answers), and ~1,260 of gbdt's ~1,660
+wrong rows are also wrong for the network (different models, same 14% of
+passengers: probably not learnable from these columns).
+
+| # | What | Done when | Status |
+| --- | --- | --- | --- |
+| B0 | Quick look, no new code: zarbor gbdt starting from the network's out-of-fold answer (`--init-col`), same fold seeds; trees search the leftovers. Caveat: the starting scores of a fold's training rows came from networks that saw that fold (mild stacking leakage), so a gain here is an upper bound | score vs the network alone (80.34) and gbdt alone (80.90) | |
+| B1 | zneuro: a starting score per row (as zarbor's `--init-col`): the network's output is added to it | test: a starting score that is already right leaves nothing to learn | |
+| B2 | Boosted networks: stage 1 a normal network; each later stage a small network from the stages before, with shrinkage; training rows' starting scores out of fold inside each fold (no leakage); a few stages | scores on fold seeds 1-3 | |
+| B3 | Against an equal-compute control: an ensemble of as many networks (`Recipe.ensemble`); boosting often wins only by averaging several models | kept only if it beats the single network and that ensemble by more than 0.45 points; else marked tried; stop | |
+
+Not in scope: weighting hard rows up (AdaBoost style): with this many
+unlearnable rows it would mostly amplify noise.
+
 ## Shapes on a table (2026-12-01)
 
 Owner: "test all of the different shapes and 3d and all that stuff (if

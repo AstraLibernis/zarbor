@@ -23,3 +23,39 @@ date	commit	dirty	table	rows	setup	start	inputs	right	fold_sd	secs
 2026-11-30 21:19 UTC	048f0a7	yes	spaceship-titanic	8693	without those, numbers also in 8 bins	1	59	0.79179	0.00909	0.93
 2026-11-30 21:19 UTC	048f0a7	yes	spaceship-titanic	8693	without those, numbers also in 8 bins	2	59	0.79006	0.00597	0.89
 2026-11-30 21:19 UTC	048f0a7	yes	spaceship-titanic	8693	without those, numbers also in 8 bins	3	59	0.78880	0.00890	0.92
+2026-12-01 17:38 UTC	33fbd24	yes	v0-raw	8693	every column	1	40	0.80156	0.00750	4.00
+2026-12-01 17:38 UTC	33fbd24	yes	v0-raw	8693	every column	2	40	0.80341	0.00450	4.07
+2026-12-01 17:38 UTC	33fbd24	yes	v0-raw	8693	every column	3	40	0.80410	0.00804	3.97
+2026-12-01 17:38 UTC	33fbd24	yes	v0-raw	8693	every column, numbers also in 8 bins	1	72	0.80110	0.00718	4.18
+2026-12-01 17:38 UTC	33fbd24	yes	v0-raw	8693	every column, numbers also in 8 bins	2	72	0.80041	0.00595	4.22
+2026-12-01 17:38 UTC	33fbd24	yes	v0-raw	8693	every column, numbers also in 8 bins	3	72	0.80168	0.00382	4.13
+2026-12-01 17:38 UTC	33fbd24	yes	v0-raw	8693	without text columns over 255 values	1	40	0.80156	0.00750	4.14
+2026-12-01 17:38 UTC	33fbd24	yes	v0-raw	8693	without text columns over 255 values	2	40	0.80341	0.00450	3.99
+2026-12-01 17:38 UTC	33fbd24	yes	v0-raw	8693	without text columns over 255 values	3	40	0.80410	0.00804	3.99
+2026-12-01 17:38 UTC	33fbd24	yes	v0-raw	8693	without those, numbers also in 8 bins	1	72	0.80110	0.00718	4.17
+2026-12-01 17:38 UTC	33fbd24	yes	v0-raw	8693	without those, numbers also in 8 bins	2	72	0.80041	0.00595	4.19
+2026-12-01 17:38 UTC	33fbd24	yes	v0-raw	8693	without those, numbers also in 8 bins	3	72	0.80168	0.00382	4.13
+2026-12-01 17:39 UTC	33fbd24	yes	v0-raw	8693	every column (fold seed 2)	1	40	0.79650	0.00424	3.95
+2026-12-01 17:39 UTC	33fbd24	yes	v0-raw	8693	every column (fold seed 2)	2	40	0.80225	0.01120	4.02
+2026-12-01 17:39 UTC	33fbd24	yes	v0-raw	8693	every column (fold seed 2)	3	40	0.79719	0.00799	4.05
+2026-12-01 17:39 UTC	33fbd24	yes	v0-raw	8693	every column, numbers also in 8 bins (fold seed 2)	1	72	0.79547	0.00465	4.16
+2026-12-01 17:39 UTC	33fbd24	yes	v0-raw	8693	every column, numbers also in 8 bins (fold seed 2)	2	72	0.79512	0.00572	4.13
+2026-12-01 17:39 UTC	33fbd24	yes	v0-raw	8693	every column, numbers also in 8 bins (fold seed 2)	3	72	0.79685	0.00906	4.15
+2026-12-01 17:39 UTC	33fbd24	yes	v0-raw	8693	without text columns over 255 values (fold seed 2)	1	40	0.79650	0.00424	3.97
+2026-12-01 17:39 UTC	33fbd24	yes	v0-raw	8693	without text columns over 255 values (fold seed 2)	2	40	0.80225	0.01120	4.03
+2026-12-01 17:39 UTC	33fbd24	yes	v0-raw	8693	without text columns over 255 values (fold seed 2)	3	40	0.79719	0.00799	4.04
+2026-12-01 17:39 UTC	33fbd24	yes	v0-raw	8693	without those, numbers also in 8 bins (fold seed 2)	1	72	0.79547	0.00465	4.19
+2026-12-01 17:39 UTC	33fbd24	yes	v0-raw	8693	without those, numbers also in 8 bins (fold seed 2)	2	72	0.79512	0.00572	4.10
+2026-12-01 17:39 UTC	33fbd24	yes	v0-raw	8693	without those, numbers also in 8 bins (fold seed 2)	3	72	0.79685	0.00906	4.12
+2026-12-01 17:40 UTC	33fbd24	yes	v0-raw	8693	every column (fold seed 3)	1	40	0.79685	0.00936	4.07
+2026-12-01 17:40 UTC	33fbd24	yes	v0-raw	8693	every column (fold seed 3)	2	40	0.80387	0.00728	3.99
+2026-12-01 17:40 UTC	33fbd24	yes	v0-raw	8693	every column (fold seed 3)	3	40	0.80214	0.00500	3.99
+2026-12-01 17:40 UTC	33fbd24	yes	v0-raw	8693	every column, numbers also in 8 bins (fold seed 3)	1	72	0.79823	0.00932	4.15
+2026-12-01 17:40 UTC	33fbd24	yes	v0-raw	8693	every column, numbers also in 8 bins (fold seed 3)	2	72	0.79696	0.00981	4.11
+2026-12-01 17:40 UTC	33fbd24	yes	v0-raw	8693	every column, numbers also in 8 bins (fold seed 3)	3	72	0.80709	0.01301	4.18
+2026-12-01 17:40 UTC	33fbd24	yes	v0-raw	8693	without text columns over 255 values (fold seed 3)	1	40	0.79685	0.00936	4.01
+2026-12-01 17:40 UTC	33fbd24	yes	v0-raw	8693	without text columns over 255 values (fold seed 3)	2	40	0.80387	0.00728	4.02
+2026-12-01 17:40 UTC	33fbd24	yes	v0-raw	8693	without text columns over 255 values (fold seed 3)	3	40	0.80214	0.00500	3.98
+2026-12-01 17:40 UTC	33fbd24	yes	v0-raw	8693	without those, numbers also in 8 bins (fold seed 3)	1	72	0.79823	0.00932	4.17
+2026-12-01 17:40 UTC	33fbd24	yes	v0-raw	8693	without those, numbers also in 8 bins (fold seed 3)	2	72	0.79696	0.00981	4.18
+2026-12-01 17:40 UTC	33fbd24	yes	v0-raw	8693	without those, numbers also in 8 bins (fold seed 3)	3	72	0.80709	0.01301	4.09
