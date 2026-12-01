@@ -39,7 +39,7 @@ format (one line per row × column × measure), so runs with different columns s
 | `predictions.csv` | row × output | `run_id,row,id,fold,sample,label,output,pred,raw` |
 | `shap.csv` | row × output × column | `run_id,row,id,fold,output,column,value` |
 | `features.csv` | column × measure | `run_id,column,input,measure,value,sd,sample` |
-| `weights.csv` (networks) | first-layer weight | `run_id,layer,input,column,neuron,value` |
+| `weights.csv` (networks) | first-layer weight | `run_id,fold,network,layer,input,column,neuron,value` |
 
 ### `run.csv`
 
@@ -67,6 +67,13 @@ SHAP values of the same out-of-sample rows (at most `--record-shap-rows`, defaul
 - zneuro: sampling SHAP (`src/inspect.zig`), interventional, against a background of training
   rows. A network's encoded inputs (`Sex=female`, `Age:empty`) are one column: the raw table
   column they came from, so both tools answer the same question.
+
+### `weights.csv` (networks)
+
+Every first-layer weight: `fold` as in `predictions.csv`, `network` the member of an ensemble
+(0 for one network), `layer` 0, `input` the encoded input (`Sex=female`, `Age empty`), `column`
+the table column it came from, `neuron` the first hidden unit, `value` the weight. With
+`--fourier` an input's bands share its name.
 
 ### `features.csv`
 
