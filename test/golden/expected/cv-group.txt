@@ -14,5 +14,6 @@ fold 1  990 train / 319 valid   auc=0.809560
 fold 2  1210 train / 99 valid   auc=0.797787
 
 oof     0.804299   mean 0.803068   sd 0.004882 # ms
+record  <run folder>
 --- stderr
 --- files

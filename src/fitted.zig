@@ -146,11 +146,19 @@ pub const Fitted = union(config.Algo) {
         target: []const u8,
         enc: *const data.LabelEncoder,
     ) !void {
-        var b = switch (m.*) {
+        var b = try m.toBundle(gpa, schema);
+        defer releaseBundle(&b);
+        try b.setLabel(target, enc);
+        try model.save(gpa, io, path, &b);
+    }
+
+    /// The fitted model as a `model.Bundle` (what is saved, predicted from and explained). Takes
+    /// ownership of `schema`. A linear model is borrowed, not copied: free the result with
+    /// `releaseBundle`, never `deinit`, and not after `m`.
+    pub fn toBundle(m: *const Fitted, gpa: std.mem.Allocator, schema: data.Schema) !model.Bundle {
+        return switch (m.*) {
             .gbdt => |*x| try model.fromBooster(gpa, x, schema),
             .random_forest => |*x| try model.fromForest(gpa, x, schema),
-            // The bundle borrows the fitted model's design and weights rather
-            // than copying, so it must not free them.
             .linear => |x| model.Bundle{
                 .gpa = gpa,
                 .kind = .linear,
@@ -160,13 +168,12 @@ pub const Fitted = union(config.Algo) {
                 .lin = x,
             },
         };
-        // Dropping the borrowed model first lets the normal deinit clean up
-        // everything the bundle does own.
-        defer {
-            b.lin = null;
-            b.deinit();
-        }
-        try b.setLabel(target, enc);
-        try model.save(gpa, io, path, &b);
+    }
+
+    /// Free a bundle from `toBundle`: the borrowed linear model is dropped first, so the
+    /// normal deinit frees only what the bundle owns.
+    pub fn releaseBundle(b: *model.Bundle) void {
+        b.lin = null;
+        b.deinit();
     }
 };

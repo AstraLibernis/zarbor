@@ -20,7 +20,9 @@ test {
     _ = @import("test/model_test.zig");
     _ = @import("test/multiclass_test.zig");
     _ = @import("test/pool_test.zig");
+    _ = @import("test/inspect_test.zig");
     _ = @import("test/radix_test.zig");
+    _ = @import("test/record_test.zig");
     _ = @import("test/split_test.zig");
     _ = @import("test/symmetric_test.zig");
     _ = @import("test/sweep_test.zig");
@@ -55,7 +57,9 @@ test {
     std.testing.refAllDecls(@import("partition.zig"));
     std.testing.refAllDecls(@import("pool.zig"));
     std.testing.refAllDecls(@import("prof.zig"));
+    std.testing.refAllDecls(@import("inspect.zig"));
     std.testing.refAllDecls(@import("radix.zig"));
+    std.testing.refAllDecls(@import("record.zig"));
     std.testing.refAllDecls(@import("root.zig"));
     std.testing.refAllDecls(@import("schema.zig"));
     std.testing.refAllDecls(@import("tree.zig"));

@@ -213,6 +213,11 @@ fn mask(w: *Io.Writer, text: []const u8) !void {
         }
         if (!first) try w.writeByte('\n');
         first = false;
+        // A run record's folder is named by the time it ran.
+        if (std.mem.startsWith(u8, line, "record  ")) {
+            try w.writeAll("record  <run folder>");
+            continue;
+        }
         if (line.len * 2 > buf.len) { // " #" can outgrow a 1-digit duration
             try w.writeAll(line);
             continue;

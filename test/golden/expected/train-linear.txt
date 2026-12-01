@@ -23,6 +23,7 @@ coefs   196 (25 zero)
 fit     converged, |g|max 1.24e-5 from 2.59e-1
 saved   l.zm
 valid   auc=0.830844  logloss=0.511995
+record  <run folder>
 --- stderr
 --- files
 l.zm  7256 bytes  sha256 c4ad154145b28d17c963d467903ee5d51bbedf8fbe06e31354a446c98bee6bce

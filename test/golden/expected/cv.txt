@@ -15,6 +15,7 @@ fold 2  873 train / 436 valid   auc=0.854987
 
 oof     0.843320   mean 0.844597   sd 0.010622 # ms
 wrote   oof.csv
+record  <run folder>
 --- stderr
 --- files
 oof.csv  19657 bytes  sha256 e9ff402dd1f62a9b660fa94400c83233ed36a0a42fbd2e2292e1fea49412cf69

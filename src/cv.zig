@@ -219,6 +219,15 @@ pub const Opts = struct {
     groups: ?[]const f32 = null,
     /// Seed of the early-stopping slice; vary it with the fold seed.
     early_stop_seed: u64 = 0,
+    /// Called once per fold, after scoring, with the fold's model and the rows it was scored on.
+    on_fold: ?FoldHook = null,
+};
+
+/// What `Opts.on_fold` is handed: the fold number, its fitted model, the dataset of its scored
+/// rows, and those rows' indices in `full` (`rows[i]` is `valid` row i). Run records use it.
+pub const FoldHook = struct {
+    ctx: *anyopaque,
+    call: *const fn (ctx: *anyopaque, fold: u32, model: *const Fitted, valid: *const data.Dataset, rows: []const u32) anyerror!void,
 };
 
 /// One policy's score in `chooseBinPolicy`.
@@ -394,6 +403,7 @@ pub fn crossValidate(
         try scored.appendSlice(gpa, perm[head..]);
 
         per_fold[k] = try holdoutScore(gpa, cfg, scores, valid_ds.labels, valid_ds.weights);
+        if (opts.on_fold) |h| try h.call(h.ctx, @intCast(k), &res.model, &valid_ds, perm[head..]);
         if (opts.progress) |w| {
             try w.print("fold {d}  {d} train / {d} valid   {s}={d:.6}", .{
                 k,               n_fit,

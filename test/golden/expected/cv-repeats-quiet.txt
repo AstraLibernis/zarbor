@@ -4,6 +4,7 @@ exit 0
 repeats 3   oof 0.850752   sd 0.008379   best 0.838911   worst 0.857051 # ms
 note    --oof is the first repeat only
 wrote   oofr.csv
+record  <run folder>
 --- stderr
 --- files
 oofr.csv  19657 bytes  sha256 1ce4066b674f1386e943e644186a85eff0d846eb396e30424a77ee62382025a5

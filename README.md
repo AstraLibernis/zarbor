@@ -31,6 +31,27 @@ Binary classification and regression. Models save to one file holding the model 
 binning schema, so new data is binned exactly as in training. Results are bit-identical at
 any thread count.
 
+## Inspecting a model
+
+What a model learned, not only how it scored. **In** = measured on the rows the model trained
+on (what it used); **out** = on rows it never saw (what it needs to generalise). A column that is
+high *in* and near zero *out* was memorised.
+
+| Question | Command | Sample |
+|---|---|---|
+| What did every run train, and how did it score? | `runs/index.csv` (every `train` and `cv` writes a record; [docs/runs.md](docs/runs.md)) | |
+| Which columns did the trees split on most? | `zarbor explain --model=m.zm` (gain, cover, splits); `features.csv` of a record | in |
+| How much did each column move each row's prediction? | `zarbor explain data.csv --model=m.zm --shap=s.csv` (exact TreeSHAP); `shap.csv` of a record | the rows given; the record: out |
+| What does the model predict for rows it never saw? | `zarbor cv ... --oof=oof.csv`; `predictions.csv` of a record | out |
+| How much score is lost without a column? | `perm_drop` in a record's `features.csv` (`--record-perm=N`) | out |
+| Is a difference between two settings more than fold noise? | `zarbor cv ... --repeats=N` | out |
+
+    zarbor cv train.csv --label=Survived --drop=Name --drop=Ticket --id-col=PassengerId --eval_metric=accuracy
+    # -> record  runs/20261201-132306-zarbor-cv-e09123a9
+
+On Titanic that record shows `PassengerId` 4th by mean |SHAP| and last by `perm_drop`
+(-0.008: shuffling it helps): the trees memorise passenger numbers.
+
 ## Is it right? Is it fast?
 
 Given the same data and settings, zarbor grows the same trees as XGBoost, LightGBM and
@@ -86,6 +107,7 @@ language bindings and export formats are out of scope. See [docs/PLAN.md](docs/P
   run, how the code is tested, open questions.
 - [docs/measurements.md](docs/measurements.md): the measured numbers behind code-level
   decisions.
+- [docs/runs.md](docs/runs.md): the run record every training writes, file by file.
 - [docs/PLAN.md](docs/PLAN.md): purpose, the next five features in order, and what is out of
   scope.
 - [docs/archive/](docs/archive/README.md): design notes, pre-registered experiments and

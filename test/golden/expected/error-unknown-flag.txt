@@ -52,6 +52,14 @@ XGBoost-style is the default; LightGBM-style is:
 Each algo sets its own defaults for anything you do not pass:
   --algo=random_forest   bagged, unshrunk, 1024-leaf trees, sqrt(p)/split
   --algo=linear          L-BFGS + L1/L2 on the binned design matrix
+run record (docs/runs.md): every run writes runs/<id>/ and a line in runs/index.csv
+  --runs=DIR            where records go (default: runs/ beside --save, else ./runs)
+  --no-record           write no record
+  --record-shap=out|off SHAP values of the out-of-sample rows (default out)
+  --record-shap-rows=N  at most N rows of SHAP values (default 5000, 0 = all)
+  --record-perm=N       permutation importance: N shuffles of each column of the
+                        out-of-sample rows (default 5, 0 = off)
+  --id-col=NAME         carry this column into the record's per-row files
 --- stderr
 error: UnknownFlag
 --- files

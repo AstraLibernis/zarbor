@@ -5,6 +5,7 @@
 
 const std = @import("std");
 const common = @import("common.zig");
+const runrec = @import("runrec.zig");
 const builtin = @import("builtin");
 const zarbor = @import("zarbor");
 const args = @import("args.zig");
@@ -57,7 +58,7 @@ const usage =
     \\training rows (grouped and stratified like the folds), never on the rows
     \\it is scored on, and reports the rounds kept.
     \\
-;
+++ runrec.usage;
 
 pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) !void {
     const io = init.io;
@@ -77,6 +78,7 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
     var extra_path: ?[]const u8 = null;
     var extra_weight: f32 = 1;
     var quiet = false;
+    var rec_flags: runrec.Flags = .{};
 
     var drops: std.ArrayList([]const u8) = .empty;
     defer drops.deinit(gpa);
@@ -90,7 +92,8 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
                 csv_path = p;
                 continue;
             },
-            .bare => {
+            .bare => |b| {
+                if (try rec_flags.take(b, "")) continue;
                 // `--help`, or a flag missing its `=value`: show what is accepted.
                 try out.writeAll(usage);
                 try out.flush();
@@ -128,6 +131,8 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
             if (repeats == 0) return error.RepeatsMustBePositive;
         } else if (std.mem.eql(u8, key, "quiet")) {
             quiet = std.mem.eql(u8, val, "1") or std.mem.eql(u8, val, "true");
+        } else if (try rec_flags.take(key, val)) {
+            // a run-record flag (runrec.zig)
         } else if (try config.applyFlag(&cfg, key, val)) {
             try explicit.append(gpa, key);
         } else {
@@ -171,6 +176,10 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
 
     const label_col = frame.columnIndex(target) orelse return error.LabelColumnNotFound;
     try common.checkDrops(out, &frame, drops.items);
+    var rec = try runrec.begin(gpa, io, init, rec_flags, "zarbor-cv", 1, path, null);
+    defer if (rec) |*r| r.deinit();
+    var ids: runrec.Ids = if (rec != null) try .from(gpa, &frame, rec_flags.id_col) else .{ .gpa = gpa };
+    defer ids.deinit();
     // `--extra-train`: rows appended after the file's own, which train in every fold and are
     // never scored. Folds are dealt over the file's rows alone, so they match a run without it.
     var n_scored = frame.n_rows;
@@ -279,7 +288,18 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
     defer if (keep_oof.len != 0) gpa.free(keep_oof);
     var total_fit_ms: i64 = 0;
 
+    // The record explains every fold's model on its scored rows, every repeat (fold numbers run
+    // on: repeat x folds + fold). Starting-score columns would be missing from those models.
+    const per_row = rec != null and init_idx.items.len == 0;
+    var col: ?runrec.Collector = null;
+    defer if (col) |*c| c.deinit();
+    var schema_names: ?data.Schema = if (per_row) try data.Schema.fromDataset(gpa, &full) else null;
+    defer if (schema_names) |*s| s.deinit();
+    if (per_row) col = try runrec.Collector.init(gpa, &rec.?, pool, rec_flags, cfg, schema_names.?.names);
+    var fold_rec: runrec.FoldRecorder = .{ .gpa = gpa, .col = if (col) |*c| c else undefined, .full = &full, .ids = &ids };
+
     for (0..repeats) |rep| {
+        fold_rec.base = @intCast(rep * n_folds);
         const seed = fold_seed + rep;
         const fold_of = if (groups) |g|
             try assignGroupFolds(gpa, g, n_folds, seed)
@@ -294,6 +314,7 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
             .progress = if (quiet or repeats > 1) null else out,
             .groups = groups,
             .early_stop_seed = seed,
+            .on_fold = if (col != null) fold_rec.hook() else null,
         });
         try pooled_buf.append(gpa, r.pooled);
         total_fit_ms += r.fit_ms;
@@ -366,6 +387,30 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
         }
         try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = op, .data = buf.items });
         try out.print("wrote   {s}\n", .{op});
+    }
+    if (rec) |*r| {
+        if (col) |*c| try c.finish() else try r.put("per_row_files", "skipped: --init-col");
+        try r.putStruct("cfg", cfg);
+        try r.put("model", cfg.modelName());
+        try r.put("label", target);
+        for (enc.classes, 0..) |c, i| {
+            var key: [32]u8 = undefined;
+            try r.put(try std.mem.print(&key, "class.{d}", .{i}), c);
+        }
+        try r.putf("folds", "{d}", .{n_folds});
+        try r.putf("repeats", "{d}", .{repeats});
+        try r.putf("fold_seed", "{d}", .{fold_seed});
+        try r.putf("rows.scored", "{d}", .{n_scored});
+        var sum: f64 = 0;
+        for (pooled_buf.items, 0..) |v, i| {
+            sum += v;
+            var key: [32]u8 = undefined;
+            try r.putf(try std.mem.print(&key, "score.oof.{d}", .{i}), "{d}", .{v});
+        }
+        const score = sum / @as(f64, @floatFromInt(pooled_buf.items.len));
+        try r.putf("score.oof", "{d}", .{score});
+        try r.finish(.{ .label = target, .model = cfg.modelName(), .metric = cfg.metricName(), .score = score, .sample = "out", .rows = full.n_rows });
+        try out.print("record  {s}\n", .{r.path});
     }
     try out.flush();
 }

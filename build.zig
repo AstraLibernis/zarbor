@@ -22,6 +22,12 @@ pub fn build(b: *std.Build) void {
         .imports = &.{.{ .name = "zarbor", .module = lib }},
     });
 
+    // Version and commit for run records (src/record.zig): which build trained a model.
+    const build_info = b.addOptions();
+    build_info.addOption([]const u8, "version", @import("build.zig.zon").version);
+    build_info.addOption([]const u8, "commit", gitDescribe(b));
+    mod.addOptions("build_info", build_info);
+
     const exe = b.addExecutable(.{ .name = "zarbor", .root_module = mod });
     b.installArtifact(exe);
 
@@ -129,4 +135,13 @@ pub fn build(b: *std.Build) void {
         check.dependOn(&exe_m.step);
         b.step(m.step, m.desc).dependOn(&b.addRunArtifact(exe_m).step);
     }
+}
+
+/// `git describe --always --dirty` of the source tree, or "unknown" (a fetched package has no
+/// .git; git may be missing).
+fn gitDescribe(b: *std.Build) []const u8 {
+    var code: u8 = 0;
+    const out = b.runAllowFail(&.{ "git", "-C", b.root.root_dir.path orelse ".", "describe", "--always", "--dirty" }, &code, .ignore) catch return "unknown";
+    const trimmed = std.mem.trim(u8, out, " \r\n");
+    return if (code == 0 and trimmed.len != 0) trimmed else "unknown";
 }

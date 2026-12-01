@@ -24,5 +24,6 @@ train   2356 rows / valid 262 rows
 rounds  60
 train # ms  ( # ms/tree)
 valid   auc=0.942521  logloss=0.302912
+record  <run folder>
 --- stderr
 --- files

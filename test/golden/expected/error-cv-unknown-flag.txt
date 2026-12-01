@@ -40,6 +40,14 @@ each fold holds the same class balance as the whole file.
 --early_stopping_rounds=N stops each fold's boosting on a tenth of its own
 training rows (grouped and stratified like the folds), never on the rows
 it is scored on, and reports the rounds kept.
+run record (docs/runs.md): every run writes runs/<id>/ and a line in runs/index.csv
+  --runs=DIR            where records go (default: runs/ beside --save, else ./runs)
+  --no-record           write no record
+  --record-shap=out|off SHAP values of the out-of-sample rows (default out)
+  --record-shap-rows=N  at most N rows of SHAP values (default 5000, 0 = all)
+  --record-perm=N       permutation importance: N shuffles of each column of the
+                        out-of-sample rows (default 5, 0 = off)
+  --id-col=NAME         carry this column into the record's per-row files
 --- stderr
 error: UnknownFlag
 --- files

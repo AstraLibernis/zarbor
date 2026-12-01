@@ -69,7 +69,7 @@ pub const usage =
     \\  --algo=random_forest   bagged, unshrunk, 1024-leaf trees, sqrt(p)/split
     \\  --algo=linear          L-BFGS + L1/L2 on the binned design matrix
     \\
-;
+++ @import("runrec.zig").usage;
 
 pub fn main(init: std.process.Init) !void {
     const gpa = init.gpa;

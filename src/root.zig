@@ -25,3 +25,5 @@ pub const fitted = @import("fitted.zig");
 pub const cv = @import("cv.zig");
 pub const tune = @import("tune.zig");
 pub const explain = @import("explain.zig");
+pub const record = @import("record.zig");
+pub const inspect = @import("inspect.zig");

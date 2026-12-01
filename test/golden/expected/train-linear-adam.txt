@@ -24,5 +24,6 @@ STALLED the solver stopped moving while the gradient was still
         adam needs far more epochs than lbfgs. Try
         --lin_epochs=30000, or --lin_solver=lbfgs.
 valid   auc=0.830454  logloss=0.514205
+record  <run folder>
 --- stderr
 --- files

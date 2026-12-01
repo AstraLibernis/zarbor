@@ -22,6 +22,7 @@ rounds  40
 train # ms  ( # ms/tree)
 saved   f.zm
 valid   auc=0.889589  logloss=0.396358
+record  <run folder>
 --- stderr
 --- files
 f.zm  358424 bytes  sha256 0942e8aabb8ae49c02e7e11a7ad2d19be07c82dd69974a8fa35750a832a69dbc

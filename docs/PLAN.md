@@ -1,6 +1,8 @@
 # Plan: what zarbor adds next, and what it never will
 
-**Status: [PLAN] 2026-10-08.** Nothing here is built yet. Each milestone ends with its own
+**Status 2026-12-01.** Milestones 1-4 have shipped in part or whole (each section's
+**Progress** line says what); 5 and 6 are not started. Active: section 7, run records and
+inspection (R0-R3 done, R4 in zneuro, R5 open). Each milestone ends with its own
 verification, docs and a pushed commit; a milestone is done when its "Done when" list holds,
 not when the code compiles.
 
@@ -222,6 +224,86 @@ the constraint at both signs and on several features at once.
 **Done when.** Exact parity with LightGBM for `path_smooth`; `extra_trees` in family with
 LightGBM's (hold-out over seeds), plus a test that the chosen threshold is random but
 reproducible at 1, 3 and 16 threads.
+
+---
+
+## 7. Run records and inspection (2026-12-01)
+
+**Status 2026-12-01: R0-R3 done; R4 (zneuro) next; R5 open.** The owner said "continue"
+on the outline, recording on by default. The format as built is in [docs/runs.md](runs.md),
+which is the source of truth; the design below is the plan as agreed, with what changed while
+building noted under it. Shared by zarbor and zneuro: the modules live here (zneuro already
+depends on zarbor), zneuro's side is its plan's section "Run records" (R4).
+
+**Owner.** "Each tool needs to output this SHAP / summary of weights as a CSV or other
+document that's easy to put thousands of details on. After training, it creates this
+document, each training creates its own unique result. Even after 100 trainings it's
+probably still a tiny amount of data but still very important for comparison." And: "I want
+to be able to reverse engineer what my tools are doing", with reminders that the tools exist.
+
+**Goal.** Every training (zarbor `train`, `cv`, `tune`'s winner; zneuro `train`, `tablecv`)
+leaves a run record by default: what was trained, on what, how it scored, and what it relies
+on, measured **out of sample** first. A hundred records from both tools read as one table.
+
+**Design.**
+- *Where:* a folder `runs/` next to the saved model (`--save`, `--out`), else in the working
+  directory; `--runs=DIR` moves it, `--no-record` turns it off. Kaggle work keeps its records
+  in `~/workspace/kaggle/work/<competition>/runs/`, never in a repository.
+- *Run id:* `YYYYMMDD-HHMMSS-<tool>-<8 hex>`, the hex a hash of settings, data hash and seed,
+  so two runs never share a folder and identical runs can be recognised.
+- *Files in `runs/<id>/`* (CSV, one header line, long format where it grows with the model so
+  runs concatenate without reshaping):
+
+  | File | One line per | Columns |
+  |---|---|---|
+  | `run.csv` | setting or result | `run_id,key,value`: tool, version, commit, data path and sha256, label, every setting, seed, rows, seconds, scores (train, holdout or out-of-fold) |
+  | `features.csv` | raw column x measure | `run_id,column,input,measure,value,sd,sample`: `sample` = `in` or `out`; measures `gain`, `cover`, `splits` (trees), `w1_abs`, `w1_l2` (network, first layer), `shap_mean_abs`, `perm_drop` |
+  | `shap.csv` | row | `run_id,row,id,fold,sample,label,pred,bias,<one per raw column>`: values in the model's raw score, summing to `pred` |
+  | `predictions.csv` | row | `run_id,row,id,fold,sample,label,pred`: out-of-fold or holdout |
+  | `weights.csv` (network only) | first-layer weight | `run_id,input,column,neuron,value` |
+
+  And `runs/index.csv`, appended once per run: id, tool, the main settings, scores.
+- *SHAP per raw column for both:* the network's encoded inputs (`Sex=female`, `Age:empty`)
+  are summed back to the column they came from, so both tools answer the same question.
+  `features.csv` keeps the encoded input in `input` where it applies.
+- *Which rows:* out of sample by default (the holdout of `train`, every row out of fold for
+  `cv`/`tablecv`); `--record-shap=out|all|off` and a row cap for big tables.
+- *One home:* `src/record.zig` (the format, the writer, the index), `src/inspect.zig`
+  (model-agnostic permutation importance and sampling SHAP through a `predict` callback).
+  zarbor's exact TreeSHAP stays in `explain.zig`; zneuro imports `record` and `inspect`.
+
+**Changed while building (2026-12-01).**
+- `shap.csv` is long (`run_id,row,id,fold,output,column,value`, plus a `(bias)` column), not
+  one column per raw column: runs with different columns (a `--drop`, another tool) then
+  still concatenate. `predictions.csv` gained `output` (the class under softmax) and `raw`
+  (the score SHAP sums to).
+- `features.csv` for networks: `w1_abs` only (`w1_l2` dropped: it ranks the same).
+- The fingerprint hashes the tool, the data's sha256 and every flag except output paths and
+  thread counts, in any order; the seed is one of those flags.
+- `--record-shap=out|off` (no `all`), `--record-shap-rows=N` (default 5000), and
+  `--record-perm=N` shuffles (default 5). `--id-col` carries an id column into the per-row
+  files.
+- A run that fails still writes `run.csv` (`status=failed`) and an index line (`sample` =
+  `failed`): what was tried.
+- R3's check is against exact interventional Shapley values (every subset), not TreeSHAP:
+  TreeSHAP is path-dependent, so it differs from any interventional estimate on correlated
+  columns, and a tolerance against it would test the data, not the code.
+- `--init-model` / `--init-col` runs record `run.csv` only: the fitted model alone lacks the
+  starting scores, so its per-row files would be wrong.
+- Not built: `tune` writes no record (train its winner).
+
+**Phases.**
+
+| # | What | Done when | Status |
+|---|---|---|---|
+| R0 | Catalog: "Inspecting a model" in both READMEs (question, command, in or out of sample); this format written up in `docs/runs.md` | every listed command runs on Titanic as written; owner signs off the format | zarbor done 2026-12-01: README section + docs/runs.md, every command run on Titanic. zneuro's README with R4. Format sign-off: open |
+| R1 | `record.zig`; zarbor `train` and `cv` write `run.csv`, `predictions.csv`, `index.csv` | two trainings make two folders and two index lines; same settings with another seed, another id; test | done 2026-12-01: `src/test/record_test.zig` (folders, suffix in the same second, index, quoting, fingerprint order-free and sensitive to settings and data); golden masks the `record` line (72/72) |
+| R2 | zarbor `features.csv` (gain, cover, splits) and `shap.csv` (TreeSHAP) on out-of-sample rows | each row's SHAP sums to its prediction; the gain equals `zarbor explain`'s | done 2026-12-01: Titanic cv record, all 891 out-of-fold rows sum to `raw` within 1.3e-5; `train` record's gain equals `zarbor explain --model` to every printed digit |
+| R3 | `inspect.zig`: permutation importance (repeats, sd) and sampling SHAP, any model | sampling SHAP within noise of exact all-subset Shapley values; sums exact; an unused column exactly 0 | done 2026-12-01: `src/test/inspect_test.zig` (exact SHAP = coefficient x distance from the background mean; sampling within 0.08 at 4000 orders, sums to 1e-9; permutation 0 for an unused column, linear column ~8 var); mutation (a shifted column index) caught. zarbor records `perm_drop` with it |
+| R4 | zneuro `train` and `tablecv` write the same files plus `weights.csv` (zneuro plan) | Titanic: a record from each tool; Name and Ticket near zero out of sample | |
+| R5 | Reading many runs: `zarbor runs DIR` (summary table, best per setting, spread over seeds) and a comparison page (private Artifact) reading `runs/` | 100 runs of both tools on Titanic shown on one page | |
+
+**Not in this section:** tuning either model; Python checks (zchecks, only if the owner asks).
 
 ---
 

@@ -16,6 +16,7 @@ const prof = zarbor.prof;
 const csv = zarbor.csv;
 const csv_profile = zarbor.csv_profile;
 const common = @import("common.zig");
+const runrec = @import("runrec.zig");
 const Fitted = zarbor.fitted.Fitted;
 const explainLabel = common.explainLabel;
 const usage = @import("main.zig").usage;
@@ -37,6 +38,7 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
     var init_model: ?[]const u8 = null;
     var save_path: ?[]const u8 = null;
     var pos_label: ?[]const u8 = null;
+    var rec_flags: runrec.Flags = .{};
 
     var drops: std.ArrayList([]const u8) = .empty;
     defer drops.deinit(gpa);
@@ -53,7 +55,8 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
                 csv_path = p;
                 continue;
             },
-            .bare => {
+            .bare => |b| {
+                if (try rec_flags.take(b, "")) continue;
                 try out.writeAll(usage);
                 try out.flush();
                 return error.FlagNeedsValue;
@@ -90,6 +93,8 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
             init_model = val;
         } else if (std.mem.eql(u8, key, "max-bytes")) {
             max_bytes = try std.fmt.parseInt(usize, val, 10);
+        } else if (try rec_flags.take(key, val)) {
+            // a run-record flag (runrec.zig)
         } else if (try config.applyFlag(&cfg, key, val)) {
             try explicit.append(gpa, key);
         } else {
@@ -135,6 +140,11 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
 
     const label_col = frame.columnIndex(target) orelse return error.LabelColumnNotFound;
     try common.checkDrops(out, &frame, drops.items);
+    // The run record: begun before training, so a run that fails still says what it tried.
+    var rec = try runrec.begin(gpa, io, init, rec_flags, "zarbor-train", 0, path, save_path);
+    defer if (rec) |*r| r.deinit();
+    var ids: runrec.Ids = if (rec != null) try .from(gpa, &frame, rec_flags.id_col) else .{ .gpa = gpa };
+    defer ids.deinit();
     // `--extra-train`: rows appended after the file's own; they join the training side of the
     // split and are never validated on.
     var n_main = frame.n_rows;
@@ -335,6 +345,8 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
     // otherwise sit in the fit's peak memory.
     var schema: ?data.Schema = if (save_path != null) try data.Schema.fromDataset(gpa, &full) else null;
     defer if (schema) |*sch| sch.deinit();
+    var rec_schema: ?data.Schema = if (rec != null) try data.Schema.fromDataset(gpa, &full) else null;
+    defer if (rec_schema) |*sch| sch.deinit();
     full.deinit();
     full_live = false;
     frame.deinit();
@@ -397,6 +409,40 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
                 });
             },
         }
+    }
+    if (rec) |*r| {
+        try r.putStruct("cfg", cfg);
+        try r.put("model", cfg.modelName());
+        try r.put("label", target);
+        for (enc.classes, 0..) |c, i| {
+            var key: [32]u8 = undefined;
+            try r.put(try std.mem.print(&key, "class.{d}", .{i}), c);
+        }
+        try r.putf("rows.train", "{d}", .{n_train});
+        try r.putf("rows.valid", "{d}", .{n_valid});
+        try r.putf("steps", "{d}", .{res.steps});
+        var score: ?f64 = null;
+        if (valid_ds) |*v| {
+            if (prior != null or init_idx.items.len != 0) {
+                // The record's model would be only the new trees, without the starting scores.
+                try r.put("per_row_files", "skipped: --init-model / --init-col");
+            } else {
+                var b = try res.model.toBundle(gpa, rec_schema.?);
+                rec_schema = null; // the bundle owns it now
+                defer Fitted.releaseBundle(&b);
+                var col = try runrec.Collector.init(gpa, r, pool, rec_flags, cfg, b.schema.names);
+                defer col.deinit();
+                try col.add(&b, v, perm[n_train..], 0, &ids);
+                try col.finish();
+                const p = try gpa.alloc(f32, v.n_rows * cfg.width());
+                defer gpa.free(p);
+                res.model.predict(pool, v, p);
+                score = try zarbor.cv.holdoutScore(gpa, cfg, p, v.labels, v.weights);
+            }
+        }
+        if (score) |s| try r.putf("score.valid", "{d}", .{s});
+        try r.finish(.{ .label = target, .model = cfg.modelName(), .metric = cfg.metricName(), .score = score, .sample = "out", .rows = n_train + n_valid });
+        try out.print("record  {s}\n", .{r.path});
     }
     try prof.report(out);
     try out.flush();

@@ -183,6 +183,22 @@ pub const Dataset = struct {
         return d.wide_cols[f];
     }
 
+    /// Feature `f` of row `r` becomes `src`'s feature `f` of row `order[r]`, in every layout;
+    /// the other features are untouched. `src` has `d`'s shape (a `subset` of every row of it,
+    /// or the reverse). Permutation importance shuffles one column with it, and restores it
+    /// with `order` = 0, 1, 2, ...
+    pub fn copyFeatureFrom(d: *Dataset, f: usize, src: *const Dataset, order: []const u32) void {
+        std.debug.assert(order.len == d.n_rows and src.n_features == d.n_features and d.isWide(f) == src.isWide(f));
+        const nf = d.n_features;
+        if (d.isWide(f)) {
+            for (d.wide_cols[f], order) |*x, r| x.* = src.wide_cols[f][r];
+        } else {
+            const s = src.columnNarrow(f);
+            for (d.bins[f * d.n_rows ..][0..d.n_rows], order) |*x, r| x.* = s[r];
+        }
+        for (order, 0..) |r, i| d.bins_rm[i * nf + f] = src.bins_rm[@as(usize, r) * nf + f];
+    }
+
     /// Largest bin count across features; sizes the histogram allocation.
     pub fn maxBins(d: *const Dataset) u16 {
         var m: u16 = 0;
