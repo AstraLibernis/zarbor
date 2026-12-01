@@ -376,6 +376,60 @@ raw columns, early stopping on a nested tenth; records
   the trees just searched. Built only if the owner wants the tool for
   another table.
 
+## Numbers without smoothness: can the network see local stretches? (2026-12-01)
+
+A leftover screen (notes 2026-12-01; scratch Python) found the network's
+out-of-fold errors move together among cabin neighbours (same deck and
+side, nearby numbers): 0.03-0.044 against 0.00 for shuffled numbers, all
+three fold seeds. The network reads a number as one smooth scale and
+misses local stretches; trees cut it. Owner: "smooth scales vs levels is
+always the NN weakness ... can we not tell the NN how to not use
+smoothness?" and "be careful so it doesn't memorize or overfit".
+
+Ways in zneuro already: bins (`table` one-hot of equal-count stretches;
+8 bins were too coarse, S1) and Fourier bands (`Recipe.fourier`, sine and
+cosine of each input, up to 16). Not built: piecewise-linear encoding
+(Gorishniy et al. 2022).
+
+Guards against memorising: every score out of fold; early stopping on a
+held-back tenth (the default); each setting also reports accuracy on its
+own training rows, and the gap; the winner chosen on fold seeds 1-3 is
+re-scored on unseen seeds 4-5; a gain counts above 0.45 points only.
+
+| # | What | Done when | Status |
+| --- | --- | --- | --- |
+| E1 | `tablecv`: `bins=N`, `fourier=N` (one setting instead of the four setups) and accuracy on its own training rows; sweep bins 32 / 128 / 512 and Fourier 4 / 8 / 16 on `v0-raw`, fold seeds 1-3 | the table with the train / held-out gap per setting | done 2026-12-01, below |
+| E2 | Best setting: re-scored on fold seeds 4-5; leftover screen again (cabin neighbours): has the signal dropped to the control's level? | screen before vs after; seeds 4-5 confirm or not | done 2026-12-01: pattern gone, no gain |
+| E3 | Only if E1-E2 fall short: piecewise-linear encoding in `zneuro.table` | same checks; else marked tried; stop | not needed: Fourier 4 already sees the stretches; they are worth ~0.2 |
+
+E1 (Spaceship Titanic `v0-raw`, 3 starts each; records
+`kaggle/work/spaceship-titanic/runs-e1/`, log `e1.log`). Held out = out
+of fold; own training rows = each part's network on the rows it trained
+on:
+
+| Numbers given as | Held out, seeds 1-3 | Own training rows | Gap |
+| --- | ---: | ---: | ---: |
+| plain | 80.09 | 82.41 | 2.3 |
+| **Fourier 4** | **80.28** | 81.81 | 1.5 |
+| Fourier 8 | 79.51 | 81.29 | 1.8 |
+| Fourier 16 | 79.02 | 80.91 | 1.9 |
+| 32 bins | 79.87 | 83.19 | 3.3 |
+| 128 bins | 79.59 | 83.06 | 3.5 |
+| 512 bins | 79.28 | 83.89 | 4.6 |
+
+- Bins memorise: the finer, the higher on its own rows and the lower held
+  out. More Fourier bands are harder to train from (lower on both).
+- E2: cabin-neighbour leftovers (blocks of 5 / 20 / 100 numbers): plain
+  0.041 / 0.034 / 0.033, Fourier 4 0.013 / 0.001 / 0.002 (control 0.00):
+  with four bands the network learns the local cabin stretches itself.
+- Unseen fold seeds 4-5: plain 80.42, 80.25; Fourier 4 80.28, 80.00. Over
+  five seeds a tie (80.17 vs 80.22). The stretches are real and now seen,
+  and worth about 0.2 points: as the screen's size said (3-4% of what the
+  network gets wrong). Nothing kept; Fourier 4 is a fair setting for this
+  table (smaller gap), not a win.
+- `tablecv` gained `bins=`, `fourier=` and the own-training-rows score
+  (`score.train` in the record).
+
 ## Shapes on a table (2026-12-01)
 
 Owner: "test all of the different shapes and 3d and all that stuff (if

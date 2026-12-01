@@ -31,7 +31,7 @@ const history_path = "docs/history/tablecv.tsv";
 pub const n_folds = 5;
 const starts = 3;
 
-const Setup = struct { name: []const u8, max_levels: u32, bins: u32 };
+const Setup = struct { name: []const u8, max_levels: u32, bins: u32, fourier: u32 = 0 };
 const setups = [_]Setup{
     .{ .name = "every column", .max_levels = 65_000, .bins = 0 },
     .{ .name = "every column, numbers also in 8 bins", .max_levels = 65_000, .bins = 8 },
@@ -47,9 +47,17 @@ pub const Score = struct {
     fold: [n_folds]f64 = @splat(0),
     /// Inputs the first part's encoding gave.
     inputs: u32 = 0,
+    /// Each part's network scored on the rows it trained on (its early-stopping tenth
+    /// included): far above `share` means it memorised.
+    train_right: usize = 0,
+    train_rows: usize = 0,
 
     pub fn share(s: Score) f64 {
         return @as(f64, @floatFromInt(s.right)) / @as(f64, @floatFromInt(s.rows));
+    }
+
+    pub fn trainShare(s: Score) f64 {
+        return @as(f64, @floatFromInt(s.train_right)) / @as(f64, @floatFromInt(s.train_rows));
     }
 
     /// Standard deviation of the parts' shares.
@@ -121,6 +129,14 @@ pub fn crossValidate(gpa: std.mem.Allocator, io: std.Io, f: *const tb.Frame, fol
         if (r.blocks.len > 0 and r.grid == null) r.grid = .{ .h = 1, .w = w, .c = 1 };
         var tr = try zn.recipe.train(gpa, io, r, .{ .softmax_groups = &groups }, x, y, w, n_out, train_rows.items.len, where);
         defer tr.deinit(gpa);
+        {
+            const nt = train_rows.items.len;
+            const pt = try gpa.alloc(f32, nt * n_out);
+            defer gpa.free(pt);
+            try tr.predict(gpa, x, nt, pt);
+            for (0..nt) |i| score.train_right += @intFromBool(std.mem.findMax(f32, pt[i * n_out ..][0..n_out]) == std.mem.findMax(f32, y[i * n_out ..][0..n_out]));
+            score.train_rows += nt;
+        }
 
         const n_held = held_rows.items.len;
         const xh = try gpa.alloc(f32, n_held * w);
@@ -164,6 +180,8 @@ pub fn main(init: std.process.Init) !void {
     var runs_arg: ?[]const u8 = null;
     var fold_seed: u64 = 1;
     var drop: std.ArrayList([]const u8) = .empty;
+    var bins: ?u32 = null;
+    var fourier: ?u32 = null;
     var bad = args.len < 3;
     if (!bad) for (args[3..]) |a| {
         if (std.mem.eql(u8, a, "dry")) {
@@ -177,10 +195,25 @@ pub fn main(init: std.process.Init) !void {
             };
         } else if (std.mem.startsWith(u8, a, "drop=")) {
             try drop.append(arena, a["drop=".len..]);
+        } else if (std.mem.startsWith(u8, a, "bins=")) {
+            bins = std.fmt.parseInt(u32, a["bins=".len..], 10) catch {
+                bad = true;
+                continue;
+            };
+        } else if (std.mem.startsWith(u8, a, "fourier=")) {
+            fourier = std.fmt.parseInt(u32, a["fourier=".len..], 10) catch {
+                bad = true;
+                continue;
+            };
         } else bad = true;
     };
     if (bad) {
-        try out.print("usage: tablecv TABLE.csv LABEL [dry] [runs=DIR|off] [fold_seed=N] [drop=COLUMN]...\n", .{});
+        try out.print(
+            \\usage: tablecv TABLE.csv LABEL [dry] [runs=DIR|off] [fold_seed=N] [drop=COLUMN]...
+            \\         [bins=N] [fourier=N]   (either: one setup, text columns over 255 values left
+            \\                                 out, numbers also in N bins, F Fourier bands)
+            \\
+        , .{});
         try out.flush();
         std.process.exit(2);
     }
@@ -199,7 +232,14 @@ pub fn main(init: std.process.Init) !void {
     const stamp = try history.stampNow(arena, io);
     const name = std.Io.Dir.path.basename(std.Io.Dir.path.dirname(std.Io.Dir.path.dirname(args[1]) orelse "") orelse "");
     const n_starts: usize = if (dry) 1 else starts;
-    try out.print("# A network on the raw table {s} ({s}), answer {s}\n\n{d} rows, {d} columns; the same answer for every row is {d:.2}% right. Five parts dealt as zarbor's cv deals them (fold seed {d}); {d} start{s} each; {s}, {s}{s}.\n\n| what the network is given | inputs | right, mean of the starts | least to most | spread between parts | s per start |\n| --- | ---: | ---: | ---: | ---: | ---: |\n", .{
+    // `bins=` / `fourier=`: one setup of those instead of the four.
+    const chosen: []const Setup = if (bins == null and fourier == null) &setups else &.{.{
+        .name = try arena.print("without text columns over 255 values, {d} bins, {d} Fourier bands", .{ bins orelse 0, fourier orelse 0 }),
+        .max_levels = 255,
+        .bins = bins orelse 0,
+        .fourier = fourier orelse 0,
+    }};
+    try out.print("# A network on the raw table {s} ({s}), answer {s}\n\n{d} rows, {d} columns; the same answer for every row is {d:.2}% right. Five parts dealt as zarbor's cv deals them (fold seed {d}); {d} start{s} each; {s}, {s}{s}.\n\n| what the network is given | inputs | right, mean of the starts | least to most | spread between parts | on its own training rows | s per start |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: |\n", .{
         args[1], name, args[2], frame.n_rows, frame.names.len, 100 * @as(f64, @floatFromInt(most)) / @as(f64, @floatFromInt(frame.n_rows)), fold_seed, n_starts, if (n_starts == 1) "" else "s", stamp.date, stamp.commit, stamp.note(),
     });
     try out.flush();
@@ -212,15 +252,16 @@ pub fn main(init: std.process.Init) !void {
     }
     var ids: zn.runrec.Ids = .{ .gpa = gpa };
     defer ids.deinit();
-    for (setups) |setup| {
+    for (chosen) |setup| {
         var lo: f64 = 1;
         var hi: f64 = 0;
         var mean: f64 = 0;
         var sd: f64 = 0;
         var secs: f64 = 0;
+        var in_mean: f64 = 0;
         var inputs: u32 = 0;
         for (0..n_starts) |start| {
-            var recipe: zn.recipe.Recipe = .{ .seed = start + 1 };
+            var recipe: zn.recipe.Recipe = .{ .seed = start + 1, .fourier = setup.fourier };
             if (dry) recipe.steps = 300;
             const t0 = std.Io.Clock.awake.now(io);
             // One run record per setup and start: the flags that make it, as a command line.
@@ -231,6 +272,7 @@ pub fn main(init: std.process.Init) !void {
                 try arena.print("{d}", .{setup.bins}),                     "--seed",   try arena.print("{d}", .{start + 1}),
                 "--steps",                                                 try arena.print("{d}", .{recipe.steps}),
                 "--fold-seed",                                             try arena.print("{d}", .{fold_seed}),
+                "--fourier",                                               try arena.print("{d}", .{setup.fourier}),
             });
             for (drop.items) |d| try rec_args.appendSlice(arena, &.{ "--drop", d });
             var rec = try zn.runrec.begin(gpa, io, arena, rec_flags, "zneuro-tablecv", rec_args.items, args[1], null, build_options.version, build_options.commit);
@@ -246,6 +288,7 @@ pub fn main(init: std.process.Init) !void {
                 try r.putf("fold_seed", "{d}", .{fold_seed});
                 for (s.fold, 0..) |v, k| try r.putf(try arena.print("score.fold.{d}", .{k}), "{d}", .{v});
                 try r.putf("score.oof", "{d}", .{s.share()});
+                try r.putf("score.train", "{d}", .{s.trainShare()});
                 try r.finish(.{ .label = args[2], .model = "network", .metric = "accuracy", .score = s.share(), .sample = "out", .rows = frame.n_rows });
                 try out.print("record {s}\n", .{r.path});
             }
@@ -255,10 +298,11 @@ pub fn main(init: std.process.Init) !void {
             mean += s.share() / @as(f64, @floatFromInt(n_starts));
             sd += s.foldSd() / @as(f64, @floatFromInt(n_starts));
             secs += took / @as(f64, @floatFromInt(n_starts));
+            in_mean += s.trainShare() / @as(f64, @floatFromInt(n_starts));
             inputs = s.inputs;
             try lines.writer.print("{s}\t{s}\t{s}\t{s}\t{d}\t{s}\t{d}\t{d}\t{d:.5}\t{d:.5}\t{d:.2}\n", .{ stamp.date, stamp.commit, stamp.yesNo(), name, frame.n_rows, if (fold_seed == 1) setup.name else try arena.print("{s} (fold seed {d})", .{ setup.name, fold_seed }), start + 1, s.inputs, s.share(), s.foldSd(), took });
         }
-        try out.print("| {s} | {d} | {d:.2}% | {d:.2} to {d:.2} | {d:.2} | {d:.1} |\n", .{ setup.name, inputs, 100 * mean, 100 * lo, 100 * hi, 100 * sd, secs });
+        try out.print("| {s} | {d} | {d:.2}% | {d:.2} to {d:.2} | {d:.2} | {d:.2}% (gap {d:.2}) | {d:.1} |\n", .{ setup.name, inputs, 100 * mean, 100 * lo, 100 * hi, 100 * sd, 100 * in_mean, 100 * (in_mean - mean), secs });
         try out.flush();
     }
     if (dry) return;
