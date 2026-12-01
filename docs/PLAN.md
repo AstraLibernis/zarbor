@@ -356,17 +356,28 @@ The engines: trees (booster, forest, linear, tree, split, hist, cv's
 training part, tune, explain's TreeSHAP) in the root; networks, their
 table encoding, hubs and `runrec`'s network side in `neurons/`.
 
-| # | What | Done when | Status |
-| --- | --- | --- | --- |
-| F1 | zneuro into `neurons/` with its history (`git subtree add`); its zarbor dependency becomes the path `..` | `git log -- neurons/` shows zneuro's commits; neurons' tests pass and every experiment builds from `neurons/`; root tests unchanged | |
-| F2 | Base: `src/base/` with `pool`, `csv`, `folds`, `record` (+ reader), `inspect`, `errors`, `errmap` as named modules; trees and neurons import them by name and their copies go | all tests and golden tests pass; `zarbor cv` on a fixed file prints the same numbers; `errmap` on the archived Titanic and Spaceship records gives today's report; each base file imports only std and base modules (a build step checks) | |
-| F3 | Compare: one command runs every engine (gbdt, forest, network) on the same table and fold seeds: scoreboard (score per seed, spread, gap against the noise floor, how often they agree), an error map per engine, one page | on the archived Spaceship table it reproduces the S1 table of zneuro's plan without hand work | |
-| F4 | neurons inside (the audit, 2026-12-01): one table cross-validation harness in the library (today in the `tablecv` experiment, a second loop in `hubgroups`) with one option parser; `hubgroups` keys from `errors`; folders `src/net`, `src/train`, `src/tables`, `src/problems`, `src/cli`; no import cycles (challenges with checkable, volumes, timestack; gradients with matrix); `cli_train` split per command | identical scores on a fixed table and seed; tests and every experiment build; no cycles | |
-| F5 | One README for the family (base, trees, neurons, compare; the engines' guides as sections); the zneuro GitHub repository archived with a pointer here (owner confirms that step) | a reader finds every command from the top README | |
+Owner, the same day: "zscour belongs in zarbor. Now this is getting rather
+large and complicated. It needs to be mapped meticulously." zscour joins
+as the **audit** part (`audit/`).
 
-Not in this section: behaviour changes of any kind; one thread pool for
-both (neurons also uses zstrata's; later); `zarbor runs` (R5, which F2's
-reader makes easier).
+**The map: [FAMILY-MAP.md](FAMILY-MAP.md).** Every one of the 168 Zig
+files of zarbor, zneuro and zscour with what it does, where it goes and
+what happens to it; 14 duplicates or overlaps, each given one home; the
+conventions that differ; decisions D1-D9 for the owner; and the order of
+work F0-F5 with each step's done-check. The map holds the detail; this
+table holds the status only.
+
+| # | What (detail in the map) | Status |
+| --- | --- | --- |
+| F0 | The map; the owner's decisions D1-D4 | map written 2026-12-01; decisions open |
+| F1 | zneuro into `neurons/`, zscour into `audit/`, with their history | |
+| F2 | base modules; the duplicates removed | |
+| F3 | compare | |
+| F4 | neurons inside (harness, keys, folders, cycles, CLI per command) | |
+| F5 | family CLI, one README and PLAN, version; old repositories archived (owner confirms) | |
+
+Not in this section: behaviour changes of any kind; `zarbor runs` (R5,
+which F2's reader makes easier).
 
 ---
 
