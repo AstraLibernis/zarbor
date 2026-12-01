@@ -473,6 +473,42 @@ same sizes; z = how many control spreads above.
 - Use: run the screen before building a hub on a new table; a hub is
   worth trying only for a grouping well above its random control.
 
+## Where it is wrong: grouping a model's mistakes (2026-12-01)
+
+Owner: "We need the model to output both its measurements (weights) and
+where it's wrong vs right as data that can be grouped and understood."
+Run records already hold the weights, SHAP and every row's out-of-fold
+prediction; missing is the grouping of the mistakes. The standard name is
+error analysis (an error heatmap: error rate in each cell of two columns;
+SliceFinder / SliceLine search slices); ours adds whether mistakes move
+together inside named groups (tickets), which no slice tool looks at.
+Prototypes: `kaggle/work/tools/leftover_screen.py`, scratch
+`pair_matrix.py` (Titanic tickets z 7.3, Spaceship cabin number x side
+z 25, nothing after Fourier 4).
+
+Owner: built in zneuro, as a module zarbor can take later: `src/errors.zig`
+imports only `std`, so zarbor can import the file by path (as
+`gpu.zig` / `pool.zig` are shared), not copy it.
+
+Two measures per grouping (a column, a pair of columns with numbers in
+equal-count bins, or a named key such as `Ticket`, `Name/,`), each against
+random groupings of the same sizes (z = how many control spreads above):
+- **bunching**: do the wrong answers gather in some cells (error rate
+  varies by cell)? The heatmap's measure.
+- **moving together**: inside a group, are the leftovers (answer minus
+  chance) on the same side? The hub's measure.
+Only out-of-fold rows: on training rows the mistakes are memorised away.
+
+| # | What | Done when | Status |
+| --- | --- | --- | --- |
+| X1 | `src/errors.zig` (std only): keys per row from columns, pairs, named keys; both measures with random controls; cells of a pair for a heatmap | tests: a weak spot planted in noise is found; pure noise gives no z above 4 over many groupings; exact sums on a small hand example | done 2026-12-01: 5 tests (planted groups of 4, correlation ~0.2: z > 6; 50 unrelated groupings: all |z| < 4.5); the bin test caught an empty first cell when most values tie at the minimum (spending columns), fixed |
+| X2 | `zneuro errors RECORD...`: reads run records (their predictions and the data file they name), merges fold seeds, ranks groupings by the lowest z over the records with the size beside it, writes `errors.csv` | reproduces the prototypes: Titanic Ticket on top; Spaceship CabinNum x Side on top for the plain net, nothing solid for Fourier 4 | |
+| X3 | Always on: `tablecv` and `hubgroups` write `errors.csv` into each record and print the top 5; `--no-errors` off | a normal run shows its weak spots with no extra command | |
+| X4 | Heatmap page from `errors.csv` (column x column, how much worse than average) | owner reads it | |
+
+Not in scope: mixings beyond pairs; acting on the findings (the owner
+chooses a hub or an encoding); zarbor's copy (later, by import).
+
 ## Shapes on a table (2026-12-01)
 
 Owner: "test all of the different shapes and 3d and all that stuff (if
