@@ -86,6 +86,30 @@ fn orderF32(a: f32, b: f32) std.math.Order {
     return std.math.order(a, b);
 }
 
+/// A text column as keys: rows with the same text (cut before the first `stop`, if given) share
+/// a cell; null or empty text: none.
+pub fn textKeys(gpa: Allocator, texts: []const ?[]const u8, stop: ?u8) !Keys {
+    var ids: std.array_hash_map.String(i32) = .empty;
+    defer ids.deinit(gpa);
+    const cell = try gpa.alloc(i32, texts.len);
+    errdefer gpa.free(cell);
+    for (texts, cell) |t0, *c| {
+        var t = t0 orelse "";
+        if (stop) |s| if (std.mem.findScalar(u8, t, s)) |at| {
+            t = t[0..at];
+        };
+        if (t.len == 0) {
+            c.* = -1;
+            continue;
+        }
+        // The map borrows `t`: the caller's texts outlive this call.
+        const e = try ids.getOrPut(gpa, t);
+        if (!e.found_existing) e.value_ptr.* = @intCast(ids.count() - 1);
+        c.* = e.value_ptr.*;
+    }
+    return .{ .cell = cell, .cells = @intCast(ids.count()) };
+}
+
 /// Two groupings crossed: a row's cell is its pair of cells (only pairs that occur get a cell);
 /// a row in no cell of either is in none.
 pub fn pairKeys(gpa: Allocator, a: Keys, b: Keys) !Keys {
@@ -284,6 +308,14 @@ test "numberKeys: equal-count cells, few values one cell each, NaN in none" {
     var tied = try numberKeys(a, &.{ 0, 0, 0, 0, 0, 0, 5, 9, 12, 20 }, 4);
     defer tied.deinit(a);
     for (tied.cell[0..6]) |c| try testing.expectEqual(@as(i32, 0), c);
+}
+
+test "textKeys: same text one cell, cut at a stop, empty in none" {
+    const a = testing.allocator;
+    var k = try textKeys(a, &.{ "Ash, A", "Ash, B", "Birch, C", null, "", "Ash" }, ',');
+    defer k.deinit(a);
+    try testing.expectEqualSlices(i32, &.{ 0, 0, 1, -1, -1, 0 }, k.cell);
+    try testing.expectEqual(@as(u32, 2), k.cells);
 }
 
 test "pairKeys and levelKeys: dense cells, a missing side gives none" {

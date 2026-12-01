@@ -4,6 +4,7 @@
 //! The zneuro command.
 //!   train DATA.csv ...   train on any data and save a model
 //!   predict MODEL DATA   use a trained model
+//!   errors RECORD...     where a model is wrong, from its run records (src/cli_errors.zig)
 //!   challenge KIND LEVEL a problem with a known answer, scored (src/cli_train.zig)
 //!   info                 which GPU it would use
 //!   place                trials against long measurements of CPU and card
@@ -16,6 +17,7 @@ const Pool = zneuro.cpu.Pool;
 const usage =
     \\usage: zneuro train DATA.csv --inputs N [options]   train on any data (see zneuro train)
     \\       zneuro predict MODEL DATA.csv                 use a trained model
+    \\       zneuro errors RECORD_DIR... [options]         where a model is wrong (zneuro errors)
     \\       zneuro challenge KIND LEVEL [train options]   (zneuro challenge lists the kinds)
     \\                                   a known answer, scored (zneuro challenge for details)
     \\       zneuro info
@@ -65,6 +67,8 @@ pub fn main(init: std.process.Init) !void {
         @import("cli_train.zig").challenge(init, out, argv[2..]) catch |e| return usageExit(out, e);
     } else if (std.mem.eql(u8, cmd, "predict")) {
         @import("cli_train.zig").predict(init, out, argv[2..]) catch |e| return usageExit(out, e);
+    } else if (std.mem.eql(u8, cmd, "errors")) {
+        @import("cli_errors.zig").run(init, out, argv[2..]) catch |e| return usageExit(out, e);
     } else if (std.mem.eql(u8, cmd, "bench")) {
         const b = parseBench(argv[2..]) catch {
             try out.writeAll(usage);

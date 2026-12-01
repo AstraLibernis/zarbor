@@ -502,12 +502,36 @@ Only out-of-fold rows: on training rows the mistakes are memorised away.
 | # | What | Done when | Status |
 | --- | --- | --- | --- |
 | X1 | `src/errors.zig` (std only): keys per row from columns, pairs, named keys; both measures with random controls; cells of a pair for a heatmap | tests: a weak spot planted in noise is found; pure noise gives no z above 4 over many groupings; exact sums on a small hand example | done 2026-12-01: 5 tests (planted groups of 4, correlation ~0.2: z > 6; 50 unrelated groupings: all |z| < 4.5); the bin test caught an empty first cell when most values tie at the minimum (spending columns), fixed |
-| X2 | `zneuro errors RECORD...`: reads run records (their predictions and the data file they name), merges fold seeds, ranks groupings by the lowest z over the records with the size beside it, writes `errors.csv` | reproduces the prototypes: Titanic Ticket on top; Spaceship CabinNum x Side on top for the plain net, nothing solid for Fourier 4 | |
+| X2 | `zneuro errors RECORD...`: reads run records (their predictions and the data file they name), merges fold seeds, ranks groupings by the lowest z over the records with the size beside it, writes `errors.csv` | reproduces the prototypes: Titanic Ticket on top; Spaceship CabinNum x Side on top for the plain net, nothing solid for Fourier 4 | done 2026-12-01, below |
 | X3 | Always on: `tablecv` and `hubgroups` write `errors.csv` into each record and print the top 5; `--no-errors` off | a normal run shows its weak spots with no extra command | |
 | X4 | Heatmap page from `errors.csv` (column x column, how much worse than average) | owner reads it | |
 
 Not in scope: mixings beyond pairs; acting on the findings (the owner
 chooses a hub or an encoding); zarbor's copy (later, by import).
+
+X2 (`src/cli_errors.zig`; `zneuro errors RECORD... [table=] [key=] [skip=]`;
+0.4 s for 153 groupings x 3 fold seeds x 2 measures x 20 controls on
+8,693 rows, the Python prototype took 13 s for less). Records with the
+same fold seed are averaged; a zarbor `--repeats` record splits by fold.
+
+- Design fix found on the first run: raw wrongness bunches wherever the
+  answer is hard (HomePlanet x Spa z 300+: coin-flip passengers), which
+  every model shows. Bunching now counts the wrong answers beyond the
+  model's own doubt (`wrong - min(chance, 1 - chance)`): cells where it
+  is confident and wrong. After the fix nothing on Spaceship bunches.
+- Spaceship plain net (records `runs-e1`, fold seeds 1-3, `table=`
+  v0-hub): CabinNum x Side on top of "wrong the same way", lowest z 19.8
+  (44.3, 25.0, 19.8); PassengerId (booking order) ranks with it, as group
+  numbers follow cabins.
+- Spaceship Fourier 4 net: top lowest z 2.7 (Surname x Cabin) among 153
+  groupings: nothing solid. The false-alarm bar for X3 lies between
+  (to be set from runs on shuffled answers).
+- Titanic no-group net (`runs-hub`, fold seed 1, `key=Name/,`): Sex x
+  Ticket 0.639 (z 11.3), Ticket 0.391 (z 8.2), surname pairs 0.29-0.31
+  (z 5.4-5.5): the prototype's sizes (0.642, 0.392). Confident-and-wrong
+  also by Ticket and by Cabin.
+- Size is a ratio to the variance over all rows, not a bounded
+  correlation: small cells can exceed 1 (Titanic Sex x Cabin, 39 pairs).
 
 ## Shapes on a table (2026-12-01)
 
