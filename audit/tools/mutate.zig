@@ -30,7 +30,9 @@ const Outcome = enum { survived, killed, timeout };
 
 fn runTests(io: std.Io) !Outcome {
     // Its own process group, so a test binary that hangs is killed with the `zig build` above it.
-    var child = try std.process.spawn(io, .{ .argv = &.{ "zig", "build", "test" }, .stdin = .ignore, .stdout = .ignore, .stderr = .ignore, .pgid = 0 });
+    // audit is built by the repository's one build (build.zig at the root, found from audit/ by
+    // `zig build`'s upward search), where its tests are the step `audit-test`.
+    var child = try std.process.spawn(io, .{ .argv = &.{ "zig", "build", "audit-test" }, .stdin = .ignore, .stdout = .ignore, .stderr = .ignore, .pgid = 0 });
     const group = child.id orelse return error.NoChildId;
     var done: std.Io.Event = .unset;
     var timer = try io.concurrent(watchdog, .{ io, group, &done });

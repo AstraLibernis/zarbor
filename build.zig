@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
+//! The one build of the model-training family (docs/FAMILY-MAP.md). Every path comes from
+//! router.zig. Trees are always built; neurons and audit only when this repository is built
+//! itself, so a package depending on zarbor for its trees never fetches zstrata.
+
 const std = @import("std");
+const router = @import("router.zig");
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
@@ -10,13 +15,13 @@ pub fn build(b: *std.Build) void {
     // The library; the CLI, the bench tools and the widecat/sz benches import it as `zarbor`.
     // The golden runner drives the CLI binary instead, and the microbenchmarks import at most src/pool.zig.
     const lib = b.addModule("zarbor", .{
-        .root_source_file = b.path("src/root.zig"),
+        .root_source_file = b.path(part("zarbor").root),
         .target = target,
         .optimize = optimize,
     });
 
     const mod = b.createModule(.{
-        .root_source_file = b.path("src/cli/main.zig"),
+        .root_source_file = b.path(program("zarbor").root),
         .target = target,
         .optimize = optimize,
         .imports = &.{.{ .name = "zarbor", .module = lib }},
@@ -28,7 +33,7 @@ pub fn build(b: *std.Build) void {
     build_info.addOption([]const u8, "commit", gitDescribe(b));
     mod.addOptions("build_info", build_info);
 
-    const exe = b.addExecutable(.{ .name = "zarbor", .root_module = mod });
+    const exe = b.addExecutable(.{ .name = program("zarbor").binary, .root_module = mod });
     b.installArtifact(exe);
 
     const run = b.addRunArtifact(exe);
@@ -43,7 +48,8 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
         }),
     });
-    b.step("test", "Run unit tests").dependOn(&b.addRunArtifact(tests).step);
+    const run_tests = b.addRunArtifact(tests);
+    b.step("test", "Run the trees' unit tests (test-all: every part's)").dependOn(&run_tests.step);
 
     // The unit tests under ThreadSanitizer, which reports data races at run time. Needs LLVM (the
     // self-hosted x86 backend does not instrument), libc, and an explicit linux-gnu target: the
@@ -135,6 +141,247 @@ pub fn build(b: *std.Build) void {
         check.dependOn(&exe_m.step);
         b.step(m.step, m.desc).dependOn(&b.addRunArtifact(exe_m).step);
     }
+
+    // The other parts, only when this repository is built itself: their third-party code
+    // (zstrata) is a lazy dependency, requested only here.
+    if (b.isRoot()) {
+        const test_all = b.step("test-all", "Run every part's unit tests (trees, neurons, audit)");
+        test_all.dependOn(&run_tests.step);
+        neurons(b, target, optimize, check, test_all);
+        audit(b, target, optimize, check, test_all);
+    }
+}
+
+/// The module, program of a part, from the router; a missing name is a mistake in this file.
+fn part(name: []const u8) router.Module {
+    return router.module(name) orelse @panic("router.zig has no module of that name");
+}
+
+fn program(name: []const u8) router.Program {
+    for (router.programs) |p| if (std.mem.eql(u8, p.part, name)) return p;
+    @panic("router.zig has no program for that part");
+}
+
+/// The trees' module at another optimize mode or target (neurons' experiments and capability are
+/// always ReleaseFast; audit's thread-sanitizer tests instrument it).
+fn zarborModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) *std.Build.Module {
+    return b.createModule(.{ .root_source_file = b.path(part("zarbor").root), .target = target, .optimize = optimize });
+}
+
+/// A step of a part: `<part>-<name>` (`neurons-capability`, `audit-test`).
+fn step(b: *std.Build, prefix: []const u8, name: []const u8, desc: []const u8) *std.Build.Step {
+    return b.step(b.fmt("{s}-{s}", .{ prefix, name }), desc);
+}
+
+// ---- neurons ------------------------------------------------------------------------------
+
+/// The measuring tools in neurons/experiments/, one executable each.
+const experiments = [_]struct { name: []const u8, what: []const u8, args: []const u8 }{
+    .{ .name = "allchallenges", .what = "every challenge through the runner", .args = "[cpu]" },
+    .{ .name = "gradients", .what = "each knob swept against every challenge; matrix; combined settings", .args = "[KNOB | matrix | combo [dry]]" },
+    .{ .name = "shapeproof", .what = "do patch shapes help?", .args = "[dropout] [dry]" },
+    .{ .name = "hubgroups", .what = "a learned hub over chosen groups of rows (key=COLUMN[/STOP]): what does it find? Each record also says where it is wrong", .args = "TABLE.csv LABEL runs=DIR [key=COLUMN[/STOP]]... [arch=...] [fold_seed=N] [drop=COLUMN]... [dry]" },
+    .{ .name = "shapes", .what = "network shapes on a raw table, each with a run record: does shape change what it relies on?", .args = "TABLE.csv LABEL runs=DIR [dry]" },
+    .{ .name = "blocksweep", .what = "block size and batch sweeps", .args = "[size|batch] [plain|cpu]" },
+    .{ .name = "blockspeed", .what = "time per step of blocks: one thread, the pool, the card; volumes", .args = "[fill | profile | volume]" },
+    .{ .name = "selfplay", .what = "self-play rounds on tic-tac-toe, graded by the oracle", .args = "[window N] [games N] [explore F] [lambda F] [seeds N] [ratchet] [dry]" },
+    .{ .name = "placecost", .what = "a learned cost model for placement", .args = "collect N | repeat N | fit" },
+    .{ .name = "volshape", .what = "does the shape of a stack of boards matter? (3D Life)", .args = "[focus | transfer] [dry]" },
+    .{ .name = "volwindow", .what = "which 3D window learns which 3D rule; data for docs/view/volumes.html", .args = "[dry]" },
+    .{ .name = "volhub", .what = "does a hub help? local cube, cube + hub, two blocks + hubs, a wall on rules that need the whole volume", .args = "[dry]" },
+    .{ .name = "timestack", .what = "time as the third axis: the next board from the last three, as depth or as channels", .args = "[dry]" },
+    .{ .name = "tablecv", .what = "a network on a raw table (text, empty fields), scored on the five parts zarbor's cv uses, with its own-rows score beside; each record also says where it is wrong", .args = "TABLE.csv LABEL [fold_seed=N] [drop=COLUMN]... [bins=N] [fourier=N] [errors=off] [dry]" },
+    .{ .name = "lifewalk", .what = "data for the Life walkthrough page (docs/view/lifewalk.html)", .args = "[DETECTORS [DECAY [SEED]]]" },
+    .{ .name = "patchview", .what = "data for the patch page (docs/view/patches.html)", .args = "[BOARDS] [dry]" },
+    .{ .name = "goebel", .what = "the Goebel strip packing from scored parts", .args = "[OUT.csv | formula OUT.csv]" },
+};
+
+fn neurons(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, check: *std.Build.Step, test_all: *std.Build.Step) void {
+    const n = part("neurons");
+    const dir = std.Io.Dir.path.dirname(std.Io.Dir.path.dirname(n.root).?).?; // neurons/src/root.zig -> neurons
+    // The library at the chosen mode, and at ReleaseFast for the experiments and the capability
+    // gate (nothing is measured in Debug). Null until zstrata is fetched.
+    const mod = neuronsModule(b, target, optimize, true) orelse return;
+    const fast = neuronsModule(b, target, .ReleaseFast, false) orelse return;
+
+    // Version and commit for run records (zneuro.runrec): which build trained a model.
+    const build_info = b.addOptions();
+    build_info.addOption([]const u8, "version", n.version);
+    build_info.addOption([]const u8, "commit", gitDescribe(b));
+    const prog = program("neurons");
+    const exe = b.addExecutable(.{ .name = prog.binary, .root_module = b.createModule(.{
+        .root_source_file = b.path(prog.root),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "zneuro", .module = mod },
+            .{ .name = "build_info", .module = build_info.createModule() },
+        },
+    }) });
+    b.installArtifact(exe);
+    check.dependOn(&exe.step);
+    const run = b.addRunArtifact(exe);
+    run.addPassthruArgs();
+    // A Debug build turns validation on: find the layer as the tests do.
+    useLocalLayers(b, run);
+    step(b, "neurons", "run", "Run zneuro").dependOn(&run.step);
+
+    // Experiments: measurements recorded in neurons/docs/PLAN.md. Always ReleaseFast. They find
+    // neurons/docs/history through `build_options.repo_root`, wherever they are run from.
+    const options = b.addOptions();
+    const repo_root = b.root.root_dir.handle.realPathFileAlloc(b.graph.io, dir, b.graph.arena) catch @panic("neurons: cannot resolve its folder");
+    options.addOption([]const u8, "repo_root", repo_root);
+    options.addOption([]const u8, "version", n.version);
+    options.addOption([]const u8, "commit", gitDescribe(b));
+    const exp_imports: []const std.Build.Module.Import = &.{
+        .{ .name = "zneuro", .module = fast },
+        .{ .name = "build_options", .module = options.createModule() },
+    };
+    // Every tool is installed, not run by the build: run zig-out/bin/NAME so its output streams.
+    // `zig build neurons-NAME` builds one; `zig build neurons-experiments` all.
+    const all_experiments = step(b, "neurons", "experiments", "Build every neurons experiment without running any (zig-out/bin)");
+    for (experiments) |e| {
+        const tool = b.addExecutable(.{ .name = e.name, .root_module = b.createModule(.{ .root_source_file = b.path(b.fmt("{s}/experiments/{s}.zig", .{ dir, e.name })), .target = target, .optimize = .ReleaseFast, .imports = exp_imports }) });
+        const install = b.addInstallArtifact(tool, .{});
+        step(b, "neurons", e.name, b.fmt("Build: {s} (run zig-out/bin/{s} {s})", .{ e.what, e.name, e.args })).dependOn(&install.step);
+        all_experiments.dependOn(&install.step);
+    }
+
+    // GPU tests open the real card and skip when there is none. In Debug the validation layer is
+    // used when it can be found. The experiments' own logic runs with them (experiments/tests.zig).
+    const tests = b.addRunArtifact(b.addTest(.{ .root_module = mod }));
+    useLocalLayers(b, tests);
+    const test_step = step(b, "neurons", "test", "Run neurons' unit tests (library and experiments)");
+    test_step.dependOn(&tests.step);
+    const exp_tests = b.addTest(.{ .root_module = b.createModule(.{ .root_source_file = b.path(b.fmt("{s}/experiments/tests.zig", .{dir})), .target = target, .optimize = optimize, .imports = &.{
+        .{ .name = "zneuro", .module = mod },
+        .{ .name = "build_options", .module = options.createModule() },
+    } }) });
+    test_step.dependOn(&b.addRunArtifact(exp_tests).step);
+    test_all.dependOn(test_step);
+    check.dependOn(&b.addTest(.{ .root_module = mod }).step);
+
+    // The capability gate: what neurons is measured to do (neurons/src/capability.zig).
+    const cap = b.addTest(.{ .root_module = b.createModule(.{
+        .root_source_file = b.path(b.fmt("{s}/src/capability.zig", .{dir})),
+        .target = target,
+        .optimize = .ReleaseFast,
+        .imports = &.{.{ .name = "zneuro", .module = fast }},
+    }) });
+    const run_cap = b.addRunArtifact(cap);
+    run_cap.has_side_effects = true;
+    step(b, "neurons", "capability", "The capability gate: train real problems, check measured abilities (ReleaseFast)").dependOn(&run_cap.step);
+}
+
+/// The neurons module (pool, Vulkan layer, compiled shaders) at one optimize mode; `public`
+/// exports it as `zneuro`. Null until zstrata has been fetched (the build then runs again).
+fn neuronsModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, public: bool) ?*std.Build.Module {
+    const n = part("neurons");
+    const zstrata = b.lazyDependency("zstrata", .{ .target = target, .optimize = optimize, .program = false }) orelse return null;
+    const opts: std.Build.Module.CreateOptions = .{
+        .root_source_file = b.path(n.root),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = n.libc,
+        .imports = &.{
+            .{ .name = "zstrata", .module = zstrata.module("zstrata") },
+            .{ .name = "gpu", .module = zstrata.module("gpu") },
+            // zarbor reads tables (text, quotes, empty fields) and deals folds: src/table.zig.
+            .{ .name = "zarbor", .module = zarborModule(b, target, optimize) },
+        },
+    };
+    const mod = if (public) b.addModule("zneuro", opts) else b.createModule(opts);
+    for (router.repo_files.shaders) |name| {
+        mod.addAnonymousImport(b.fmt("{s}.spv", .{name}), .{ .root_source_file = compileShader(b, name) });
+    }
+    return mod;
+}
+
+/// <shader_dir>/<name>.comp -> SPIR-V with glslc from `$VKPREFIX/bin` (default: the per-user
+/// shaderc at `%USERPROFILE%\.local\shaderc` on Windows, `~/.local/vulkan/usr` elsewhere).
+fn compileShader(b: *std.Build, name: []const u8) std.Build.LazyPath {
+    const env = &b.graph.environ_map;
+    const windows = b.graph.host.result.os.tag == .windows;
+    const prefix = env.get("VKPREFIX") orelse if (windows)
+        b.fmt("{s}/.local/shaderc", .{env.get("USERPROFILE") orelse @panic("set VKPREFIX to find glslc")})
+    else
+        b.fmt("{s}/.local/vulkan/usr", .{env.get("HOME") orelse @panic("set VKPREFIX to find glslc")});
+    const glslc = b.addSystemCommand(&.{ b.fmt("{s}/bin/{s}", .{ prefix, if (windows) "glslc.exe" else "glslc" }), "--target-env=vulkan1.3", "-O", "-o" });
+    const spv = glslc.addOutputFileArg(b.fmt("{s}.spv", .{name}));
+    glslc.addFileArg(b.path(b.fmt("{s}/{s}.comp", .{ router.repo_files.shader_dir, name })));
+    // The shared include: without this, editing it left stale shaders in
+    // the cache (found when new activations failed only on the card).
+    glslc.addFileInput(b.path(router.repo_files.shader_include));
+    return spv;
+}
+
+/// Lets the tests find the validation layer in the per-user folder (`$VKLAYERS` overrides).
+fn useLocalLayers(b: *std.Build, run: *std.Build.Step.Run) void {
+    const env = &b.graph.environ_map;
+    if (env.get("VKLAYERS")) |layers| {
+        run.setEnvironmentVariable("VK_ADD_LAYER_PATH", layers);
+    } else if (b.graph.host.result.os.tag == .windows) {
+        if (env.get("USERPROFILE")) |home| run.setEnvironmentVariable("VK_ADD_LAYER_PATH", b.fmt("{s}/.local/vk-layers", .{home}));
+    }
+}
+
+// ---- audit --------------------------------------------------------------------------------
+
+fn audit(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, check: *std.Build.Step, test_all: *std.Build.Step) void {
+    const a = part("audit");
+    const dir = std.Io.Dir.path.dirname(std.Io.Dir.path.dirname(a.root).?).?; // audit/src/main.zig -> audit
+    // zarbor trains M5's train-vs-test classifier; zstrata supplies the radix sorts.
+    const zstrata = b.lazyDependency("zstrata", .{ .target = target, .optimize = optimize, .@"lib-only" = true }) orelse return;
+    const mod = b.createModule(.{
+        .root_source_file = b.path(a.root),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{ .{ .name = "zarbor", .module = zarborModule(b, target, optimize) }, .{ .name = "zstrata", .module = zstrata.module("zstrata") } },
+    });
+    const prog = program("audit");
+    const exe = b.addExecutable(.{ .name = prog.binary, .root_module = mod });
+    b.installArtifact(exe);
+    check.dependOn(&exe.step);
+
+    const run = b.addRunArtifact(exe);
+    run.step.dependOn(b.getInstallStep());
+    run.addPassthruArgs();
+    step(b, "audit", "run", "Audit (and optionally clean) a dataset's CSV files").dependOn(&run.step);
+
+    const tests = b.addTest(.{ .root_module = mod });
+    const test_step = step(b, "audit", "test", "Run audit's unit tests");
+    test_step.dependOn(&b.addRunArtifact(tests).step);
+    test_all.dependOn(test_step);
+
+    // The unit tests under ThreadSanitizer (M5 trains on zarbor's thread pool). Needs LLVM, libc
+    // and an explicit linux-gnu target. zarbor is instrumented too.
+    const tsan_target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .gnu });
+    const tsan_zarbor = zarborModule(b, tsan_target, optimize);
+    tsan_zarbor.sanitize_thread = true;
+    tsan_zarbor.link_libc = true;
+    const tsan_zstrata = b.lazyDependency("zstrata", .{ .target = tsan_target, .optimize = optimize, .@"lib-only" = true }) orelse return;
+    const tsan_tests = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path(a.root),
+            .target = tsan_target,
+            .optimize = optimize,
+            .link_libc = true,
+            .sanitize_thread = true,
+            .imports = &.{ .{ .name = "zarbor", .module = tsan_zarbor }, .{ .name = "zstrata", .module = tsan_zstrata.module("zstrata") } },
+        }),
+        .use_llvm = true,
+    });
+    step(b, "audit", "test-tsan", "Run audit's unit tests under ThreadSanitizer (data races)").dependOn(&b.addRunArtifact(tsan_tests).step);
+
+    // Mutation check for the tests (audit/tools/mutate.zig): break one line, run the tests, restore.
+    const mutate = b.addRunArtifact(b.addExecutable(.{ .name = "mutate", .root_module = b.createModule(.{
+        .root_source_file = b.path(b.fmt("{s}/tools/mutate.zig", .{dir})),
+        .target = target,
+        .optimize = optimize,
+    }) }));
+    mutate.setCwd(b.path(dir));
+    mutate.addPassthruArgs();
+    step(b, "audit", "mutate", "Mutation check: zig build audit-mutate -- <file> <old> <new> <label> (paths below audit/)").dependOn(&mutate.step);
 }
 
 /// `git describe --always --dirty` of the source tree, or "unknown" (a fetched package has no

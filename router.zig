@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 AstraLibernis
+
+//! The router: where everything in the model-training family lives (docs/FAMILY-MAP.md). The
+//! one file to change when something moves. `build.zig` reads it to make every module, and code
+//! may import it as `router` to find data.
+//!
+//! Four sections: our modules, third-party code, files in the repository that are code but not
+//! Zig, and locations of data outside the repository.
+//!
+//! Never in this file: passwords, tokens, keys, email addresses, user names or absolute home
+//! paths. A secret is named only by the environment variable that points to it.
+//! `zig build check` enforces this.
+//!
+//! Plain data only (no `std.Build`), so the build script and the programs read the same table.
+
+/// One of our modules: its import name, its root file (relative to the repository root), the
+/// modules of ours and of third parties it may import, and the version recorded in its run
+/// records.
+pub const Module = struct {
+    name: []const u8,
+    root: []const u8,
+    /// Our modules it imports by name.
+    uses: []const []const u8 = &.{},
+    /// Third-party modules it imports by name (see `third_party`).
+    third_party: []const []const u8 = &.{},
+    /// Links libc (the GPU loader needs it).
+    libc: bool = false,
+    version: []const u8,
+    what: []const u8,
+};
+
+/// The parts of the family (docs/FAMILY-MAP.md "The family"). Base modules join in F2.
+pub const modules = [_]Module{
+    .{
+        .name = "zarbor",
+        .root = "src/root.zig",
+        .version = "0.6.1",
+        .what = "trees: gradient-boosted trees, random forest, linear; for now also the shared parts (csv, folds, records, inspection) until F2 moves them to base",
+    },
+    .{
+        .name = "neurons",
+        .root = "neurons/src/root.zig",
+        .uses = &.{"zarbor"},
+        .third_party = &.{ "zstrata", "gpu" },
+        .libc = true,
+        .version = "0.1.0",
+        .what = "neural networks on the CPU and the card; raw tables, hubs, the error map (moves to base in F2)",
+    },
+    .{
+        .name = "audit",
+        .root = "audit/src/main.zig",
+        .uses = &.{"zarbor"},
+        .third_party = &.{"zstrata"},
+        .version = "0.1.1",
+        .what = "audits a dataset's CSV files before modelling: well-formed, signal, leaks, drift",
+    },
+};
+
+/// A program built from a module: its binary name and root file.
+pub const Program = struct {
+    part: []const u8,
+    binary: []const u8,
+    root: []const u8,
+};
+
+/// The command-line programs (one per part, decision D2). Binary names stay as they were until
+/// F5 settles them.
+pub const programs = [_]Program{
+    .{ .part = "zarbor", .binary = "zarbor", .root = "src/cli/main.zig" },
+    .{ .part = "neurons", .binary = "zneuro", .root = "neurons/src/main.zig" },
+    .{ .part = "audit", .binary = "zscour", .root = "audit/src/main.zig" },
+};
+
+/// Code we did not write.
+pub const ThirdParty = struct {
+    name: []const u8,
+    what: []const u8,
+    licence: []const u8,
+    /// How it gets here: "fetched" (a `build.zig.zon` dependency) or "vendored" (copied in).
+    how: []const u8,
+    /// For fetched code: the dependency in `build.zig.zon` and the modules it gives. For
+    /// vendored code: where the copy is and which commit it is.
+    where: []const u8,
+    modules: []const []const u8 = &.{},
+};
+
+pub const third_party = [_]ThirdParty{
+    .{
+        .name = "zstrata",
+        .what = "the thread pool and radix sorts (module zstrata) and the Vulkan layer with its bindings (module gpu)",
+        .licence = "LGPL-3.0-or-later",
+        .how = "fetched",
+        .where = "build.zig.zon dependency zstrata, version 0.2.0 (commit a312161); lazy: fetched only when this repository is built itself, never when it is someone's dependency",
+        .modules = &.{ "zstrata", "gpu" },
+    },
+    .{
+        .name = "zsift",
+        .what = "the CSV parser",
+        .licence = "LGPL-3.0-or-later",
+        .how = "vendored",
+        .where = "src/vendor/zsift (commit a0e581c, after zsift v0.4 M5); a second identical copy in audit/src/vendor/zsift goes in F2 (FAMILY-MAP duplicate #1)",
+    },
+};
+
+/// Files in the repository that are code but not Zig.
+pub const RepoFiles = struct {
+    /// Compute shaders, `<dir>/<name>.comp`, each importable by neurons as `<name>.spv`.
+    shader_dir: []const u8,
+    shaders: []const []const u8,
+    /// Included by every shader: a change to it must rebuild them all.
+    shader_include: []const u8,
+    /// The error map's page template (neurons, `errors_page.html`, embedded by its source).
+    error_page: []const u8,
+};
+
+pub const repo_files: RepoFiles = .{
+    .shader_dir = "neurons/shaders",
+    .shaders = &.{ "axpy", "nn_forward", "nn_loss", "nn_grad_w", "nn_delta", "nn_adam", "nn_conv_forward", "nn_conv_grad_w", "nn_conv_grad_sum", "nn_conv_delta", "nn_conv_forward_narrow", "nn_conv_delta_narrow", "nn_conv_hub_mean", "nn_conv_hub_grad" },
+    .shader_include = "neurons/shaders/nn_common.glsl",
+    .error_page = "neurons/src/errors_page.html",
+};
+
+/// A place for data outside the repository: a path below the data root, and the environment
+/// variable that may point it elsewhere.
+pub const Location = struct {
+    name: []const u8,
+    /// Below the data root (`data_root`).
+    path: []const u8,
+    env: []const u8,
+    what: []const u8,
+};
+
+/// The data root: `~/` means the home directory of whoever runs the program. Overridden by
+/// `data_root_env`. Never a git repository (zkaggle refuses to download into one).
+pub const data_root = "~/workspace/zarbor-data";
+pub const data_root_env = "ZARBOR_DATA";
+
+pub const locations = [_]Location{
+    .{ .name = "competitions", .path = "competitions", .env = "ZARBOR_COMPETITIONS", .what = "competitions as Kaggle gives them, never edited (zkaggle competitions pull)" },
+    .{ .name = "work", .path = "work", .env = "ZARBOR_WORK", .what = "prepared tables, models and submissions, one folder per competition" },
+    .{ .name = "runs", .path = "runs", .env = "ZARBOR_RUNS", .what = "run records (docs/runs.md)" },
+    .{ .name = "results", .path = "results", .env = "ZARBOR_RESULTS", .what = "measurement histories, bench results, the data behind the result pages" },
+    .{ .name = "fixtures", .path = "fixtures", .env = "ZARBOR_FIXTURES", .what = "test data and expected outputs the tests read (the golden test's)" },
+    .{ .name = "archive", .path = "archive", .env = "ZARBOR_ARCHIVE", .what = "packed old work" },
+};
+
+/// Secrets are named, never stored: the environment variable that points to each.
+pub const secrets = [_]struct { name: []const u8, env: []const u8, what: []const u8 }{
+    .{ .name = "kaggle token", .env = "ZKAGGLE_TOKEN_FILE", .what = "a file holding the Kaggle API token (zkaggle reads it; nothing here does)" },
+};
+
+/// The module with this name, or null.
+pub fn module(name: []const u8) ?Module {
+    for (modules) |m| if (eql(m.name, name)) return m;
+    return null;
+}
+
+fn eql(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    for (a, b) |x, y| if (x != y) return false;
+    return true;
+}

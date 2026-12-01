@@ -1,5 +1,7 @@
 .zig-cache/
 zig-out/
+# Zig's per-project copy of fetched packages (zstrata).
+zig-pkg/
 *.zm
 # Run records (docs/runs.md) belong beside the data's work, never in the repository.
 runs/

@@ -3,9 +3,21 @@
     .version = "0.6.1",
     .fingerprint = 0x6922c1d8606ae922,
     .minimum_zig_version = "0.17.0",
+    // The only third-party dependency of the whole family (router.zig, `third_party`). Lazy:
+    // fetched only when this repository is built itself (neurons, audit), never when a package
+    // depends on zarbor for its trees.
+    .dependencies = .{
+        .zstrata = .{
+            .url = "git+https://github.com/AstraLibernis/zstrata.git#a312161850f03dd139a185a26bcd2bf1d1b9c9fb",
+            .hash = "zstrata-0.2.0-1cYpdVD-BAAWxbQfQUTNZOZyD_16jPFpD6sriWBD0KeK",
+            .lazy = true,
+        },
+    },
+    // What a package depending on zarbor receives: the trees and the router the build reads.
     .paths = .{
         "build.zig",
         "build.zig.zon",
+        "router.zig",
         "src",
         "README.md",
         "COPYING",
