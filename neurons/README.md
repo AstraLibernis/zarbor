@@ -8,14 +8,15 @@ The training methods are always the same; only the data and the targets
 change. Every method here earned its place by a measurement (most in
 zweave), recorded in the archived plan under "What users taught it".
 
-Status: `docs/PLAN.md` (no open milestones; standing lessons, open notes).
+Status: `docs/PLAN.md` (the table work of 2026-11-30 to 2026-12-01 and its
+findings; open: the error map's heatmap page awaits the owner's read).
 Numbers and findings: the archived plan of 2026-11-24 to 2026-11-30,
 `docs/archive/PLAN-2026-11-30.md`, which is what "docs/PLAN.md" with a
 section or milestone name means below and in the code (N1-N4 timings also
 in `docs/measurements.md`).
 
 ```
-zig build test                 # reference, gradient checks, card against reference, experiment logic (98 tests)
+zig build test                 # reference, gradient checks, card against reference, experiment logic (148 tests)
 zig build capability           # what zneuro can do: 13 real problems trained and scored (ReleaseFast, ~35 s)
 zig build run -- info          # which GPU it would use
 zig build allchallenges -Doptimize=ReleaseFast && zig-out/bin/allchallenges   # every challenge, 3 settings each, CPU + card (~70 s)
@@ -45,6 +46,9 @@ usage and exits 2.
 | `selfplay [ratchet] [dry]` | tic-tac-toe self-play rounds to a ceiling, graded by the oracle | `selfplay-two.tsv` |
 | `placecost collect N \| repeat N \| fit` | job shapes timed as the runner does; a cost model fitted on them | `placecost-shapes.tsv` |
 | `goebel [OUT.csv]` | can a network build the Göbel square packing from scored parts | |
+| `tablecv TABLE.csv LABEL` | a network on a raw table over zarbor's five parts; `fold_seed=`, `drop=`, `bins=`, `fourier=`; the score on its own training rows beside (a gap that grows means memorising); where each run is wrong | `tablecv.tsv` |
+| `hubgroups TABLE.csv LABEL runs=DIR` | a learned hub over groups you name (`key=Ticket`, `key=Name/,` for a surname), against no group and random groups of the same sizes; what the network reads from the group | `hubgroups*.tsv` |
+| `shapes TABLE.csv LABEL runs=DIR` | 17 network shapes on a raw table, each with a run record | `shapes.tsv` |
 
 ## Try it on a problem with a known answer
 
@@ -129,7 +133,11 @@ number decided per column), which zneuro uses as a dependency.
 
 `zig build tablecv && zig-out/bin/tablecv TABLE.csv LABEL` scores a
 network on a raw table over the five parts zarbor's `cv` uses, the
-encoding fitted on the other four parts each time.
+encoding fitted on the other four parts each time. Numbers can go in
+smooth (the default), also in bins (`bins=N`) or with Fourier bands
+(`fourier=N`): a network reads a number as one smooth scale and misses
+local stretches; four bands let it see them, and fine bins mostly let it
+memorise (docs/PLAN.md "Numbers without smoothness").
 
 ### Inspecting a model
 
@@ -146,10 +154,40 @@ never trained on (what it needs). High *in* and near zero *out*: memorised.
 | How much does each column move each row's prediction? | `shap.csv`: sampling SHAP per table column (a column's encoded inputs as one), summing to the log-odds | out |
 | How much score is lost without a column? | `perm_drop` in `features.csv` | out |
 | What did the first layer weigh? | `weights.csv` (each weight named by input and column); `w1_abs`, `w1_abs_mean` in `features.csv` | in |
+| Where is it wrong, and does that point at something it missed? | `errors.csv` (every cross-validated run of `tablecv` and `hubgroups`), `zneuro errors RECORD...`, `page=FILE.html` | out |
 
     zneuro train train.csv --label Survived --drop Name --drop Ticket --id-col PassengerId --out m.zn
     # -> record runs/20261201-133317-zneuro-train-7d6657bd
-    zig-out/bin/tablecv train.csv Survived runs=../work/titanic/runs
+    zig-out/bin/tablecv train.csv Survived runs=runs
+
+### Where it is wrong
+
+SHAP says what a model uses; it is silent about what the model misses. The
+error map groups the out-of-fold mistakes by every column, every pair of
+columns (numbers in equal-count bins) and any key you name, and asks two
+questions of each grouping (`src/errors.zig`):
+
+| Measure | Question | A fix it points at |
+| --- | --- | --- |
+| wrong the same way | inside a group, is the model too high (or too low) for all? | a hub over that key (passengers who share something) |
+| confident and wrong | do mistakes beyond the model's own doubt gather in some cells? | look at those cells: odd cases, data errors, a missing interaction |
+
+Each grouping gets **z** (how sure: the analysis-of-variance F test over its
+cells, as a normal score, lowest over the fold seeds) and **explains** (how
+useful: the share of the error a row's group-mates could account for). A
+**chance bar** (the best z any grouping reaches with the errors shuffled
+across rows) separates real from noise. Measured anchors: Titanic's
+tickets explained 8-11% and a ticket hub gained 0.6-1.1 points, and the
+weak spot fell from 10.7% to 3.0% with it; Spaceship Titanic's cabin
+numbers explained 1.4% and the fix gained about 0.2; under about 0.5%
+nothing was measurable.
+
+    zneuro errors runs/RECORD... [key=Name/,] [table=FILE] [page=map.html]
+
+Every `tablecv` and `hubgroups` record gets one line and an `errors.csv`
+(`errors=off` to skip); `page=` writes a heatmap page: every column
+against every other on a fixed 0-10% scale, click for a pair's cells.
+`src/errors.zig` imports only `std`, so zarbor can import it by path.
 
 On Titanic's every-column network (tablecv, five parts) the records show
 what the score alone does not: `Name` drops exactly 0 when shuffled (out
@@ -208,6 +246,11 @@ const zneuro = b.dependency("zneuro", .{ .target = target, .optimize = optimize 
 | Targets from episodes: final result, one-step TD, or the lambda-return | `targets.lambdaReturn` | sequences, games, trajectories |
 | Ensemble prediction (probabilities averaged) | `eval.predictMean` | populations |
 | Save and load a trained model | `model.encode`, `model.decode` | using a model later |
+| A raw table as numbers (text, empty fields, bins), kept in the model | `table` | `--label` tables |
+| Run records in zarbor's format: predictions out of fold, SHAP, permutation, weights | `runrec` | every table run |
+| Where a model is wrong: groupings of its out-of-fold mistakes, z and explains (std only) | `errors` | the error map; importable by zarbor |
+| The error map from run records: report, `errors.csv`, the heatmap page | `errors_records` | `zneuro errors`, `tablecv`, `hubgroups` |
+| A hub on the first N blocks only | `Recipe.hub_blocks` | group hubs over a table's rows |
 | Learning-rate sweep, best of a population, held-out loss | `sweep`, `eval` | tuning |
 
 Shaders are compiled with glslc from the per-user shaderc (`%USERPROFILE%\.local\shaderc`
@@ -215,6 +258,13 @@ on Windows; set `VKPREFIX` to point elsewhere).
 
 ## Versions
 
+- **Since 0.1.0, tables** (unreleased, 2026-11-30 to 2026-12-01): raw
+  tables (`--label`, `table`); run records (`runrec`, zarbor's format);
+  group hubs over named keys (`hubgroups`, `Recipe.hub_blocks`); `tablecv`
+  with fold seeds, dropped columns, bins, Fourier bands and the
+  own-rows score; the error map (`errors`, `errors_records`,
+  `zneuro errors`, heatmap page) written by every cross-validated run.
+  Findings (Titanic, Spaceship Titanic, now archived): docs/PLAN.md.
 - **Since 0.1.0** (unreleased, 2026-11-25): tiled conv kernels on the card
   (wide blocks 0.58x → 9.4x the CPU's 15 jobs at once); the loss kernel one
   wave per row; CPU held-back scoring fixed for populations of 4+ (an
