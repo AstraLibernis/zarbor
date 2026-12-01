@@ -344,13 +344,37 @@ passengers: probably not learnable from these columns).
 
 | # | What | Done when | Status |
 | --- | --- | --- | --- |
-| B0 | Quick look, no new code: zarbor gbdt starting from the network's out-of-fold answer (`--init-col`), same fold seeds; trees search the leftovers. Caveat: the starting scores of a fold's training rows came from networks that saw that fold (mild stacking leakage), so a gain here is an upper bound | score vs the network alone (80.34) and gbdt alone (80.90) | |
+| B0 | Quick look, no new code: zarbor gbdt starting from the network's out-of-fold answer (`--init-col`), same fold seeds; trees search the leftovers. Caveat: the starting scores of a fold's training rows came from networks that saw that fold (mild stacking leakage), so a gain here is an upper bound | score vs the network alone (80.34) and gbdt alone (80.90) | done 2026-12-01: nothing left over, below |
 | B1 | zneuro: a starting score per row (as zarbor's `--init-col`): the network's output is added to it | test: a starting score that is already right leaves nothing to learn | |
 | B2 | Boosted networks: stage 1 a normal network; each later stage a small network from the stages before, with shrinkage; training rows' starting scores out of fold inside each fold (no leakage); a few stages | scores on fold seeds 1-3 | |
 | B3 | Against an equal-compute control: an ensemble of as many networks (`Recipe.ensemble`); boosting often wins only by averaging several models | kept only if it beats the single network and that ensemble by more than 0.45 points; else marked tried; stop | |
 
 Not in scope: weighting hard rows up (AdaBoost style): with this many
 unlearnable rows it would mostly amplify noise.
+
+B0 (Spaceship Titanic; starting score = the out-of-fold log-odds of the
+three no-group networks of `runs-hub-one`, averaged; zarbor gbdt on the
+raw columns, early stopping on a nested tenth; records
+`kaggle/work/spaceship-titanic/runs-b0/`, log `b0.log`):
+
+| Fold seed | 3 networks averaged | + trees on the leftovers |
+| --- | ---: | ---: |
+| 1 | 80.78 | 80.74 |
+| 2 | 80.70 | 80.54 |
+| 3 | 80.43 | 80.75 |
+| mean | **80.64** | **80.68** |
+
+- The trees find nothing in what the networks leave over (+0.04, with the
+  leakage in their favour). Early stopping often kept 1-12 rounds: the
+  first few trees already made it worse on rows they had not seen.
+- Side finding: the three starts averaged score 80.64, against 80.34 for
+  one network: averaging adds 0.3. That is 0.26 below the worked gbdt
+  (80.90), inside the noise floor: an average of three plain networks
+  ties the careful-person trees. (Training is deterministic: the
+  no-group runs repeated in the fates pass match to the last digit.)
+- B1-B3 not started: a second network would search the same leftovers
+  the trees just searched. Built only if the owner wants the tool for
+  another table.
 
 ## Shapes on a table (2026-12-01)
 
