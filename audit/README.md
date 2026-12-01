@@ -87,5 +87,7 @@ fetched by `zig build` at a pinned commit.
 
 ## Licence
 
-GPL-3.0-or-later (`COPYING`). zsift (vendored), zarbor and the zstrata library (dependencies) are
-LGPL-3.0-or-later.
+LGPL-3.0-or-later (`COPYING.LESSER`, with the GPL it builds on in `COPYING`), like the rest of
+the zarbor repository; relicensed from GPL-3.0-or-later by its owner on 2026-12-01, when zscour
+moved into zarbor as `audit/` (docs/FAMILY-MAP.md, decision D1). zsift (vendored) and the
+zstrata library (a dependency) are LGPL-3.0-or-later too.

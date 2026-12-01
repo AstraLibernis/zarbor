@@ -10,9 +10,10 @@
             .url = "git+https://github.com/AstraLibernis/zstrata.git#a312161850f03dd139a185a26bcd2bf1d1b9c9fb",
             .hash = "zstrata-0.2.0-1cYpdVD-BAAWxbQfQUTNZOZyD_16jPFpD6sriWBD0KeK",
         },
+        // The family's root package (trees and, from F2, the base modules), in this
+        // repository (docs/FAMILY-MAP.md). Was pinned to zarbor 39366d5 before the move.
         .zarbor = .{
-            .url = "git+https://github.com/AstraLibernis/zarbor.git#39366d50566158ce64cf9dc2badd6ea5897ac771",
-            .hash = "zarbor-0.6.1-IulqYPwQEgC-88CqXD7WqYPfyF5DqcL-62dtgHiPQSCz",
+            .path = "..",
         },
     },
     .paths = .{ "build.zig", "build.zig.zon", "src", "shaders", "README.md", "COPYING", "COPYING.LESSER" },

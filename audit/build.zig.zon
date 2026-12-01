@@ -4,14 +4,15 @@
     .fingerprint = 0x23525c48d86c72fd,
     .minimum_zig_version = "0.17.0",
     .dependencies = .{
+        // The family's root package (trees and, from F2, the base modules), in this
+        // repository (docs/FAMILY-MAP.md). Was pinned to zarbor bd15c83 before the move.
         .zarbor = .{
-            .url = "git+https://github.com/AstraLibernis/zarbor.git#bd15c83d7a640a27e59ff6fd5626f7dcf59e9b1f",
-            .hash = "zarbor-0.6.1-IulqYLoXEQDJ0ydHnATsGRKrkuNwgTCK8MBOsrdpDTZK",
+            .path = "..",
         },
         .zstrata = .{
             .url = "git+https://github.com/AstraLibernis/zstrata.git#975c36514ba0ce9b3fd091f979c644af18675db9",
             .hash = "zstrata-0.1.0-1cYpdeUoBAC7EW8g8Qhnn8A6tIO0zVktPbd9dUHQZs94",
         },
     },
-    .paths = .{ "build.zig", "build.zig.zon", "src", "README.md", "COPYING" },
+    .paths = .{ "build.zig", "build.zig.zon", "src", "README.md", "COPYING", "COPYING.LESSER" },
 }

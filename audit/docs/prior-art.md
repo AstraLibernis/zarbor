@@ -11,7 +11,7 @@ names the project and the original file, and this page lists it.
 | [ppscore](https://github.com/8080labs/ppscore) | MIT, © 2020 8080 Labs (Wetschoreck, Krabel, Krishnamurthy; doi:10.5281/zenodo.4091345) | 1.2.0, as vendored in deepchecks `ppscore.py` | the predictive power score: one-column model, out-of-fold, normalised against a naive baseline |
 | [deepchecks](https://github.com/deepchecks/deepchecks) | **AGPL-3.0**, © 2021–2023 Deepchecks | `98475d1` (2025-11-24) | ideas and published formulas only: adversarial validation, predictive power score, string base form, drift scores and binning |
 
-deepchecks is AGPL-3.0. zscour (GPL-3.0-or-later) takes from it only what is
+deepchecks is AGPL-3.0. zscour (LGPL-3.0-or-later since 2026-12-01, GPL-3.0-or-later before) takes from it only what is
 not copyrightable — which checks to run, the mathematics, default numbers —
 written fresh in Zig. Nothing is translated line by line from its source.
 
