@@ -14,8 +14,9 @@
 //! Both are one number: the correlation between two different rows of the same cell,
 //! `sum over cells (T^2 - Q) / pairs / variance`, with T the cell's sum and Q its sum of
 //! squares of the centred values. 0 means rows in one cell are no more alike than any two
-//! rows; random groupings of the same sizes give the control, and `z` says how many control
-//! spreads the grouping sits above it.
+//! rows. How sure: `z`, from a one-way analysis of variance over the cells (the F test, as a
+//! normal score). How useful: `explained`, the share of the spread cell-mates could account
+//! for.
 //!
 //! Only `std` is imported, so zarbor can import this file by path.
 
@@ -172,83 +173,111 @@ pub fn together(w: *Work, keys: Keys, c: []const f64, variance: f64) struct { va
 pub const Measure = struct {
     value: f64,
     pairs: u64,
-    control_mean: f64,
-    control_sd: f64,
+    /// One-way analysis of variance over the cells (rows in no cell form one more cell): the F
+    /// ratio of between-cell to within-cell spread and its degrees of freedom. F near 1: the
+    /// cells differ no more than random groupings of the same sizes would.
+    f: f64 = 0,
+    df1: f64 = 0,
+    df2: f64 = 0,
+    /// Share of the measured values' spread a row's cell-mates could explain: over every row,
+    /// the squared correlation between a row and the mean of its m - 1 cell-mates,
+    /// (m - 1) r^2 / (1 + (m - 2) r) with r = `value` (0 when r <= 0 or a row is alone).
+    /// Says how useful a weak spot is; z says only how sure it is.
+    explained: f64 = 0,
 
-    /// How many control spreads above the control's mean (0 when there are no pairs).
+    /// F as a standard normal score (Paulson's approximation of the F distribution): how many
+    /// standard deviations above what random cells of these sizes give. 0 without pairs.
     pub fn z(m: Measure) f64 {
-        if (m.pairs == 0) return 0;
-        return (m.value - m.control_mean) / @max(m.control_sd, 1e-12);
+        if (m.pairs == 0 or m.df1 < 1 or m.df2 < 1) return 0;
+        return paulson(m.f, m.df1, m.df2);
     }
 };
 
-/// Scratch for `measure`, sized for `rows` rows and at most `max_cells` cells.
+/// An F(d1, d2) value as a standard normal score (Paulson 1942; Abramowitz and Stegun
+/// 26.6.15): accurate to about 0.01 in z for d2 above a few, at any size of cells.
+pub fn paulson(f: f64, d1: f64, d2: f64) f64 {
+    const a = 2 / (9 * d1);
+    const b = 2 / (9 * d2);
+    const cr = std.math.cbrt(@max(f, 0));
+    return ((1 - b) * cr - (1 - a)) / @sqrt(a + b * cr * cr);
+}
+
+/// Scratch for `measure`, for at most `max_cells` cells.
 pub const Work = struct {
     sums: []f64,
     squares: []f64,
     counts: []u32,
-    /// The real grouping's cell sizes, kept while the controls reuse `counts`.
-    sizes: []u32,
-    order: []u32,
-    shuffled: []i32,
 
-    pub fn init(gpa: Allocator, rows: usize, max_cells: usize) !Work {
+    pub fn init(gpa: Allocator, max_cells: usize) !Work {
         const sums = try gpa.alloc(f64, max_cells);
         errdefer gpa.free(sums);
         const squares = try gpa.alloc(f64, max_cells);
         errdefer gpa.free(squares);
-        const counts = try gpa.alloc(u32, max_cells);
-        errdefer gpa.free(counts);
-        const sizes = try gpa.alloc(u32, max_cells);
-        errdefer gpa.free(sizes);
-        const order = try gpa.alloc(u32, rows);
-        errdefer gpa.free(order);
-        return .{ .sums = sums, .squares = squares, .counts = counts, .sizes = sizes, .order = order, .shuffled = try gpa.alloc(i32, rows) };
+        return .{ .sums = sums, .squares = squares, .counts = try gpa.alloc(u32, max_cells) };
     }
 
     pub fn deinit(w: *Work, gpa: Allocator) void {
         gpa.free(w.sums);
         gpa.free(w.squares);
         gpa.free(w.counts);
-        gpa.free(w.sizes);
-        gpa.free(w.order);
-        gpa.free(w.shuffled);
         w.* = undefined;
     }
 };
 
-/// One measure of a grouping, with `draws` random groupings of the same cell sizes as the
-/// control (rows dealt at random into cells of those sizes; the rest in no cell). Seeded:
-/// the same call gives the same answer.
-pub fn measure(w: *Work, keys: Keys, c: []const f64, variance: f64, draws: u32, seed: u64) Measure {
-    std.debug.assert(w.sums.len >= keys.cells and w.order.len >= keys.cell.len);
+/// One measure of a grouping: how alike rows of one cell are (`value`, `explained`) and how
+/// sure that is (`z`, from a one-way analysis of variance; the earlier random-grouping control
+/// gave inflated z for groupings of few, very uneven cells, as 20 draws of a skewed statistic
+/// estimate its spread badly).
+pub fn measure(w: *Work, keys: Keys, c: []const f64, variance: f64) Measure {
+    std.debug.assert(w.sums.len >= keys.cells);
     const real = together(w, keys, c, variance);
-    if (real.pairs == 0 or draws < 2) return .{ .value = real.value, .pairs = real.pairs, .control_mean = 0, .control_sd = 0 };
-    // Cell sizes, laid out as runs of the shuffled rows.
+    const explained = explainedShare(w.counts[0..keys.cells], keys.cell.len, real.value);
+    // Analysis of variance; rows in no cell are one more cell, so every row is counted.
     const n = keys.cell.len;
-    const sizes = w.sizes[0..keys.cells];
-    @memcpy(sizes, w.counts[0..keys.cells]);
-    var prng: std.Random.DefaultPrng = .init(seed);
-    const r = prng.random();
-    var mean: f64 = 0;
-    var sq: f64 = 0;
-    for (0..draws) |_| {
-        for (w.order[0..n], 0..) |*o, i| o.* = @intCast(i);
-        r.shuffle(u32, w.order[0..n]);
-        @memset(w.shuffled[0..n], -1);
-        var at: usize = 0;
-        for (sizes, 0..) |size, cell| {
-            for (w.order[at..][0..size]) |row| w.shuffled[row] = @intCast(cell);
-            at += size;
+    var total: f64 = 0;
+    var total_sq: f64 = 0;
+    var miss_sum: f64 = 0;
+    var miss_n: f64 = 0;
+    for (keys.cell, c) |k, x| {
+        total += x;
+        total_sq += x * x;
+        if (k < 0) {
+            miss_sum += x;
+            miss_n += 1;
         }
-        const ctrl = together(w, .{ .cell = w.shuffled[0..n], .cells = keys.cells }, c, variance);
-        mean += ctrl.value;
-        sq += ctrl.value * ctrl.value;
     }
-    const d: f64 = @floatFromInt(draws);
-    mean /= d;
-    const sd = @sqrt(@max(0, (sq - d * mean * mean) / (d - 1)));
-    return .{ .value = real.value, .pairs = real.pairs, .control_mean = mean, .control_sd = sd };
+    const nf: f64 = @floatFromInt(n);
+    const grand = total / nf;
+    var between: f64 = 0;
+    var groups: f64 = 0;
+    for (w.sums[0..keys.cells], w.counts[0..keys.cells]) |t, m_| if (m_ > 0) {
+        const m: f64 = @floatFromInt(m_);
+        between += m * (t / m - grand) * (t / m - grand);
+        groups += 1;
+    };
+    if (miss_n > 0) {
+        between += miss_n * (miss_sum / miss_n - grand) * (miss_sum / miss_n - grand);
+        groups += 1;
+    }
+    const all = total_sq - nf * grand * grand;
+    const within = @max(all - between, 0);
+    var out: Measure = .{ .value = real.value, .pairs = real.pairs, .explained = explained };
+    if (groups < 2 or nf - groups < 1) return out;
+    out.df1 = groups - 1;
+    out.df2 = nf - groups;
+    out.f = if (within > 0) (between / out.df1) / (within / out.df2) else 1e12;
+    return out;
+}
+
+/// `Measure.explained` for cells of `counts` rows out of `rows`, at correlation `r`.
+pub fn explainedShare(counts: []const u32, rows: usize, r: f64) f64 {
+    if (r <= 0 or rows == 0) return 0;
+    var s: f64 = 0;
+    for (counts) |m_| if (m_ >= 2) {
+        const m: f64 = @floatFromInt(m_);
+        s += m * @min(1, (m - 1) * r * r / (1 + (m - 2) * r));
+    };
+    return s / @as(f64, @floatFromInt(rows));
 }
 
 /// One cell of a grouping, for a heatmap: its rows, their error rate and mean leftover.
@@ -278,7 +307,7 @@ const testing = std.testing;
 
 test "together: a hand example, alike within cells, opposite within cells, no pairs" {
     const a = testing.allocator;
-    var w = try Work.init(a, 4, 2);
+    var w = try Work.init(a, 2);
     defer w.deinit(a);
     var cell = [_]i32{ 0, 0, 1, 1 };
     const keys: Keys = .{ .cell = &cell, .cells = 2 };
@@ -291,6 +320,14 @@ test "together: a hand example, alike within cells, opposite within cells, no pa
     // Every row alone: no pairs, nothing measured.
     var alone = [_]i32{ 0, 1, -1, -1 };
     try testing.expectEqual(@as(u64, 0), together(&w, .{ .cell = &alone, .cells = 2 }, &.{ 1, 1, -1, -1 }, 1).pairs);
+}
+
+test "explainedShare: the formula on a hand example; nothing for r <= 0 or rows alone" {
+    // Two cells of 4 rows out of 10 (two alone), r = 0.5: (3 * 0.25) / (1 + 2 * 0.5) = 0.375
+    // for each of 8 rows; over 10 rows 0.3.
+    try testing.expectApproxEqAbs(0.3, explainedShare(&.{ 4, 4, 1, 1 }, 10, 0.5), 1e-12);
+    try testing.expectEqual(@as(f64, 0), explainedShare(&.{ 4, 4 }, 8, -0.2));
+    try testing.expectEqual(@as(f64, 0), explainedShare(&.{ 1, 1, 1 }, 3, 0.9));
 }
 
 test "numberKeys: equal-count cells, few values one cell each, NaN in none" {
@@ -359,19 +396,51 @@ test "a weak spot planted in noise is found; random groupings stay inside the co
     for (v, planted.cell) |*x, k| x.* = r.floatNorm(f64) + offset[@intCast(k)];
     const c = try centred(a, v);
     defer a.free(c.values);
-    var w = try Work.init(a, n, n);
+    var w = try Work.init(a, n);
     defer w.deinit(a);
-    const found = measure(&w, planted, c.values, c.variance, 20, 1);
+    const found = measure(&w, planted, c.values, c.variance);
     try testing.expect(found.z() > 6);
     try testing.expect(found.value > 0.1 and found.value < 0.35);
+    // Correlation 0.2 in cells of 4: each row's three cell-mates explain 3(0.04)/1.4 = 8.6%.
+    try testing.expect(found.explained > 0.04 and found.explained < 0.15);
     // Fifty unrelated groupings of sizes 2 to 50: none should look like a weak spot.
     var worst: f64 = 0;
     for (0..50) |i| {
         var other = try randomCells(a, n, 2 + i, r);
         defer other.deinit(a);
-        worst = @max(worst, @abs(measure(&w, other, c.values, c.variance, 20, 100 + i).z()));
+        worst = @max(worst, @abs(measure(&w, other, c.values, c.variance).z()));
     }
     try testing.expect(worst < 4.5);
+}
+
+test "few, very uneven cells: pure noise stays inside chance (the case 20 random draws got wrong)" {
+    const a = testing.allocator;
+    const n = 4000;
+    var prng: std.Random.DefaultPrng = .init(5);
+    const r = prng.random();
+    // A yes/no column true for 3% of rows (like VIP), and a few rows with no value.
+    const cell = try a.alloc(i32, n);
+    defer a.free(cell);
+    for (cell, 0..) |*k, i| k.* = if (i % 50 == 0) -1 else if (i % 33 == 0) 1 else 0;
+    var w = try Work.init(a, 2);
+    defer w.deinit(a);
+    const v = try a.alloc(f64, n);
+    defer a.free(v);
+    var worst: f64 = 0;
+    for (0..200) |_| {
+        // Leftover-like values: skewed, not normal.
+        for (v) |*x| x.* = if (r.float(f64) < 0.2) 0.8 else -0.2;
+        const c = try centred(a, v);
+        defer a.free(c.values);
+        worst = @max(worst, @abs(measure(&w, .{ .cell = cell, .cells = 2 }, c.values, c.variance).z()));
+    }
+    // 200 tries: a normal score would rarely pass 3.5.
+    try testing.expect(worst < 4.0);
+    // And a real difference between the two cells is still seen.
+    for (v, cell) |*x, k| x.* = (if (r.float(f64) < 0.2) @as(f64, 0.8) else -0.2) + (if (k == 1) @as(f64, 0.3) else 0);
+    const c = try centred(a, v);
+    defer a.free(c.values);
+    try testing.expect(measure(&w, .{ .cell = cell, .cells = 2 }, c.values, c.variance).z() > 6);
 }
 
 test "cells: error rate and mean leftover per cell" {

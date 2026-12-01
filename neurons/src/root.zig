@@ -28,6 +28,7 @@ pub const checkable = @import("checkable.zig");
 pub const volumes = @import("volumes.zig");
 pub const timestack = @import("timestack.zig");
 pub const errors = @import("errors.zig");
+pub const errors_records = @import("errors_records.zig");
 pub const assemble = @import("assemble.zig");
 pub const conv = @import("conv.zig");
 pub const runner = @import("runner.zig");

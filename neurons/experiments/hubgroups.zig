@@ -571,6 +571,9 @@ pub fn main(init: std.process.Init) !void {
     var drop: std.ArrayList([]const u8) = .empty;
     var key_specs: std.ArrayList([]const u8) = .empty;
     var only: ?Mode = null;
+    // After each record: where it is wrong (src/errors_records.zig), printed after the table.
+    var errors_on = true;
+    var wrong_lines: std.Io.Writer.Allocating = .init(arena);
     var bad = args.len < 4;
     if (!bad) for (args[3..]) |a| {
         if (std.mem.eql(u8, a, "dry")) {
@@ -604,12 +607,15 @@ pub fn main(init: std.process.Init) !void {
             test_path = a["submit=".len..];
         } else if (std.mem.startsWith(u8, a, "out=")) {
             out_path = a["out=".len..];
+        } else if (std.mem.eql(u8, a, "errors=off")) {
+            errors_on = false;
         } else bad = true;
     };
     if (bad or (runs == null and test_path == null) or (test_path != null and out_path == null)) {
         try out.print(
             \\usage: hubgroups TABLE.csv LABEL runs=DIR [arch=one|deep_first|deep_all] [dry]
             \\         [key=COLUMN[/STOP]]... [only=features|fates] [fold_seed=N] [drop=COLUMN]...
+            \\         [errors=off]   (after each record: where it is wrong, one line + errors.csv)
             \\         (keys: rows with the same COLUMN text, cut at STOP, form a group; none named:
             \\          Titanic's Ticket, Name/, and Cabin. Always also no group, and random groups
             \\          with the first key's sizes)
@@ -719,6 +725,10 @@ pub fn main(init: std.process.Init) !void {
                 try rec.putf("score.in_group", "{d}", .{sg});
                 try rec.putf("score.alone", "{d}", .{sa});
                 try rec.finish(.{ .label = args[2], .model = try arena.print("group hub: {s}, {t}", .{ key_label, mode }), .metric = "accuracy", .score = share, .sample = "out", .rows = frame.n_rows });
+                if (errors_on) {
+                    try wrong_lines.writer.print("- {s}, {t}, start {d}: ", .{ key_label, mode, start + 1 });
+                    try zn.errors_records.afterRecord(gpa, io, &wrong_lines.writer, rec.path);
+                }
                 const fsd = meanSd(&s.fold)[1];
                 mean += share / @as(f64, @floatFromInt(n_starts));
                 mg += sg / @as(f64, @floatFromInt(n_starts));
@@ -729,6 +739,10 @@ pub fn main(init: std.process.Init) !void {
             try out.print("| {s} | {s} | {d} | {d:.2}% | {d:.2}% | {d:.2}% | {d:.1} |\n", .{ key_label, if (mode == .fates) "features and fates" else "features", in_group, 100 * mean, 100 * mg, 100 * ma, secs });
             try out.flush();
         }
+    }
+    if (wrong_lines.written().len > 0) {
+        try out.print("\n## Where it is wrong, per record (src/errors_records.zig; errors.csv in each)\n\n{s}", .{wrong_lines.written()});
+        try out.flush();
     }
     if (dry) return;
     // One history per network: `one` keeps the first file's name.

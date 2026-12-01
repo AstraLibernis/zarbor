@@ -182,6 +182,8 @@ pub fn main(init: std.process.Init) !void {
     var drop: std.ArrayList([]const u8) = .empty;
     var bins: ?u32 = null;
     var fourier: ?u32 = null;
+    // After each record: where it is wrong (src/errors_records.zig), one line and errors.csv.
+    var errors_on = true;
     var bad = args.len < 3;
     if (!bad) for (args[3..]) |a| {
         if (std.mem.eql(u8, a, "dry")) {
@@ -205,11 +207,14 @@ pub fn main(init: std.process.Init) !void {
                 bad = true;
                 continue;
             };
+        } else if (std.mem.eql(u8, a, "errors=off")) {
+            errors_on = false;
         } else bad = true;
     };
     if (bad) {
         try out.print(
             \\usage: tablecv TABLE.csv LABEL [dry] [runs=DIR|off] [fold_seed=N] [drop=COLUMN]...
+            \\         [errors=off]   (after each record: where it is wrong, one line + errors.csv)
             \\         [bins=N] [fourier=N]   (either: one setup, text columns over 255 values left
             \\                                 out, numbers also in N bins, F Fourier bands)
             \\
@@ -291,6 +296,7 @@ pub fn main(init: std.process.Init) !void {
                 try r.putf("score.train", "{d}", .{s.trainShare()});
                 try r.finish(.{ .label = args[2], .model = "network", .metric = "accuracy", .score = s.share(), .sample = "out", .rows = frame.n_rows });
                 try out.print("record {s}\n", .{r.path});
+                if (errors_on) try zn.errors_records.afterRecord(gpa, io, out, r.path);
             }
             const took = @as(f64, @floatFromInt(t0.durationTo(std.Io.Clock.awake.now(io)).toNanoseconds())) / 1e9;
             lo = @min(lo, s.share());

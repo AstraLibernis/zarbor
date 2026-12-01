@@ -503,7 +503,7 @@ Only out-of-fold rows: on training rows the mistakes are memorised away.
 | --- | --- | --- | --- |
 | X1 | `src/errors.zig` (std only): keys per row from columns, pairs, named keys; both measures with random controls; cells of a pair for a heatmap | tests: a weak spot planted in noise is found; pure noise gives no z above 4 over many groupings; exact sums on a small hand example | done 2026-12-01: 5 tests (planted groups of 4, correlation ~0.2: z > 6; 50 unrelated groupings: all |z| < 4.5); the bin test caught an empty first cell when most values tie at the minimum (spending columns), fixed |
 | X2 | `zneuro errors RECORD...`: reads run records (their predictions and the data file they name), merges fold seeds, ranks groupings by the lowest z over the records with the size beside it, writes `errors.csv` | reproduces the prototypes: Titanic Ticket on top; Spaceship CabinNum x Side on top for the plain net, nothing solid for Fourier 4 | done 2026-12-01, below |
-| X3 | Always on: `tablecv` and `hubgroups` write `errors.csv` into each record and print the top 5; `--no-errors` off | a normal run shows its weak spots with no extra command | |
+| X3 | Always on: `tablecv` and `hubgroups` write `errors.csv` into each record and print the top 5; `--no-errors` off | a normal run shows its weak spots with no extra command | done 2026-12-01, below |
 | X4 | Heatmap page from `errors.csv` (column x column, how much worse than average) | owner reads it | |
 
 Not in scope: mixings beyond pairs; acting on the findings (the owner
@@ -532,6 +532,32 @@ same fold seed are averaged; a zarbor `--repeats` record splits by fold.
   also by Ticket and by Cabin.
 - Size is a ratio to the variance over all rows, not a bounded
   correlation: small cells can exceed 1 (Titanic Sex x Cabin, 39 pairs).
+
+X3 (`src/errors_records.zig`: the report as a library; `afterRecord`
+called by `tablecv` and `hubgroups` after each record, `errors=off` to
+skip; one line per record, `errors.csv` in the record). Three changes
+found on the way:
+- **Chance bar**: the same groupings on leftovers shuffled across rows
+  (5 times); the best z any grouping reaches there. 1.3 with three fold
+  seeds (lowest over seeds), 3.4-4.1 with one.
+- **z from the F test**: with one fold seed the bar first came out at
+  12.7. The random-grouping control (20 draws) gave inflated z for
+  groupings of few, very uneven cells (VIP: 97% in one): the statistic
+  is skewed there and 20 draws misjudge its spread; the minimum over
+  three seeds had hidden it. Replaced by the one-way analysis of
+  variance over the cells (rows in no cell one more cell), F as a normal
+  score (Paulson). Steadier (CabinNum x Side 9.5, 9.5, 9.2 where the
+  draws gave 44, 25, 20), no random draws, 17x faster (0.14 s). Test:
+  two cells 97/3 under skewed noise, 200 tries, all |z| < 4.
+- **Explains** (how useful, beside z for how sure): the share of the
+  error a row's cell-mates could account for, (m - 1) r^2 / (1 + (m - 2) r)
+  per row. Above the bar, groupings rank by it. Titanic Sex x Ticket
+  10.8%, Ticket 7.7%; Spaceship plain net cabin / booking order 1.1-1.4%;
+  after Fourier 4 the groupings above chance explain 0.1%: real, useless.
+- The hub check in numbers (Titanic, `hubgroups` 300-step trial): Sex x
+  Ticket explains 10.7% with no hub, **3.0%** with the ticket hub, 10.9%
+  with the random-groups hub. The tool sees the hub absorb the blind
+  spot it pointed at.
 
 ## Shapes on a table (2026-12-01)
 
