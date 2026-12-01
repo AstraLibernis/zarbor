@@ -124,6 +124,31 @@ identical; nothing changes behaviour.
 | F4 | neurons inside (the audit of 2026-12-01: harness, keys, folders, cycles, CLI per command) | identical scores; no import cycles |
 | F5 | the family CLI (D2), one README, one PLAN (D7), version (D8); the zneuro and zscour GitHub repositories archived with a pointer (owner confirms) | every command reachable from the top README |
 
+## How F2 has to be done (worked out 2026-12-01, after F1)
+
+A Zig source file can belong to only one module. So a base file cannot stay a plain
+`@import("pool.zig")` inside the `zarbor` module and also be the `pool` module: every file
+that imports it by path must import it by module name instead (`@import("pool")`), and
+`root.zig` re-exports it (`pub const pool = @import("pool")`) so `zarbor.pool` keeps working
+for zvklab and any old caller. Who imports what today (inside the root package):
+
+| Base file | Imported by path from | Used by neurons / audit through `zarbor.` |
+| --- | --- | --- |
+| `pool.zig` | 33 files (most of the tree engine, 20 tests) | `pool.Pool` (audit, neurons `table.zig`) |
+| `csv.zig` (+ zsift) | 13 files | `csv.Frame`, `ColumnKind`, `readCsv`, `readCsvHinted` (neurons) |
+| `metric.zig` | 18 files | `metric.auc` (audit) |
+| `cv.zig` (`assignFolds` only) | 10 files | `cv.assignFolds` (neurons) |
+| `record.zig` | 3 files | `record` (neurons runrec) |
+| `inspect.zig` | 3 files | `inspect` (neurons runrec) |
+| `radix.zig` | 4 files (D3 decides) | none |
+
+Order inside F2, one base module per commit, each ending with root tests, golden 72/72 and
+the neurons and audit checks of F1 identical: `inspect` (3 importers, no imports: the
+smallest, proves the pattern), `record`, `pool`, `csv` (with zsift, and audit's copy of zsift
+deleted), `folds` (out of `cv.zig`), `metric` (D4: out of the objective enum, so it imports
+only std), then `errors` and `errmap` from neurons, then the bins of duplicate #3. A build
+step lists each base module's imports and fails on anything but std and base.
+
 ## Appendix: every file
 
 Destination and action for each of the 168 Zig files. "Stays" means it stays with its
