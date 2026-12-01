@@ -369,7 +369,7 @@ table holds the status only.
 
 | # | What (detail in the map) | Status |
 | --- | --- | --- |
-| F0 | The map; the owner's decisions D1-D4 | map written 2026-12-01; decisions open |
+| F0 | The map; the owner's decisions D1-D4 | done 2026-12-01: zscour relicensed to LGPL (D1), one binary per part with one argument style (D2), pool and sort by measurement (D3), metrics into base (D4); D5-D9 wait |
 | F1 | zneuro into `neurons/`, zscour into `audit/`, with their history | |
 | F2 | base modules; the duplicates removed | |
 | F3 | compare | |

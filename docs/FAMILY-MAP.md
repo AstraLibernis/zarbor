@@ -55,7 +55,7 @@ keeps exporting the module `zarbor` so a later bump still works.
 | base | `src/base/` | the root package, each module exported by name | std; `csv` uses `pool` | LGPL-3.0+ |
 | trees | `src/` (as today) | the root package, module `zarbor` | base | LGPL-3.0+ |
 | neurons | `neurons/` | its own `build.zig`, `build.zig.zon` | root (path `..`), zstrata | LGPL-3.0+ |
-| audit | `audit/` | its own package | root (path `..`), zstrata | GPL-3.0+ unless relicensed (decision D1) |
+| audit | `audit/` | its own package | root (path `..`), zstrata | LGPL-3.0+ (relicensed from GPL, D1) |
 | compare | `compare/` | its own package | root, neurons, (audit) | LGPL-3.0+ |
 
 The root never depends on neurons, audit or compare: building trees fetches no GPU stack and
@@ -93,12 +93,12 @@ no zstrata.
 
 ## Open decisions for the owner
 
-| # | Decision | Options | Proposed |
+| # | Decision | Options | Proposed / **decided** |
 | --- | --- | --- | --- |
-| D1 | zscour's licence | keep GPL-3.0+ (then audit stays its own package and nothing of it can go into base; the binning of #3 could not come from zscour) or relicense to LGPL-3.0+ like the rest | relicense: one licence for the repository |
-| D2 | Command line | one `zarbor` binary with parts as subcommands (`zarbor audit`, `zarbor neurons train`, `zarbor compare`, `zarbor errors`), or a binary per part as today; and one argument syntax | one binary, `--key=value` (zarbor's, the largest user base), old names kept as aliases for a while |
-| D3 | Pool and sorts | zarbor's own `pool.zig` and `radix.zig`, or zstrata's for every part | measure both on the same job, keep the faster; until then both |
-| D4 | Metrics in base | move AUC, accuracy, log loss out of the objective enum into base/metric, or leave in trees | move: audit and neurons use them |
+| D1 | zscour's licence | keep GPL-3.0+ (then audit stays its own package and nothing of it can go into base; the binning of #3 could not come from zscour) or relicense to LGPL-3.0+ like the rest | **decided 2026-12-01: relicense zscour to LGPL-3.0-or-later**; one licence for the repository (done in F1, SPDX headers and COPYING) |
+| D2 | Command line | one `zarbor` binary with parts as subcommands, or a binary per part as today; and one argument syntax | **decided 2026-12-01: one binary per part** (`zarbor` for trees, and binaries for neurons, audit, compare), **sharing one argument style**; proposed `--key=value` (zarbor's), the owner may say otherwise before F5 |
+| D3 | Pool and sorts | zarbor's own `pool.zig` and `radix.zig`, or zstrata's for every part | **decided 2026-12-01: measure both on the same jobs, keep the faster** for every part; both stay until measured |
+| D4 | Metrics in base | move AUC, accuracy, log loss out of the objective enum into base/metric, or leave in trees | **decided 2026-12-01: move into base** (`base/metric`), used by trees, neurons, audit and compare |
 | D5 | Test layout | one convention for all, or each part keeps its own | each keeps its own for now; decide when a part is next rewritten |
 | D6 | audit's folds | base/folds, or keep its 4 lookup folds | read signal.zig first; likely base/folds with k = 4 |
 | D7 | Plans | one family PLAN, or one per part plus a family index | one family PLAN, old ones in docs/archive |
