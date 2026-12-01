@@ -430,6 +430,33 @@ on:
 - `tablecv` gained `bins=`, `fourier=` and the own-training-rows score
   (`score.train` in the record).
 
+Leftover screen after E2 (owner: "So hubs won't increase this anymore?
+... Run that check"). Scratch Python, not in the repository (a Zig tool if
+the method is kept): the correlation of out-of-fold errors (answer minus
+chance) between pairs in one group, against 20 random groupings of the
+same sizes; z = how many control spreads above.
+
+| Table, network | Grouping | Errors move together | z |
+| --- | --- | ---: | ---: |
+| Titanic, no group (counter-test) | Ticket | **0.392** | **7.3** |
+| | Surname | 0.171 | 3.1 |
+| | Cabin (71 pairs) | -0.171 | -1.5 |
+| | Pclass + Sex + Embarked | -0.002 | -0.5 |
+| Spaceship, Fourier 4 (seeds 1-3) | Cabin (same cabin) | 0.032-0.033 | 1.7-1.8 |
+| | Group (PassengerId) | 0.023-0.027 | 1.3-1.7 |
+| | Cabin block of 5 | 0.013 | 1.4-1.5 |
+| | Cabin block of 20 | 0.000-0.002 | -0.2-0.3 |
+| | Surname, booking order, planet + destination + sleep | ~0 | < 1 |
+
+- The check agrees with the hub runs where hubs were tried: on Titanic it
+  ranks ticket, then surname, with cabin and plain column groupings at
+  nothing, as the hubs found (G3).
+- On Spaceship nothing is left: every grouping is under 2 control
+  spreads, and the largest is a tenth of Titanic's ticket. No hub on
+  these groupings can add more than noise here.
+- Use: run the screen before building a hub on a new table; a hub is
+  worth trying only for a grouping well above its random control.
+
 ## Shapes on a table (2026-12-01)
 
 Owner: "test all of the different shapes and 3d and all that stuff (if
