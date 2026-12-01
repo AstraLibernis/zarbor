@@ -27,32 +27,8 @@ pub const usage =
     \\
 ;
 
-pub const Flags = struct {
-    runs: ?[]const u8 = null,
-    off: bool = false,
-    shap: bool = true,
-    shap_rows: usize = 5000,
-    perm: usize = 5,
-    id_col: ?[]const u8 = null,
-
-    /// True when `key` is a record flag, now taken.
-    pub fn take(f: *Flags, key: []const u8, val: []const u8) !bool {
-        if (std.mem.eql(u8, key, "runs")) {
-            f.runs = val;
-        } else if (std.mem.eql(u8, key, "no-record")) {
-            f.off = val.len == 0 or std.mem.eql(u8, val, "1") or std.mem.eql(u8, val, "true");
-        } else if (std.mem.eql(u8, key, "record-shap")) {
-            if (std.mem.eql(u8, val, "out")) f.shap = true else if (std.mem.eql(u8, val, "off")) f.shap = false else return error.BadRecordShap;
-        } else if (std.mem.eql(u8, key, "record-shap-rows")) {
-            f.shap_rows = try std.fmt.parseInt(usize, val, 10);
-        } else if (std.mem.eql(u8, key, "record-perm")) {
-            f.perm = try std.fmt.parseInt(usize, val, 10);
-        } else if (std.mem.eql(u8, key, "id-col")) {
-            f.id_col = val;
-        } else return false;
-        return true;
-    }
-};
+pub const Flags = record.Flags;
+pub const Ids = record.Ids;
 
 /// Start a record, or null under `--no-record`. `skip` is the number of words between the
 /// program name and the arguments (1 for a subcommand such as `cv`).
@@ -72,13 +48,8 @@ pub fn begin(
     const from = @min(all.len, 1 + skip);
     const args = try arena.alloc([]const u8, all.len - from);
     for (args, all[from..]) |*d, s| d.* = s;
-    const root = f.runs orelse blk: {
-        const sp = save_path orelse break :blk "runs";
-        const dir = std.Io.Dir.path.dirname(sp) orelse break :blk "runs";
-        break :blk try std.Io.Dir.path.join(arena, &.{ dir, "runs" });
-    };
     return try record.Run.begin(gpa, io, .{
-        .root = root,
+        .root = try f.root(arena, save_path),
         .tool = tool,
         .args = args,
         .data_path = data_path,
@@ -105,43 +76,6 @@ pub const FoldRecorder = struct {
         var b = try m.toBundle(fr.gpa, try data.Schema.fromDataset(fr.gpa, fr.full));
         defer zarbor.fitted.Fitted.releaseBundle(&b);
         try fr.col.add(&b, valid, rows, fr.base + fold, fr.ids);
-    }
-};
-
-/// One text per row of the data file, from `--id-col`; empty without one.
-pub const Ids = struct {
-    gpa: Allocator,
-    vals: [][]u8 = &.{},
-
-    pub fn from(gpa: Allocator, frame: *const data.Frame, name: ?[]const u8) !Ids {
-        const n = name orelse return .{ .gpa = gpa };
-        const c = frame.columnIndex(n) orelse return error.IdColumnNotFound;
-        const vals = try gpa.alloc([]u8, frame.n_rows);
-        var made: usize = 0;
-        errdefer {
-            for (vals[0..made]) |v| gpa.free(v);
-            gpa.free(vals);
-        }
-        for (vals, 0..) |*v, r| {
-            const x = frame.values[c][r];
-            v.* = if (std.math.isNan(x))
-                try gpa.dupe(u8, "")
-            else if (frame.kinds[c] == .categorical)
-                try gpa.dupe(u8, frame.levels[c][@intFromFloat(x)]) // zsnag:ok: a categorical value is its level's index
-            else
-                try gpa.print("{d}", .{x});
-            made += 1;
-        }
-        return .{ .gpa = gpa, .vals = vals };
-    }
-
-    pub fn deinit(ids: *Ids) void {
-        for (ids.vals) |v| ids.gpa.free(v);
-        ids.gpa.free(ids.vals);
-    }
-
-    pub fn get(ids: *const Ids, row: usize) []const u8 {
-        return if (row < ids.vals.len) ids.vals[row] else "";
     }
 };
 

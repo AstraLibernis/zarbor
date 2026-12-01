@@ -90,3 +90,20 @@ test "two runs: two folders, two index lines, quoted cells" {
     try std.testing.expect(std.mem.find(u8, kv, ",arg.label,y\n") != null);
     try std.testing.expect(std.mem.find(u8, kv, ",seconds,") != null);
 }
+
+test "flags: taken by key, in either style; bad values refused; root beside the model" {
+    var f: record.Flags = .{};
+    try std.testing.expect(try f.take("record-weights", "all"));
+    try std.testing.expectEqual(record.Flags.Weights.all, f.weights);
+    try std.testing.expect(try f.take("no-record", ""));
+    try std.testing.expect(f.off);
+    try std.testing.expect(!try f.take("label", "y"));
+    try std.testing.expectError(error.BadRecordWeights, f.take("record-weights", "some"));
+    try std.testing.expectError(error.BadRecordShapSamples, f.take("record-shap-samples", "0"));
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqualStrings("runs", try (record.Flags{}).root(a, null));
+    try std.testing.expectEqualStrings("out/runs", try (record.Flags{}).root(a, "out/m.zm"));
+    try std.testing.expectEqualStrings("elsewhere", try (record.Flags{ .runs = "elsewhere" }).root(a, "out/m.zm"));
+}
