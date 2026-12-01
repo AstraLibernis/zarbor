@@ -10,7 +10,8 @@ const zneuro = @import("zneuro");
 
 pub const usage =
     \\usage: zneuro errors RECORD_DIR... [table=FILE] [key=COLUMN[/STOP]]... [skip=COLUMN]...
-    \\                     [bins=8] [nulls=5] [top=10] [out=FILE.csv]
+    \\                     [bins=8] [nulls=5] [top=10] [out=FILE.csv] [page=FILE.html]
+    \\  page=FILE.html: a heatmap page (every column against every other, click for the cells)
     \\  Where a model is wrong: its out-of-fold mistakes grouped by every column, every pair of
     \\  columns (numbers in BINS equal-count bins) and each named key (rows with the same text,
     \\  cut before STOP: key=Name/, is a surname). Two measures, each with z (how sure: the
@@ -41,6 +42,8 @@ pub fn run(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]const 
             try skips.append(arena, a["skip=".len..]);
         } else if (std.mem.startsWith(u8, a, "out=")) {
             opt.out_path = a["out=".len..];
+        } else if (std.mem.startsWith(u8, a, "page=")) {
+            opt.page_path = a["page=".len..];
         } else if (std.mem.startsWith(u8, a, "bins=")) {
             opt.bins = try std.fmt.parseInt(u32, a["bins=".len..], 10);
         } else if (std.mem.startsWith(u8, a, "nulls=")) {

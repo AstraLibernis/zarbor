@@ -36,6 +36,8 @@ pub const Options = struct {
     out_path: ?[]const u8 = null,
     /// One line instead of the tables.
     brief: bool = false,
+    /// A heatmap page (src/errors_page.html with this run's numbers in it).
+    page_path: ?[]const u8 = null,
 };
 
 /// The best grouping of each measure and the chance bar.
@@ -58,6 +60,13 @@ const Grouping = struct {
     keys: errs.Keys,
     together: []errs.Measure,
     bunching: []errs.Measure,
+    /// The single groupings it crosses (both the same for a single one).
+    a: u32 = 0,
+    b: u32 = 0,
+    /// A single grouping's column, whether it is a number column, and a key's text stop.
+    col: usize = 0,
+    numeric: bool = false,
+    stop: ?u8 = null,
 
     fn minZ(ms: []const errs.Measure) f64 {
         var m: f64 = std.math.inf(f64);
@@ -167,6 +176,11 @@ pub fn report(gpa: Allocator, arena: Allocator, io: std.Io, out: *std.Io.Writer,
     const wrong_raw = try arena.alloc(f64, n);
     const left_raw = try arena.alloc(f64, n);
     const accuracy = try arena.alloc(f64, ns);
+    // Per row, averaged over the sets, not centred: for the page's cells.
+    const avg_left = try arena.alloc(f64, n);
+    const avg_wrong = try arena.alloc(f64, n);
+    @memset(avg_left, 0);
+    @memset(avg_wrong, 0);
     for (sets.items, 0..) |s, si| {
         var right: usize = 0;
         for (0..n) |r| {
@@ -179,6 +193,8 @@ pub fn report(gpa: Allocator, arena: Allocator, io: std.Io, out: *std.Io.Writer,
             // every model shows; the surprise bunches only where it is confident and wrong.
             wrong_raw[r] = (if (ok) @as(f64, 0) else 1) - @min(chance, 1 - chance);
             right += @intFromBool(ok);
+            avg_left[r] += left_raw[r] / @as(f64, @floatFromInt(ns));
+            avg_wrong[r] += wrong_raw[r] / @as(f64, @floatFromInt(ns));
         }
         accuracy[si] = @as(f64, @floatFromInt(right)) / @as(f64, @floatFromInt(n));
         const wc = try errs.centred(arena, wrong_raw);
@@ -193,8 +209,10 @@ pub fn report(gpa: Allocator, arena: Allocator, io: std.Io, out: *std.Io.Writer,
     var singles: std.ArrayList(Grouping) = .empty;
     for (frame.names, 0..) |name, c| {
         if (std.mem.eql(u8, name, label.?) or contains(opt.skips, name)) continue;
-        const keys = if (frame.kinds[c] == .categorical) try errs.levelKeys(arena, frame.values[c]) else try errs.numberKeys(arena, frame.values[c], opt.bins);
-        try singles.append(arena, .{ .name = name, .keys = keys, .together = &.{}, .bunching = &.{} });
+        const numeric = frame.kinds[c] != .categorical;
+        const keys = if (!numeric) try errs.levelKeys(arena, frame.values[c]) else try errs.numberKeys(arena, frame.values[c], opt.bins);
+        const i: u32 = @intCast(singles.items.len);
+        try singles.append(arena, .{ .name = name, .keys = keys, .together = &.{}, .bunching = &.{}, .a = i, .b = i, .col = c, .numeric = numeric });
     }
     for (opt.keys) |spec| {
         const slash = std.mem.findScalar(u8, spec, '/');
@@ -204,12 +222,13 @@ pub fn report(gpa: Allocator, arena: Allocator, io: std.Io, out: *std.Io.Writer,
         if (frame.kinds[c] != .categorical) return error.KeyIsNotText;
         const texts = try arena.alloc(?[]const u8, n);
         for (texts, 0..) |*t, r| t.* = text(&frame, c, r);
-        try singles.append(arena, .{ .name = try arena.print("key {s}", .{spec}), .keys = try errs.textKeys(arena, texts, stop), .together = &.{}, .bunching = &.{} });
+        const i: u32 = @intCast(singles.items.len);
+        try singles.append(arena, .{ .name = try arena.print("key {s}", .{spec}), .keys = try errs.textKeys(arena, texts, stop), .together = &.{}, .bunching = &.{}, .a = i, .b = i, .col = c, .stop = stop });
     }
     var all: std.ArrayList(Grouping) = .empty;
     try all.appendSlice(arena, singles.items);
-    for (singles.items, 0..) |a, i| for (singles.items[i + 1 ..]) |b| {
-        try all.append(arena, .{ .name = try arena.print("{s} x {s}", .{ a.name, b.name }), .keys = try errs.pairKeys(arena, a.keys, b.keys), .together = &.{}, .bunching = &.{} });
+    for (singles.items, 0..) |a, i| for (singles.items[i + 1 ..], i + 1..) |b, j| {
+        try all.append(arena, .{ .name = try arena.print("{s} x {s}", .{ a.name, b.name }), .keys = try errs.pairKeys(arena, a.keys, b.keys), .together = &.{}, .bunching = &.{}, .a = @intCast(i), .b = @intCast(j) });
     };
 
     var most: usize = 1;
@@ -298,7 +317,197 @@ pub fn report(gpa: Allocator, arena: Allocator, io: std.Io, out: *std.Io.Writer,
         try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = buf.written() });
         if (!opt.brief) try out.print("wrote {s}\n", .{path});
     }
+    if (opt.page_path) |path| {
+        const seeds = try arena.alloc(u64, ns);
+        for (seeds, sets.items) |*s, set| s.* = set.seed;
+        try writePage(arena, io, path, .{
+            .table = opt.table_path orelse data_path.?,
+            .label = label.?,
+            .rows = n,
+            .records = dirs.len,
+            .seeds = seeds,
+            .accuracy = accuracy,
+            .bar = bar,
+            .nulls = opt.nulls,
+            .bins = opt.bins,
+        }, &frame, singles.items, all.items, avg_left, avg_wrong);
+        if (!opt.brief) try out.print("wrote {s}\n", .{path});
+    }
     return summary;
+}
+
+const page_template = @embedFile("errors_page.html");
+
+const PageMeta = struct {
+    table: []const u8,
+    label: []const u8,
+    rows: usize,
+    records: usize,
+    seeds: []const u64,
+    accuracy: []const f64,
+    bar: f64,
+    nulls: u32,
+    bins: u32,
+};
+
+/// Cells kept per grouping on the page: all of them up to this many, else the most telling.
+const page_cells_all = 400;
+const page_cells_top = 40;
+
+/// The heatmap page: `src/errors_page.html` with this run's numbers put in as JSON.
+fn writePage(arena: Allocator, io: std.Io, path: []const u8, meta: PageMeta, frame: *const tb.Frame, singles: []const Grouping, all: []const Grouping, avg_left: []const f64, avg_wrong: []const f64) !void {
+    var j: std.Io.Writer.Allocating = .init(arena);
+    const w = &j.writer;
+    try w.writeAll("{\"table\":");
+    try jsonString(w, meta.table);
+    try w.writeAll(",\"label\":");
+    try jsonString(w, meta.label);
+    try w.print(",\"rows\":{d},\"records\":{d},\"bar\":{d:.3},\"nulls\":{d},\"bins\":{d},\"seeds\":[", .{ meta.rows, meta.records, finite(meta.bar), meta.nulls, meta.bins });
+    for (meta.seeds, 0..) |s, i| try w.print("{s}{d}", .{ if (i == 0) "" else ",", s });
+    try w.writeAll("],\"accuracy\":[");
+    for (meta.accuracy, 0..) |a, i| try w.print("{s}{d:.4}", .{ if (i == 0) "" else ",", a });
+    try w.writeAll("],\"cols\":[");
+    for (singles, 0..) |g, gi| {
+        if (gi > 0) try w.writeByte(',');
+        try w.writeAll("{\"name\":");
+        try jsonString(w, g.name);
+        try w.print(",\"numeric\":{},\"labels\":[", .{g.numeric});
+        const labels = try singleLabels(arena, frame, g);
+        for (labels, 0..) |l, li| {
+            if (li > 0) try w.writeByte(',');
+            try jsonString(w, l);
+        }
+        try w.writeAll("]}");
+    }
+    try w.writeAll("],\"groups\":[");
+    for (all, 0..) |g, gi| {
+        if (gi > 0) try w.writeByte(',');
+        try w.writeAll("{\"name\":");
+        try jsonString(w, g.name);
+        try w.print(",\"a\":{d},\"b\":{d},\"cells\":{d}", .{ g.a, g.b, g.keys.cells });
+        for ([_]Which{ .together, .bunching }, [_][]const u8{ "t", "u" }) |which, tag| {
+            const ms = g.of(which);
+            try w.print(",\"{s}\":{{\"e\":{d:.5},\"s\":{d:.4},\"z\":{d:.2},\"zs\":[", .{ tag, finite(Grouping.explained(ms)), finite(Grouping.mean(ms)), finite(Grouping.minZ(ms)) });
+            for (ms, 0..) |m, i| try w.print("{s}{d:.2}", .{ if (i == 0) "" else ",", finite(m.z()) });
+            try w.writeAll("]}");
+        }
+        try writeCells(arena, w, g, singles, avg_left, avg_wrong);
+        try w.writeByte('}');
+    }
+    try w.writeAll("]}");
+
+    // The page's title names the answer ("Survived error map"); the data goes in as JSON.
+    var title: std.Io.Writer.Allocating = .init(arena);
+    for (meta.label) |ch| switch (ch) {
+        '<' => try title.writer.writeAll("&lt;"),
+        '>' => try title.writer.writeAll("&gt;"),
+        '&' => try title.writer.writeAll("&amp;"),
+        else => try title.writer.writeByte(ch),
+    };
+    var page: std.Io.Writer.Allocating = .init(arena);
+    var rest: []const u8 = page_template;
+    for ([_][]const u8{ "__TITLE__", "__DATA__" }, [_][]const u8{ title.written(), j.written() }) |marker, value| {
+        const at = std.mem.find(u8, rest, marker) orelse return error.PageTemplateHasNoMarker;
+        try page.writer.writeAll(rest[0..at]);
+        try page.writer.writeAll(value);
+        rest = rest[at + marker.len ..];
+    }
+    try page.writer.writeAll(rest);
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = page.written() });
+}
+
+/// A grouping's cells as `[a cell, b cell, rows, mean leftover, mean surprise]`: every cell
+/// with rows when there are few, else the `page_cells_top` that differ most from 0 (weighted
+/// by the square root of their rows, so a lone row cannot top the list), with `"of"` saying
+/// how many there were.
+fn writeCells(arena: Allocator, w: *std.Io.Writer, g: Grouping, singles: []const Grouping, avg_left: []const f64, avg_wrong: []const f64) !void {
+    const cs = try errs.cells(arena, g.keys, avg_wrong, avg_left);
+    const first = try arena.alloc(i64, g.keys.cells);
+    @memset(first, -1);
+    for (g.keys.cell, 0..) |k, r| if (k >= 0 and first[@intCast(k)] < 0) {
+        first[@intCast(k)] = @intCast(r);
+    };
+    var keep: std.ArrayList(u32) = .empty;
+    for (cs, 0..) |c, i| if (c.rows > 0) try keep.append(arena, @intCast(i));
+    const total = keep.items.len;
+    if (total > page_cells_all) {
+        std.mem.sort(u32, keep.items, cs, struct {
+            fn gt(cells: []const errs.Cell, x: u32, y: u32) bool {
+                return weight(cells[x]) > weight(cells[y]);
+            }
+            fn weight(c: errs.Cell) f64 {
+                if (c.rows < 3) return 0;
+                return @abs(c.leftover) * @sqrt(@as(f64, @floatFromInt(c.rows)));
+            }
+        }.gt);
+        keep.shrinkRetainingCapacity(page_cells_top);
+    }
+    try w.print(",\"of\":{d},\"c\":[", .{total});
+    for (keep.items, 0..) |ci, i| {
+        const row: usize = @intCast(first[ci]);
+        const ka = singles[g.a].keys.cell[row];
+        const kb = singles[g.b].keys.cell[row];
+        const c = cs[ci];
+        try w.print("{s}[{d},{d},{d},{d:.4},{d:.4}]", .{ if (i == 0) "" else ",", ka, kb, c.rows, finite(c.leftover), finite(c.wrong) });
+    }
+    try w.writeByte(']');
+}
+
+/// Each cell's label: a number bin as its smallest to largest value, a text cell as its text.
+fn singleLabels(arena: Allocator, frame: *const tb.Frame, g: Grouping) ![][]const u8 {
+    const n = g.keys.cells;
+    const out = try arena.alloc([]const u8, n);
+    const first = try arena.alloc(i64, n);
+    const lo = try arena.alloc(f32, n);
+    const hi = try arena.alloc(f32, n);
+    @memset(first, -1);
+    @memset(lo, std.math.inf(f32));
+    @memset(hi, -std.math.inf(f32));
+    for (g.keys.cell, 0..) |k, r| if (k >= 0) {
+        const i: usize = @intCast(k);
+        if (first[i] < 0) first[i] = @intCast(r);
+        if (g.numeric) {
+            const v = frame.values[g.col][r];
+            lo[i] = @min(lo[i], v);
+            hi[i] = @max(hi[i], v);
+        }
+    };
+    for (out, 0..) |*o, i| {
+        if (first[i] < 0) {
+            o.* = "";
+        } else if (g.numeric) {
+            o.* = if (lo[i] == hi[i]) try number(arena, lo[i]) else try arena.print("{s} to {s}", .{ try number(arena, lo[i]), try number(arena, hi[i]) });
+        } else {
+            var t = text(frame, g.col, @intCast(first[i])) orelse "";
+            if (g.stop) |s| if (std.mem.findScalar(u8, t, s)) |at| {
+                t = t[0..at];
+            };
+            o.* = t;
+        }
+    }
+    return out;
+}
+
+fn number(arena: Allocator, v: f32) ![]const u8 {
+    if (@round(v) == v and @abs(v) < 1e9) return arena.print("{d}", .{@as(i64, @trunc(v))});
+    return arena.print("{d:.2}", .{v});
+}
+
+fn finite(x: f64) f64 {
+    return if (std.math.isFinite(x)) x else 0;
+}
+
+/// A JSON string; `<` written as < so the data cannot end the page's script element.
+fn jsonString(w: *std.Io.Writer, s: []const u8) !void {
+    try w.writeByte('"');
+    for (s) |ch| switch (ch) {
+        '"' => try w.writeAll("\\\""),
+        '\\' => try w.writeAll("\\\\"),
+        '<' => try w.writeAll("\\u003c"),
+        0...0x1f => try w.print("\\u{x:0>4}", .{ch}),
+        else => try w.writeByte(ch),
+    };
+    try w.writeByte('"');
 }
 
 /// After a cross-validated run's record is written: one line on where it is wrong, and every
