@@ -2,7 +2,7 @@
 // Copyright (C) 2026 AstraLibernis
 
 const std = @import("std");
-const Pool = @import("../pool.zig").Pool;
+const Pool = @import("pool").Pool;
 const zsift = @import("../vendor/zsift/csv.zig");
 const csv = @import("../csv.zig");
 const csv_profile = @import("../csv_profile.zig");

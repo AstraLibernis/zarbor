@@ -18,7 +18,7 @@ const hist = @import("../hist.zig");
 const forest = @import("../forest.zig");
 const linear = @import("../linear.zig");
 const tree = @import("../tree.zig");
-const Pool = @import("../pool.zig").Pool;
+const Pool = @import("pool").Pool;
 const metric = @import("../metric.zig");
 const goss = @import("../goss.zig");
 

@@ -12,7 +12,7 @@ const std = @import("std");
 const data = @import("../data.zig");
 const config = @import("../config.zig");
 const booster = @import("../booster.zig");
-const Pool = @import("../pool.zig").Pool;
+const Pool = @import("pool").Pool;
 
 const testing = std.testing;
 

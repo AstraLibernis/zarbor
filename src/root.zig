@@ -11,7 +11,8 @@ pub const data = @import("data.zig");
 pub const hist = @import("hist.zig");
 pub const split = @import("split.zig");
 pub const metric = @import("metric.zig");
-pub const pool = @import("pool.zig");
+/// Base module (router.zig `base`), re-exported so `zarbor.pool` keeps working.
+pub const pool = @import("pool");
 pub const prof = @import("prof.zig");
 pub const tree = @import("tree.zig");
 pub const booster = @import("booster.zig");

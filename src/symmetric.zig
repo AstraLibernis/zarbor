@@ -15,7 +15,7 @@ const data = @import("data.zig");
 const Dataset = data.Dataset;
 const hist = @import("hist.zig");
 const tree = @import("tree.zig");
-const Pool = @import("pool.zig").Pool;
+const Pool = @import("pool").Pool;
 const prof = @import("prof.zig");
 const Objective = @import("objective.zig").Objective;
 

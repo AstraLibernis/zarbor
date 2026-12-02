@@ -13,7 +13,7 @@ const metric = @import("../metric.zig");
 const cv = @import("../cv.zig");
 const forest = @import("../forest.zig");
 const model_mod = @import("../model.zig");
-const Pool = @import("../pool.zig").Pool;
+const Pool = @import("pool").Pool;
 const fromBins = @import("split_test.zig").fromBins;
 
 const testing = std.testing;

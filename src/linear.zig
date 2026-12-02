@@ -14,7 +14,7 @@
 //! coefficients. `--lin_solver=adam` keeps the first-order fitter.
 
 const std = @import("std");
-const Pool = @import("pool.zig").Pool;
+const Pool = @import("pool").Pool;
 const data = @import("data.zig");
 const Dataset = data.Dataset;
 const prof = @import("prof.zig");

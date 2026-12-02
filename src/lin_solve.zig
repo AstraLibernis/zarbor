@@ -4,7 +4,7 @@
 //! Fitting the linear model: the penalised objective, L-BFGS (OWL-QN under L1) and Adam.
 
 const std = @import("std");
-const Pool = @import("pool.zig").Pool;
+const Pool = @import("pool").Pool;
 const data = @import("data.zig");
 const Dataset = data.Dataset;
 const Objective = @import("objective.zig").Objective;

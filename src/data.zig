@@ -7,7 +7,7 @@
 //! finding uses bins; raw values only report thresholds.
 
 const std = @import("std");
-const Pool = @import("pool.zig").Pool;
+const Pool = @import("pool").Pool;
 
 /// `u16` so categoricals can exceed 255 levels (ZIP3, city, metro). Measured at
 /// parity with `u8` in the accumulation kernel (bound by the scattered histogram

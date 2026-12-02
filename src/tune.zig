@@ -22,7 +22,7 @@
 const std = @import("std");
 const config = @import("config.zig");
 const data = @import("data.zig");
-const pool_mod = @import("pool.zig");
+const pool_mod = @import("pool");
 const cv = @import("cv.zig");
 const metric = @import("metric.zig");
 

@@ -10,7 +10,7 @@ const data = @import("../data.zig");
 const cv = @import("../cv.zig");
 const config = @import("../config.zig");
 const Fitted = @import("../fitted.zig").Fitted;
-const Pool = @import("../pool.zig").Pool;
+const Pool = @import("pool").Pool;
 const fromBins = @import("split_test.zig").fromBins;
 
 const testing = std.testing;

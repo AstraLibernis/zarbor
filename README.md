@@ -135,7 +135,7 @@ Requires Zig 0.17.0.
 - Models: `booster.zig` (+ `goss.zig`), `forest.zig`, `linear.zig` (+ `lin_solve.zig`);
   `fitted.zig` puts them behind one interface, and `model.zig` is the file format.
 - Settings and evaluation: `config.zig`, `objective.zig`, `metric.zig`, `cv.zig`, `tune.zig`.
-- Runtime: `pool.zig` (thread pool), `prof.zig` (`--profile=1`).
+- Runtime: `base/pool.zig` (thread pool, a base module imported as `pool`), `prof.zig` (`--profile=1`).
 - Tests: `src/test/`; end to end, `test/golden/`. Benchmarks: `bench/` (Zig; `zig build tools`
   runs `bench/tools.zig`). The table above was measured by `zarbor/arena/arena.py` in the checks
   repository (`AstraLibernis/zchecks`, private); its recorded result is

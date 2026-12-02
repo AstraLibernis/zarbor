@@ -14,7 +14,7 @@ const tree = @import("tree.zig");
 const split = @import("split.zig");
 const model = @import("model.zig");
 const linear = @import("linear.zig");
-const Pool = @import("pool.zig").Pool;
+const Pool = @import("pool").Pool;
 const Dataset = data.Dataset;
 
 /// Which node statistic weights the paths a row does not take.

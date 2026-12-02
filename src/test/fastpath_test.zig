@@ -12,7 +12,7 @@ const split = @import("../split.zig");
 const tree = @import("../tree.zig");
 const config = @import("../config.zig");
 const booster = @import("../booster.zig");
-const Pool = @import("../pool.zig").Pool;
+const Pool = @import("pool").Pool;
 const fromBins = @import("split_test.zig").fromBins;
 
 const testing = std.testing;

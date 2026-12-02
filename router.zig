@@ -37,6 +37,7 @@ pub const Module = struct {
 /// F2 fills it one module at a time.
 pub const base = [_]Module{
     .{ .name = "inspect", .root = "src/base/inspect.zig", .what = "permutation importance and sampling SHAP for any model, asked only through its predictions" },
+    .{ .name = "pool", .root = "src/base/pool.zig", .what = "a persistent parallel-for thread pool (D3: measured against zstrata's before one is kept)" },
 };
 
 /// The parts of the family (docs/FAMILY-MAP.md "The family"). Base modules join in F2.

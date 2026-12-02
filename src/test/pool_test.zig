@@ -2,7 +2,7 @@
 // Copyright (C) 2026 AstraLibernis
 
 const std = @import("std");
-const pool_mod = @import("../pool.zig");
+const pool_mod = @import("pool");
 const Pool = pool_mod.Pool;
 const spin_budget = pool_mod.spin_budget;
 

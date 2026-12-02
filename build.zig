@@ -142,7 +142,7 @@ pub fn build(b: *std.Build) void {
     b.step("tools", "Benchmark glue: `zig build tools -- summarise|figure|grid|controls|solver-stress ...`").dependOn(&run_tools.step);
 
     // Standalone microbenchmarks, each answering one recorded question (see its header).
-    const pool_mod = b.createModule(.{ .root_source_file = b.path("src/pool.zig"), .target = target, .optimize = optimize });
+    const pool_mod = baseModule(b, "pool", target, optimize);
     const micro = [_]struct { step: []const u8, file: []const u8, desc: []const u8, libc: bool = false, pool: bool = false }{
         .{ .step = "bench-barrier", .file = "bench/barrier.zig", .desc = "What one parallel region costs", .pool = true },
         .{ .step = "bench-binshape", .file = "bench/binshape.zig", .desc = "Histogram bin shape at real feature widths" },
@@ -230,6 +230,15 @@ fn baseSet(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.O
     }
     base_sets.append(b.allocator, s) catch @panic("OOM");
     return s;
+}
+
+/// One base module (router.zig `base`) by name, from the shared set (no sanitizer).
+fn baseModule(b: *std.Build, name: []const u8, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) *std.Build.Module {
+    const s = baseSet(b, target, optimize, false);
+    for (router.base, s.mods) |m, bm| {
+        if (std.mem.eql(u8, m.name, name)) return bm;
+    }
+    std.debug.panic("router.zig has no base module {s}", .{name});
 }
 
 /// Makes every base module importable by name from `mod`.

@@ -11,7 +11,7 @@
 //! hundred accumulators, and f32 loses real precision over that many additions.
 
 const std = @import("std");
-const Pool = @import("pool.zig").Pool;
+const Pool = @import("pool").Pool;
 const data = @import("data.zig");
 const Dataset = data.Dataset;
 const prof = @import("prof.zig");

@@ -6,7 +6,7 @@
 const std = @import("std");
 const hist = @import("hist.zig");
 const booster = @import("booster.zig");
-const Pool = @import("pool.zig").Pool;
+const Pool = @import("pool").Pool;
 const GossRank = booster.GossRank;
 
 /// Buckets in one radix pass over a magnitude's bit pattern.

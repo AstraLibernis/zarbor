@@ -5,7 +5,7 @@
 //! in one place: here.
 
 const std = @import("std");
-const Pool = @import("pool.zig").Pool;
+const Pool = @import("pool").Pool;
 const data = @import("data.zig");
 const config = @import("config.zig");
 const booster = @import("booster.zig");

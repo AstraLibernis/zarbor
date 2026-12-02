@@ -202,8 +202,9 @@ for zvklab and any old caller. Who imports what today (inside the root package):
 
 Order inside F2, one base module per commit, each ending with root tests, golden 72/72 and
 the neurons and audit checks of F1 identical: `inspect` (3 importers, no imports: the
-smallest, proves the pattern), `record`, `pool`, `csv` (with zsift, and audit's copy of zsift
-deleted), `folds` (out of `cv.zig`), `metric` (D4: out of the objective enum, so it imports
+smallest, proves the pattern), `pool`, `csv` (with zsift, and audit's copy of zsift
+deleted), `record` (after csv: `record.Ids.from` takes a `csv.Frame`, and a base module uses
+only base modules before it; corrected 2026-12-01, the first order had record second), `folds` (out of `cv.zig`), `metric` (D4: out of the objective enum, so it imports
 only std), then `errors` and `errmap` from neurons, then the bins of duplicate #3. A build
 step lists each base module's imports and fails on anything but std and base.
 
