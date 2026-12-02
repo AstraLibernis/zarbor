@@ -222,9 +222,9 @@ pub fn report(gpa: Allocator, arena: Allocator, io: std.Io, out: *std.Io.Writer,
         try singles.append(arena, .{ .name = name, .keys = keys, .together = &.{}, .bunching = &.{}, .a = i, .b = i, .col = c, .numeric = numeric });
     }
     for (opt.keys) |spec| {
-        const slash = std.mem.findScalar(u8, spec, '/');
-        const col_name = spec[0 .. slash orelse spec.len];
-        const stop: ?u8 = if (slash) |s| (if (spec.len == s + 2) spec[s + 1] else return error.BadKey) else null;
+        const key = try errs.KeySpec.parse(spec);
+        const col_name = key.name;
+        const stop = key.stop;
         const c = frame.columnIndex(col_name) orelse return error.NoKeyColumn;
         if (frame.kinds[c] != .categorical) return error.KeyIsNotText;
         const texts = try arena.alloc(?[]const u8, n);

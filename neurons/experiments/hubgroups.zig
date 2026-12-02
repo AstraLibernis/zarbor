@@ -72,10 +72,9 @@ pub const Column = struct {
     stop: ?u8 = null,
 
     pub fn parse(spec: []const u8) error{BadKey}!Column {
-        const slash = std.mem.findScalar(u8, spec, '/') orelse
-            return if (spec.len == 0) error.BadKey else .{ .spec = spec, .name = spec };
-        if (slash == 0 or spec.len != slash + 2) return error.BadKey;
-        return .{ .spec = spec, .name = spec[0..slash], .stop = spec[slash + 1] };
+        const k = try zn.errors.KeySpec.parse(spec);
+        if (k.name.len == 0) return error.BadKey;
+        return .{ .spec = spec, .name = k.name, .stop = k.stop };
     }
 };
 
@@ -129,43 +128,29 @@ pub fn groupsOf(gpa: Allocator, f: *const tb.Frame, key: Key, seed: u64) ![]i32 
 fn idsByText(gpa: Allocator, f: *const tb.Frame, c: usize, g: []i32, stop: ?u8) !void {
     var ids: TextIds = .{};
     defer ids.deinit(gpa);
-    try ids.assign(gpa, f, c, g, stop);
+    try assignIds(&ids, gpa, f, c, g, stop);
 }
 
-/// Group ids by text, shared across frames: the same text in two files is one group.
-pub const TextIds = struct {
-    map: std.array_hash_map.String(i32) = .empty,
+/// Group ids by text, shared across frames: the same text in two files is one group (base errors).
+const TextIds = zn.errors.TextIds;
 
-    pub fn deinit(t: *TextIds, gpa: Allocator) void {
-        for (t.map.keys()) |k| gpa.free(k);
-        t.map.deinit(gpa);
+/// Each row's group id from column `c` of `f` (a number column's value written out as text);
+/// rows with a missing or empty field keep their -1.
+pub fn assignIds(ids: *TextIds, gpa: Allocator, f: *const tb.Frame, c: usize, g: []i32, stop: ?u8) !void {
+    // A number column has no text to cut ("0001_01" reads as 101): every row would be alone.
+    if (stop != null and f.kinds[c] != .categorical) return error.KeyCutOnNumberColumn;
+    var text_buf: [64]u8 = undefined;
+    for (g, 0..) |*out, r| {
+        const v = f.values[c][r];
+        if (std.math.isNan(v)) continue;
+        const text = zn.errors.cutAt(if (f.kinds[c] == .categorical)
+            f.levels[c][@intFromFloat(v)] // zsnag:ok: a categorical value is its level's index
+        else
+            try std.mem.print(&text_buf, "{d}", .{v}), stop);
+        if (text.len == 0) continue;
+        out.* = try ids.id(gpa, text);
     }
-
-    pub fn assign(t: *TextIds, gpa: Allocator, f: *const tb.Frame, c: usize, g: []i32, stop: ?u8) !void {
-        // A number column has no text to cut ("0001_01" reads as 101): every row would be alone.
-        if (stop != null and f.kinds[c] != .categorical) return error.KeyCutOnNumberColumn;
-        var text_buf: [64]u8 = undefined;
-        for (g, 0..) |*out, r| {
-            const v = f.values[c][r];
-            if (std.math.isNan(v)) continue;
-            var text: []const u8 = if (f.kinds[c] == .categorical)
-                f.levels[c][@intFromFloat(v)] // zsnag:ok: a categorical value is its level's index
-            else
-                try std.mem.print(&text_buf, "{d}", .{v});
-            if (stop) |s| if (std.mem.findScalar(u8, text, s)) |at| {
-                text = text[0..at];
-            };
-            if (text.len == 0) continue;
-            const e = try t.map.getOrPut(gpa, text);
-            if (!e.found_existing) {
-                // Own the key: `text` may be a buffer the next row overwrites.
-                e.key_ptr.* = try gpa.dupe(u8, text);
-                e.value_ptr.* = @intCast(t.map.count() - 1);
-            }
-            out.* = e.value_ptr.*;
-        }
-    }
-};
+}
 
 /// Each row's other group members, in row order, at most `max_cells - 1`. Caller frees with
 /// `freeMembers`.
@@ -493,8 +478,8 @@ fn submit(gpa: Allocator, io: std.Io, out: *std.Io.Writer, train_path: []const u
     @memset(g, -1);
     var ids: TextIds = .{};
     defer ids.deinit(gpa);
-    try ids.assign(gpa, &ftr, ftr.columnIndex("Ticket") orelse return error.NoGroupColumn, g[0..ntr], null);
-    try ids.assign(gpa, &fte, fte.columnIndex("Ticket") orelse return error.NoGroupColumn, g[ntr..], null);
+    try assignIds(&ids, gpa, &ftr, ftr.columnIndex("Ticket") orelse return error.NoGroupColumn, g[0..ntr], null);
+    try assignIds(&ids, gpa, &fte, fte.columnIndex("Ticket") orelse return error.NoGroupColumn, g[ntr..], null);
     const members = try membersOf(gpa, g);
     defer freeMembers(gpa, members);
     var linked: usize = 0;

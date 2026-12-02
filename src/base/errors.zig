@@ -85,28 +85,62 @@ fn orderF32(a: f32, b: f32) std.math.Order {
     return std.math.order(a, b);
 }
 
+/// A named key: `COLUMN`, or `COLUMN/STOP` for the column's text cut before the first STOP
+/// (`Name/,`: Titanic's surname). Used by the error map's `key=` and neurons' hubgroups.
+pub const KeySpec = struct {
+    name: []const u8,
+    stop: ?u8 = null,
+
+    /// Splits only: `error.BadKey` when a `/` is not followed by exactly one character. An
+    /// empty column name is left to the caller (each part reports it its own way).
+    pub fn parse(spec: []const u8) error{BadKey}!KeySpec {
+        const slash = std.mem.findScalar(u8, spec, '/') orelse return .{ .name = spec };
+        if (spec.len != slash + 2) return error.BadKey;
+        return .{ .name = spec[0..slash], .stop = spec[slash + 1] };
+    }
+};
+
+/// `text` cut before the first `stop`, when given and present.
+pub fn cutAt(text: []const u8, stop: ?u8) []const u8 {
+    if (stop) |s| if (std.mem.findScalar(u8, text, s)) |at| return text[0..at];
+    return text;
+}
+
+/// An id per distinct text, in order of first appearance. The texts are copied, so one set of
+/// ids can span several files (the same ticket in train and test is one group).
+pub const TextIds = struct {
+    map: std.array_hash_map.String(i32) = .empty,
+
+    pub fn deinit(t: *TextIds, gpa: Allocator) void {
+        for (t.map.keys()) |k| gpa.free(k);
+        t.map.deinit(gpa);
+    }
+
+    /// The id of `text` (a new text takes the next one); -1 for empty text.
+    pub fn id(t: *TextIds, gpa: Allocator, text: []const u8) Allocator.Error!i32 {
+        if (text.len == 0) return -1;
+        const e = try t.map.getOrPut(gpa, text);
+        if (!e.found_existing) {
+            // Own the key: `text` may be a buffer the caller overwrites.
+            e.key_ptr.* = gpa.dupe(u8, text) catch |err| {
+                _ = t.map.swapRemove(text);
+                return err;
+            };
+            e.value_ptr.* = @intCast(t.map.count() - 1);
+        }
+        return e.value_ptr.*;
+    }
+};
+
 /// A text column as keys: rows with the same text (cut before the first `stop`, if given) share
 /// a cell; null or empty text: none.
 pub fn textKeys(gpa: Allocator, texts: []const ?[]const u8, stop: ?u8) !Keys {
-    var ids: std.array_hash_map.String(i32) = .empty;
+    var ids: TextIds = .{};
     defer ids.deinit(gpa);
     const cell = try gpa.alloc(i32, texts.len);
     errdefer gpa.free(cell);
-    for (texts, cell) |t0, *c| {
-        var t = t0 orelse "";
-        if (stop) |s| if (std.mem.findScalar(u8, t, s)) |at| {
-            t = t[0..at];
-        };
-        if (t.len == 0) {
-            c.* = -1;
-            continue;
-        }
-        // The map borrows `t`: the caller's texts outlive this call.
-        const e = try ids.getOrPut(gpa, t);
-        if (!e.found_existing) e.value_ptr.* = @intCast(ids.count() - 1);
-        c.* = e.value_ptr.*;
-    }
-    return .{ .cell = cell, .cells = @intCast(ids.count()) };
+    for (texts, cell) |t0, *c| c.* = try ids.id(gpa, cutAt(t0 orelse "", stop));
+    return .{ .cell = cell, .cells = @intCast(ids.map.count()) };
 }
 
 /// Two groupings crossed: a row's cell is its pair of cells (only pairs that occur get a cell);
@@ -351,6 +385,35 @@ test "textKeys: same text one cell, cut at a stop, empty in none" {
     defer k.deinit(a);
     try testing.expectEqualSlices(i32, &.{ 0, 0, 1, -1, -1, 0 }, k.cell);
     try testing.expectEqual(@as(u32, 2), k.cells);
+}
+
+test "KeySpec: a column, or a column cut at one character; the name left to the caller" {
+    const plain = try KeySpec.parse("Ticket");
+    try testing.expectEqualStrings("Ticket", plain.name);
+    try testing.expectEqual(@as(?u8, null), plain.stop);
+    const cut = try KeySpec.parse("Name/,");
+    try testing.expectEqualStrings("Name", cut.name);
+    try testing.expectEqual(@as(?u8, ','), cut.stop);
+    try testing.expectError(error.BadKey, KeySpec.parse("Name/"));
+    try testing.expectError(error.BadKey, KeySpec.parse("Name/,,"));
+    // An empty name splits fine: the error map then finds no such column, hubgroups refuses it.
+    try testing.expectEqualStrings("", (try KeySpec.parse("/,")).name);
+    try testing.expectEqualStrings("", (try KeySpec.parse("")).name);
+}
+
+test "TextIds: ids in order of first appearance, kept across calls, from a reused buffer" {
+    const a = testing.allocator;
+    var ids: TextIds = .{};
+    defer ids.deinit(a);
+    var buf: [8]u8 = undefined;
+    @memcpy(buf[0..3], "abc");
+    try testing.expectEqual(@as(i32, 0), try ids.id(a, buf[0..3]));
+    @memcpy(buf[0..3], "xyz"); // the first key must not change with the buffer
+    try testing.expectEqual(@as(i32, 1), try ids.id(a, buf[0..3]));
+    try testing.expectEqual(@as(i32, 0), try ids.id(a, "abc"));
+    try testing.expectEqual(@as(i32, -1), try ids.id(a, ""));
+    try testing.expectEqualStrings("ab", cutAt("ab,c", ','));
+    try testing.expectEqualStrings("ab,c", cutAt("ab,c", null));
 }
 
 test "pairKeys and levelKeys: dense cells, a missing side gives none" {
