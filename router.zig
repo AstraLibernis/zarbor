@@ -42,6 +42,7 @@ pub const base = [_]Module{
     .{ .name = "csv", .root = "src/base/csv.zig", .uses = &.{ "pool", "zsift" }, .what = "reading a CSV into typed columns (numeric, categorical, missing), in parallel on zsift" },
     .{ .name = "radix", .root = "src/base/radix.zig", .what = "LSD radix sorts on float keys (D3: measured against zstrata's before one is kept)" },
     .{ .name = "metric", .root = "src/base/metric.zig", .uses = &.{"radix"}, .what = "scoring predictions against answers for any model (D4): AUC, log loss, accuracy, RMSE and the rest, weighted or not" },
+    .{ .name = "errors", .root = "src/base/errors.zig", .what = "where a model is wrong: out-of-fold mistakes grouped by column, pair or key, each measured against chance (bunching, moving together)" },
     .{ .name = "folds", .root = "src/base/folds.zig", .what = "dealing rows into folds: stratified, plain, or by group; one dealer, so every engine gets the same folds" },
     .{ .name = "record", .root = "src/base/record.zig", .uses = &.{"csv"}, .what = "run records: the format, the writer, the index, and reading a record back (docs/runs.md)" },
 };

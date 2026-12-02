@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! Where a model is wrong (docs/PLAN.md "Where it is wrong"): a model's mistakes on rows it did
+//! Where a model is wrong (neurons/docs/PLAN.md "Where it is wrong"): a model's mistakes on rows it did
 //! not train on, grouped. A grouping puts each row in a cell: one column's value (numbers in
 //! equal-count bins), a pair of columns, or a named key such as a ticket. Two measures per
 //! grouping, each against random groupings of the same cell sizes:
@@ -18,7 +18,7 @@
 //! normal score). How useful: `explained`, the share of the spread cell-mates could account
 //! for.
 //!
-//! Only `std` is imported, so zarbor can import this file by path.
+//! Only `std` is imported: a base module (router.zig `base`), imported by name as `errors`.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

@@ -50,7 +50,14 @@ pub fn build(b: *std.Build) void {
     withBase(b, tests_mod, target, optimize, false);
     const tests = b.addTest(.{ .root_module = tests_mod });
     const run_tests = b.addRunArtifact(tests);
-    b.step("test", "Run the trees' unit tests (test-all: every part's)").dependOn(&run_tests.step);
+    const test_step = b.step("test", "Run the trees' and the base modules' unit tests (test-all: every part's)");
+    test_step.dependOn(&run_tests.step);
+    // A test block is compiled only from its own module, so each base module's inline tests run
+    // in a test build rooted at that module (router.zig `base`), one per module.
+    for (router.base, baseSet(b, target, optimize, false).mods) |m, bm| {
+        const base_test = b.addTest(.{ .name = b.fmt("base-{s}", .{m.name}), .root_module = bm });
+        test_step.dependOn(&b.addRunArtifact(base_test).step);
+    }
 
     // The unit tests under ThreadSanitizer, which reports data races at run time. Needs LLVM (the
     // self-hosted x86 backend does not instrument), libc, and an explicit linux-gnu target: the
@@ -162,7 +169,7 @@ pub fn build(b: *std.Build) void {
     // (zstrata) is a lazy dependency, requested only here.
     if (b.isRoot()) {
         const test_all = b.step("test-all", "Run every part's unit tests (trees, neurons, audit)");
-        test_all.dependOn(&run_tests.step);
+        test_all.dependOn(test_step);
         neurons(b, target, optimize, check, test_all, router_mod);
         audit(b, target, optimize, check, test_all);
     }

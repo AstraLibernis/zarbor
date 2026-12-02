@@ -18,7 +18,7 @@
 
 const std = @import("std");
 const tb = @import("table.zig");
-const errs = @import("errors.zig");
+const errs = @import("errors");
 // Reading a record back lives with the writer, in the base module record.
 const record = @import("record");
 const field = record.field;

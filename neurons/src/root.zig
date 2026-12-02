@@ -27,7 +27,8 @@ pub const challenges = @import("challenges.zig");
 pub const checkable = @import("checkable.zig");
 pub const volumes = @import("volumes.zig");
 pub const timestack = @import("timestack.zig");
-pub const errors = @import("errors.zig");
+/// Base module (router.zig `base`), re-exported so `zneuro.errors` keeps working.
+pub const errors = @import("errors");
 pub const errors_records = @import("errors_records.zig");
 pub const assemble = @import("assemble.zig");
 pub const conv = @import("conv.zig");
