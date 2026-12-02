@@ -25,6 +25,8 @@ pub const objective = @import("objective.zig");
 pub const model = @import("model.zig");
 pub const fitted = @import("fitted.zig");
 pub const cv = @import("cv.zig");
+/// Base module (router.zig `base`): dealing rows into folds (also as `cv.assignFolds`).
+pub const folds = @import("folds");
 pub const tune = @import("tune.zig");
 pub const explain = @import("explain.zig");
 /// Base module (router.zig `base`), re-exported so `zarbor.record` keeps working.

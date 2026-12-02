@@ -1,6 +1,6 @@
 # The model-training family: a map
 
-**Status (2026-12-01):** F0, F1, F2.0 done and F2.1 begun (`inspect`, `pool`, `csv` + `zsift`, `record` + reader in base; duplicate #1 gone, #6's reader in its home) on branch
+**Status (2026-12-01):** F0, F1, F2.0 done and F2.1 begun (`inspect`, `pool`, `csv` + `zsift`, `record` + reader, `folds` in base; duplicate #1 gone, #6's reader in its home) on branch
 `family-f1`; not merged and not to be merged until the whole family is built and identical byte
 for byte (owner). Per-step status: PLAN.md section 8. Handoff with every reference and the next
 steps: `~/workspace/notes/family-handoff.md` (outside git). `zig build test-tsan`'s occasional
