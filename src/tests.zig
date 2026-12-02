@@ -60,6 +60,7 @@ test {
     std.testing.refAllDecls(@import("prof.zig"));
     std.testing.refAllDecls(@import("inspect"));
     std.testing.refAllDecls(@import("radix"));
+    std.testing.refAllDecls(@import("metric"));
     std.testing.refAllDecls(@import("record"));
     std.testing.refAllDecls(@import("root.zig"));
     std.testing.refAllDecls(@import("schema.zig"));
