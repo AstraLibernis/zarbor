@@ -108,7 +108,7 @@ no zstrata.
 | D3 | Pool and sorts | zarbor's own `pool.zig` and `radix.zig`, or zstrata's for every part | **decided 2026-12-01: measure both on the same jobs, keep the faster** for every part; both stay until measured |
 | D4 | Metrics in base | move AUC, accuracy, log loss out of the objective enum into base/metric, or leave in trees | **decided 2026-12-01: move into base** (`base/metric`), used by trees, neurons, audit and compare |
 | D5 | Test layout | one convention for all, or each part keeps its own | each keeps its own for now; decide when a part is next rewritten |
-| D6 | audit's folds | base/folds, or keep its 4 lookup folds | read signal.zig first; likely base/folds with k = 4 |
+| D6 | audit's folds | base/folds, or keep its 4 lookup folds | **decided 2026-12-02 (owner): both abilities, expand later**: audit's folds become seeded and shuffleable (base `folds`), with a seed that can be pinned so a run repeats exactly. Today audit hashes the row number into 4 folds (ppscore's default), no seed; switching changes every power value and z in its report, so it is a later step, not part of the merge. Tagged **LATER-D6** in PLAN section 8 |
 | D7 | Plans | one family PLAN, or one per part plus a family index | one family PLAN, old ones in docs/archive |
 | D8 | Versions | one for the repository, or per part | one, starting at 0.7.0 |
 | D9 | Shared page style | the HTML pages share colours and type | later, not part of the move |
