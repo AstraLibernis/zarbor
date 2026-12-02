@@ -7,7 +7,7 @@
 //! shuffling an unused column costs nothing.
 
 const std = @import("std");
-const inspect = @import("../inspect.zig");
+const inspect = @import("inspect");
 
 const n_cols = 4;
 

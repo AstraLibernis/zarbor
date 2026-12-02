@@ -19,6 +19,7 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
+    withBase(b, lib, target, optimize, false);
 
     const mod = b.createModule(.{
         .root_source_file = b.path(program("zarbor").root),
@@ -41,13 +42,13 @@ pub fn build(b: *std.Build) void {
     run.addPassthruArgs();
     b.step("run", "Run the zarbor CLI: train (GBDT, forest, linear), predict, blend, cv, tune, info").dependOn(&run.step);
 
-    const tests = b.addTest(.{
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("src/tests.zig"),
-            .target = target,
-            .optimize = optimize,
-        }),
+    const tests_mod = b.createModule(.{
+        .root_source_file = b.path("src/tests.zig"),
+        .target = target,
+        .optimize = optimize,
     });
+    withBase(b, tests_mod, target, optimize, false);
+    const tests = b.addTest(.{ .root_module = tests_mod });
     const run_tests = b.addRunArtifact(tests);
     b.step("test", "Run the trees' unit tests (test-all: every part's)").dependOn(&run_tests.step);
 
@@ -55,16 +56,16 @@ pub fn build(b: *std.Build) void {
     // self-hosted x86 backend does not instrument), libc, and an explicit linux-gnu target: the
     // native one compiles libtsan against /usr/include, which lacks the kernel headers here, while
     // an explicit target uses the copies bundled with Zig. Run before committing threaded changes.
-    const tsan_tests = b.addTest(.{
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("src/tests.zig"),
-            .target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .gnu }),
-            .optimize = optimize,
-            .link_libc = true,
-            .sanitize_thread = true,
-        }),
-        .use_llvm = true,
+    const tsan_target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .gnu });
+    const tsan_mod = b.createModule(.{
+        .root_source_file = b.path("src/tests.zig"),
+        .target = tsan_target,
+        .optimize = optimize,
+        .link_libc = true,
+        .sanitize_thread = true,
     });
+    withBase(b, tsan_mod, tsan_target, optimize, true);
+    const tsan_tests = b.addTest(.{ .root_module = tsan_mod, .use_llvm = true });
     b.step("test-tsan", "Run unit tests under ThreadSanitizer (data races)").dependOn(&b.addRunArtifact(tsan_tests).step);
 
     // The router as a module, so programs find data locations when they run (an environment
@@ -179,8 +180,62 @@ fn program(name: []const u8) router.Program {
 
 /// The trees' module at another optimize mode or target (neurons' experiments and capability are
 /// always ReleaseFast; audit's thread-sanitizer tests instrument it).
-fn zarborModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) *std.Build.Module {
-    return b.createModule(.{ .root_source_file = b.path(part("zarbor").root), .target = target, .optimize = optimize });
+fn zarborModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, tsan: bool) *std.Build.Module {
+    const m = b.createModule(.{
+        .root_source_file = b.path(part("zarbor").root),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = if (tsan) true else null,
+        .sanitize_thread = if (tsan) true else null,
+    });
+    withBase(b, m, target, optimize, tsan);
+    return m;
+}
+
+/// The base modules (router.zig `base`) for one target, optimize mode and sanitizer setting,
+/// made once and shared: a file may belong to only one module in a compilation, so every module
+/// of a compilation must import the same instance of each base module.
+const BaseSet = struct {
+    arch: std.Target.Cpu.Arch,
+    os: std.Target.Os.Tag,
+    abi: std.Target.Abi,
+    optimize: std.lang.Optimize,
+    tsan: bool,
+    mods: [router.base.len]*std.Build.Module,
+};
+var base_sets: std.ArrayList(BaseSet) = .empty;
+
+fn baseSet(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, tsan: bool) BaseSet {
+    const t = target.result;
+    for (base_sets.items) |s| {
+        if (s.arch == t.cpu.arch and s.os == t.os.tag and s.abi == t.abi and s.optimize == optimize and s.tsan == tsan) return s;
+    }
+    var s: BaseSet = .{ .arch = t.cpu.arch, .os = t.os.tag, .abi = t.abi, .optimize = optimize, .tsan = tsan, .mods = undefined };
+    for (router.base, 0..) |m, i| {
+        const mod = b.createModule(.{
+            .root_source_file = b.path(m.root),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = if (tsan) true else null,
+            .sanitize_thread = if (tsan) true else null,
+        });
+        // A base module uses only base modules listed before it.
+        for (m.uses) |u| {
+            const j = for (router.base[0..i], 0..) |e, k| {
+                if (std.mem.eql(u8, e.name, u)) break k;
+            } else std.debug.panic("router.zig: base module {s} uses {s}, which is not listed before it", .{ m.name, u });
+            mod.addImport(u, s.mods[j]);
+        }
+        s.mods[i] = mod;
+    }
+    base_sets.append(b.allocator, s) catch @panic("OOM");
+    return s;
+}
+
+/// Makes every base module importable by name from `mod`.
+fn withBase(b: *std.Build, mod: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, tsan: bool) void {
+    const s = baseSet(b, target, optimize, tsan);
+    for (router.base, s.mods) |m, bm| mod.addImport(m.name, bm);
 }
 
 /// A step of a part: `<part>-<name>` (`neurons-capability`, `audit-test`).
@@ -305,7 +360,7 @@ fn neuronsModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.
             .{ .name = "zstrata", .module = zstrata.module("zstrata") },
             .{ .name = "gpu", .module = zstrata.module("gpu") },
             // zarbor reads tables (text, quotes, empty fields) and deals folds: src/table.zig.
-            .{ .name = "zarbor", .module = zarborModule(b, target, optimize) },
+            .{ .name = "zarbor", .module = zarborModule(b, target, optimize, false) },
         },
     };
     const mod = if (public) b.addModule("zneuro", opts) else b.createModule(opts);
@@ -354,7 +409,7 @@ fn audit(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Opt
         .root_source_file = b.path(a.root),
         .target = target,
         .optimize = optimize,
-        .imports = &.{ .{ .name = "zarbor", .module = zarborModule(b, target, optimize) }, .{ .name = "zstrata", .module = zstrata.module("zstrata") } },
+        .imports = &.{ .{ .name = "zarbor", .module = zarborModule(b, target, optimize, false) }, .{ .name = "zstrata", .module = zstrata.module("zstrata") } },
     });
     const prog = program("audit");
     const exe = b.addExecutable(.{ .name = prog.binary, .root_module = mod });
@@ -374,9 +429,7 @@ fn audit(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Opt
     // The unit tests under ThreadSanitizer (M5 trains on zarbor's thread pool). Needs LLVM, libc
     // and an explicit linux-gnu target. zarbor is instrumented too.
     const tsan_target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .gnu });
-    const tsan_zarbor = zarborModule(b, tsan_target, optimize);
-    tsan_zarbor.sanitize_thread = true;
-    tsan_zarbor.link_libc = true;
+    const tsan_zarbor = zarborModule(b, tsan_target, optimize, true);
     const tsan_zstrata = b.lazyDependency("zstrata", .{ .target = tsan_target, .optimize = optimize, .@"lib-only" = true }) orelse return;
     const tsan_tests = b.addTest(.{
         .root_module = b.createModule(.{

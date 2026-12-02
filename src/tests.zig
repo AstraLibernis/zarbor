@@ -57,7 +57,7 @@ test {
     std.testing.refAllDecls(@import("partition.zig"));
     std.testing.refAllDecls(@import("pool.zig"));
     std.testing.refAllDecls(@import("prof.zig"));
-    std.testing.refAllDecls(@import("inspect.zig"));
+    std.testing.refAllDecls(@import("inspect"));
     std.testing.refAllDecls(@import("radix.zig"));
     std.testing.refAllDecls(@import("record.zig"));
     std.testing.refAllDecls(@import("root.zig"));

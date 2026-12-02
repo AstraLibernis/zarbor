@@ -28,8 +28,15 @@ pub const Module = struct {
     third_party: []const []const u8 = &.{},
     /// Links libc (the GPU loader needs it).
     libc: bool = false,
-    version: []const u8,
+    version: []const u8 = "",
     what: []const u8,
+};
+
+/// The base: model-agnostic modules every part may import by name (docs/FAMILY-MAP.md "Base
+/// modules"). Each imports only `std` and the base modules in its `uses`, listed earlier here.
+/// F2 fills it one module at a time.
+pub const base = [_]Module{
+    .{ .name = "inspect", .root = "src/base/inspect.zig", .what = "permutation importance and sampling SHAP for any model, asked only through its predictions" },
 };
 
 /// The parts of the family (docs/FAMILY-MAP.md "The family"). Base modules join in F2.
