@@ -67,7 +67,7 @@ modelling decisions, and the report gives you the counts to make them.
     docs/PLAN.md         milestones and the rules for finishing one
     docs/prior-art.md    what is borrowed from whom, under which licence
     docs/measurements.md timings
-    tools/mutate.zig     mutation check for the tests (zig build mutate)
+    ../tools/mutate.zig  mutation check, one tool for the family (zig build audit-mutate)
 
 The extra drift scores of M9 (PSI, Wasserstein, Cramér's V) are a stub until that milestone in
 [docs/PLAN.md](docs/PLAN.md) is done; its test is skipped, not passing.

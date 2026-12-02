@@ -95,6 +95,8 @@ pub const programs = [_]Program{
 /// `zig build check` and `zig build rules`.
 pub const family_tools = .{
     .rules = "tools/rules.zig",
+    // Break one line, run a part's tests, restore (`mutate`, `neurons-mutate`, `audit-mutate`).
+    .mutate = "tools/mutate.zig",
 };
 
 /// Code we did not write.

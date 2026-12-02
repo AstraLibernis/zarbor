@@ -58,6 +58,9 @@ pub fn build(b: *std.Build) void {
         const base_test = b.addTest(.{ .name = b.fmt("base-{s}", .{m.name}), .root_module = bm });
         test_step.dependOn(&b.addRunArtifact(base_test).step);
     }
+    // Limits: about six times how long the part's tests take after a one-line change (measured
+    // 2026-12-02: trees 10.4 s, neurons 25.5 s, audit 1.4 s; audit keeps its original 30 s).
+    b.step("mutate", "Mutation check: zig build mutate -- <file> <old> <new> <label> (paths from the root)").dependOn(mutateRun(b, target, optimize, "test", 60, "."));
 
     // The unit tests under ThreadSanitizer, which reports data races at run time. Needs LLVM (the
     // self-hosted x86 backend does not instrument), libc, and an explicit linux-gnu target: the
@@ -348,6 +351,7 @@ fn neurons(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.O
     } }) });
     test_step.dependOn(&b.addRunArtifact(exp_tests).step);
     test_all.dependOn(test_step);
+    step(b, "neurons", "mutate", "Mutation check: zig build neurons-mutate -- <file> <old> <new> <label> (paths below neurons/)").dependOn(mutateRun(b, target, optimize, "neurons-test", 150, dir));
     check.dependOn(&b.addTest(.{ .root_module = mod }).step);
 
     // The capability gate: what neurons is measured to do (neurons/src/capability.zig).
@@ -461,15 +465,22 @@ fn audit(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Opt
     const tsan_tests = b.addTest(.{ .root_module = tsan_mod, .use_llvm = true });
     step(b, "audit", "test-tsan", "Run audit's unit tests under ThreadSanitizer (data races)").dependOn(&b.addRunArtifact(tsan_tests).step);
 
-    // Mutation check for the tests (audit/tools/mutate.zig): break one line, run the tests, restore.
-    const mutate = b.addRunArtifact(b.addExecutable(.{ .name = "mutate", .root_module = b.createModule(.{
-        .root_source_file = b.path(b.fmt("{s}/tools/mutate.zig", .{dir})),
+    step(b, "audit", "mutate", "Mutation check: zig build audit-mutate -- <file> <old> <new> <label> (paths below audit/)").dependOn(mutateRun(b, target, optimize, "audit-test", 30, dir));
+}
+
+/// The mutation check (router.zig `family_tools.mutate`) for one part: break one line of a file
+/// below `cwd`, run `test_step` for at most `limit_seconds`, restore the file.
+fn mutateRun(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, test_step: []const u8, limit_seconds: u32, cwd: []const u8) *std.Build.Step {
+    const exe = b.addExecutable(.{ .name = "mutate", .root_module = b.createModule(.{
+        .root_source_file = b.path(router.family_tools.mutate),
         .target = target,
         .optimize = optimize,
-    }) }));
-    mutate.setCwd(b.path(dir));
-    mutate.addPassthruArgs();
-    step(b, "audit", "mutate", "Mutation check: zig build audit-mutate -- <file> <old> <new> <label> (paths below audit/)").dependOn(&mutate.step);
+    }) });
+    const run = b.addRunArtifact(exe);
+    run.setCwd(b.path(cwd));
+    run.addArgs(&.{ test_step, b.fmt("{d}", .{limit_seconds}) });
+    run.addPassthruArgs();
+    return &run.step;
 }
 
 /// `git describe --always --dirty` of the source tree, or "unknown" (a fetched package has no

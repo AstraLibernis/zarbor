@@ -83,7 +83,7 @@ no zstrata.
 | 8 | Column statistics before any model | `zarbor/src/csv_profile.zig` (`zarbor profile`), `zscour/src/stats.zig`, `analyze.zig` | audit | `zarbor profile` becomes a view of audit |
 | 9 | Model-agnostic metrics (AUC, accuracy, log loss) | `zarbor/src/metric.zig` (tied to the objective enum); zscour calls `zarbor.metric.auc`; neurons computes accuracy itself in `tablecv`, `hubgroups` | base/metric (D4) | |
 | 10 | Table cross-validation loop | `zneuro/experiments/tablecv.zig` `crossValidate` (also used by `shapes`), a second loop in `hubgroups.zig`; trees' `zarbor/src/cv.zig` | neurons library (F4); compare drives both engines | |
-| 11 | Mutation check (break a line, see a test fail, restore) | `zscour/tools/mutate.zig`; done by hand in zarbor and zneuro | family tools | |
+| 11 | Mutation check (break a line, see a test fail, restore) | `zscour/tools/mutate.zig`; done by hand in zarbor and zneuro | family tools | done 2026-12-02: `tools/mutate.zig`, steps `mutate`, `neurons-mutate`, `audit-mutate` |
 | 12 | HTML report pages | `zscour/src/html.zig` (audit report), `zneuro/src/errors_page.html` (error map), `zneuro/docs/view/*` (experiment pages) | each stays with its part; shared colours and type later (D9) | |
 | 13 | Measurement notes | `docs/measurements.md` in all three; `zneuro/docs/history/*.tsv`; `zarbor/bench/tools.zig` | one `docs/measurements.md` with a section per part; histories stay per part | |
 | 14 | Argument syntax | zarbor `--key=value` (`src/cli/args.zig`); zneuro `--key value`; zneuro experiments `key=value`; zscour its own `parseArgs` | one syntax for the family CLI (D2) | changes what the owner types: decide first |
