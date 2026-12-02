@@ -1,6 +1,6 @@
 # The model-training family: a map
 
-**Status (2026-12-01):** F0, F1, F2.0 done and F2.1 begun (`inspect`, `pool`, `csv` + `zsift`, `record` + reader, `folds` in base; duplicate #1 gone, #6's reader in its home) on branch
+**Status (2026-12-01):** F0, F1, F2.0 done and F2.1 begun (`inspect`, `pool`, `csv` + `zsift`, `record` + reader, `folds`, `radix` in base; duplicate #1 gone, #6's reader in its home) on branch
 `family-f1`; not merged and not to be merged until the whole family is built and identical byte
 for byte (owner). Per-step status: PLAN.md section 8. Handoff with every reference and the next
 steps: `~/workspace/notes/family-handoff.md` (outside git). `zig build test-tsan`'s occasional
@@ -198,7 +198,7 @@ for zvklab and any old caller. Who imports what today (inside the root package):
 | `cv.zig` (`assignFolds` only) | 10 files | `cv.assignFolds` (neurons) |
 | `record.zig` | 3 files | `record` (neurons runrec) |
 | `inspect.zig` | 3 files | `inspect` (neurons runrec) |
-| `radix.zig` | 4 files (D3 decides) | none |
+| `radix.zig` | 4 files (D3 decides) | none (moved to base 2026-12-01: base metric needs it; D3 still open) |
 
 Order inside F2, one base module per commit, each ending with root tests, golden 72/72 and
 the neurons and audit checks of F1 identical: `inspect` (3 importers, no imports: the

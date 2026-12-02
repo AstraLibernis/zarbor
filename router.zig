@@ -40,6 +40,7 @@ pub const base = [_]Module{
     .{ .name = "pool", .root = "src/base/pool.zig", .what = "a persistent parallel-for thread pool (D3: measured against zstrata's before one is kept)" },
     .{ .name = "zsift", .root = "src/vendor/zsift/csv.zig", .what = "the vendored CSV parser (third_party below), one copy for every part" },
     .{ .name = "csv", .root = "src/base/csv.zig", .uses = &.{ "pool", "zsift" }, .what = "reading a CSV into typed columns (numeric, categorical, missing), in parallel on zsift" },
+    .{ .name = "radix", .root = "src/base/radix.zig", .what = "LSD radix sorts on float keys (D3: measured against zstrata's before one is kept)" },
     .{ .name = "folds", .root = "src/base/folds.zig", .what = "dealing rows into folds: stratified, plain, or by group; one dealer, so every engine gets the same folds" },
     .{ .name = "record", .root = "src/base/record.zig", .uses = &.{"csv"}, .what = "run records: the format, the writer, the index, and reading a record back (docs/runs.md)" },
 };

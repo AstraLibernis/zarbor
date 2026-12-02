@@ -4,7 +4,7 @@
 //! What is in a loaded CSV: per-column statistics and the report `zarbor profile` prints.
 
 const std = @import("std");
-const radix = @import("radix.zig");
+const radix = @import("radix");
 const csv = @import("csv");
 const ColumnKind = csv.ColumnKind;
 const Frame = csv.Frame;

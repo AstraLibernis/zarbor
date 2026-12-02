@@ -2,7 +2,7 @@
 // Copyright (C) 2026 AstraLibernis
 
 const std = @import("std");
-const radix = @import("../radix.zig");
+const radix = @import("radix");
 
 const testing = std.testing;
 

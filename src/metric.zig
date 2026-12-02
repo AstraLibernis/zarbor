@@ -4,7 +4,7 @@
 //! Evaluation metrics.
 
 const std = @import("std");
-const radix = @import("radix.zig");
+const radix = @import("radix");
 const Objective = @import("objective.zig").Objective;
 
 /// What a holdout is scored by: early stopping, the logged validation score, `cv` and `tune`.
