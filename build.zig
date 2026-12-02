@@ -373,6 +373,7 @@ fn neuronsModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.
         },
     };
     const mod = if (public) b.addModule("zneuro", opts) else b.createModule(opts);
+    withBase(b, mod, target, optimize, false); // record (the run-record reader), and the rest of base
     for (router.repo_files.shaders) |name| {
         mod.addAnonymousImport(b.fmt("{s}.spv", .{name}), .{ .root_source_file = compileShader(b, name) });
     }

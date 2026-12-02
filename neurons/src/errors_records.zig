@@ -19,6 +19,11 @@
 const std = @import("std");
 const tb = @import("table.zig");
 const errs = @import("errors.zig");
+// Reading a record back lives with the writer, in the base module record.
+const record = @import("record");
+const field = record.field;
+const text = record.text;
+const resolveData = record.resolveData;
 const Allocator = std.mem.Allocator;
 
 pub const Options = struct {
@@ -565,43 +570,7 @@ fn setFor(arena: Allocator, sets: *std.ArrayList(Set), seed: u64, n: usize) !*Se
     return &sets.items[sets.items.len - 1];
 }
 
-/// The value of `key` in a record's run.csv (columns run_id, key, value).
-fn field(f: *const tb.Frame, key: []const u8) ?[]const u8 {
-    const ck = f.columnIndex("key") orelse return null;
-    const cv = f.columnIndex("value") orelse return null;
-    for (0..f.n_rows) |r| {
-        const k = text(f, ck, r) orelse continue;
-        if (std.mem.eql(u8, k, key)) return text(f, cv, r);
-    }
-    return null;
-}
-
-/// A categorical field's text, or null (missing, or a number column).
-fn text(f: *const tb.Frame, c: usize, r: usize) ?[]const u8 {
-    if (f.kinds[c] != .categorical) return null;
-    const v = f.values[c][r];
-    if (std.math.isNan(v)) return null;
-    return f.levels[c][@as(usize, @trunc(v))];
-}
-
 fn contains(list: []const []const u8, s: []const u8) bool {
     for (list) |x| if (std.mem.eql(u8, x, s)) return true;
     return false;
-}
-
-/// A record's data path as written: absolute, or relative to where the run was started, which
-/// is not recorded; tried here as given, then beside the record's runs folder.
-fn resolveData(arena: Allocator, io: std.Io, dir: []const u8, path: []const u8) ![]const u8 {
-    if (std.Io.Dir.path.isAbsolute(path) or exists(io, path)) return path;
-    const runs = std.Io.Dir.path.dirname(std.mem.trimEnd(u8, dir, "/")) orelse ".";
-    const base = std.Io.Dir.path.dirname(runs) orelse ".";
-    const beside = try std.Io.Dir.path.join(arena, &.{ base, path });
-    if (!exists(io, beside)) return error.DataFileNotFound;
-    return beside;
-}
-
-fn exists(io: std.Io, path: []const u8) bool {
-    const f = std.Io.Dir.cwd().openFile(io, path, .{}) catch return false;
-    f.close(io);
-    return true;
 }

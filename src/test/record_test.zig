@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! Run records (src/record.zig): the fingerprint, the folder per run, the index, CSV quoting.
+//! Run records (src/base/record.zig): the fingerprint, the folder per run, the index, CSV
+//! quoting, and reading a record back.
 
 const std = @import("std");
 const Io = std.Io;
-const record = @import("../record.zig");
+const record = @import("record");
+const csv = @import("csv");
+const Pool = @import("pool").Pool;
 
 test "fingerprint: flag order and output paths do not matter; settings and data do" {
     const sha: [64]u8 = @splat('0');
@@ -106,4 +109,48 @@ test "flags: taken by key, in either style; bad values refused; root beside the 
     try std.testing.expectEqualStrings("runs", try (record.Flags{}).root(a, null));
     try std.testing.expectEqualStrings("out/runs", try (record.Flags{}).root(a, "out/m.zm"));
     try std.testing.expectEqualStrings("elsewhere", try (record.Flags{ .runs = "elsewhere" }).root(a, "out/m.zm"));
+}
+
+test "reading back: run.csv fields by key, a relative data path found beside the runs folder" {
+    const gpa = std.testing.allocator;
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const base = try tmp.dir.realPathFileAlloc(io, ".", gpa);
+    defer gpa.free(base);
+    // A name no working directory has, so the relative lookup below must go beside the runs.
+    const name = "record_reader_test_data.csv";
+    try tmp.dir.writeFile(io, .{ .sub_path = name, .data = "a,y\n1,0\n2,1\n" });
+    const data_path = try Io.Dir.path.join(gpa, &.{ base, name });
+    defer gpa.free(data_path);
+    const root = try Io.Dir.path.join(gpa, &.{ base, "runs" });
+    defer gpa.free(root);
+
+    var r = try record.Run.begin(gpa, io, .{ .root = root, .tool = "test", .args = &.{ data_path, "--label=y", "--folds=3" }, .data_path = data_path, .version = "0" });
+    defer r.deinit();
+    try r.finish(.{ .label = "y", .metric = "auc", .score = 0.75, .rows = 2 });
+
+    var pool = try Pool.init(gpa, 1);
+    defer pool.deinit();
+    const run_csv = try Io.Dir.path.join(gpa, &.{ r.path, "run.csv" });
+    defer gpa.free(run_csv);
+    var f = try csv.readCsv(gpa, io, pool, run_csv, 1 << 20);
+    defer f.deinit();
+
+    try std.testing.expectEqualStrings("test", record.field(&f, "tool").?);
+    try std.testing.expectEqualStrings("y", record.field(&f, "arg.label").?);
+    try std.testing.expectEqualStrings(data_path, record.field(&f, "data").?);
+    try std.testing.expect(record.field(&f, "no such key") == null);
+    // text: a categorical cell's text; null for a number column.
+    const c_key = f.columnIndex("key").?;
+    try std.testing.expectEqualStrings("run_id", f.names[0]);
+    try std.testing.expectEqualStrings("tool", record.text(&f, c_key, 0).?);
+
+    var arena: std.heap.ArenaAllocator = .init(gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // Absolute: as given. Relative and not in the working directory: beside the runs folder.
+    try std.testing.expectEqualStrings(data_path, try record.resolveData(a, io, r.path, data_path));
+    try std.testing.expectEqualStrings(data_path, try record.resolveData(a, io, r.path, name));
+    try std.testing.expectError(error.DataFileNotFound, record.resolveData(a, io, r.path, "missing_record_reader.csv"));
 }

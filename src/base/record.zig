@@ -529,3 +529,41 @@ pub fn utc(secs: i64) Utc {
         .second = ds.getSecondsIntoMinute(),
     };
 }
+
+// ---- Reading a record back (moved from neurons/src/errors_records.zig, unchanged) ----
+
+/// The value of `key` in a record's run.csv (columns run_id, key, value).
+pub fn field(f: *const csv.Frame, key: []const u8) ?[]const u8 {
+    const ck = f.columnIndex("key") orelse return null;
+    const cv = f.columnIndex("value") orelse return null;
+    for (0..f.n_rows) |r| {
+        const k = text(f, ck, r) orelse continue;
+        if (std.mem.eql(u8, k, key)) return text(f, cv, r);
+    }
+    return null;
+}
+
+/// A categorical field's text, or null (missing, or a number column).
+pub fn text(f: *const csv.Frame, c: usize, r: usize) ?[]const u8 {
+    if (f.kinds[c] != .categorical) return null;
+    const v = f.values[c][r];
+    if (std.math.isNan(v)) return null;
+    return f.levels[c][@as(usize, @trunc(v))];
+}
+
+/// A record's data path as written: absolute, or relative to where the run was started, which
+/// is not recorded; tried here as given, then beside the record's runs folder.
+pub fn resolveData(arena: Allocator, io: Io, dir: []const u8, path: []const u8) ![]const u8 {
+    if (Io.Dir.path.isAbsolute(path) or exists(io, path)) return path;
+    const runs = Io.Dir.path.dirname(std.mem.trimEnd(u8, dir, "/")) orelse ".";
+    const base = Io.Dir.path.dirname(runs) orelse ".";
+    const beside = try Io.Dir.path.join(arena, &.{ base, path });
+    if (!exists(io, beside)) return error.DataFileNotFound;
+    return beside;
+}
+
+fn exists(io: Io, path: []const u8) bool {
+    const f = Io.Dir.cwd().openFile(io, path, .{}) catch return false;
+    f.close(io);
+    return true;
+}

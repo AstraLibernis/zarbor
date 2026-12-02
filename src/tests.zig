@@ -59,7 +59,7 @@ test {
     std.testing.refAllDecls(@import("prof.zig"));
     std.testing.refAllDecls(@import("inspect"));
     std.testing.refAllDecls(@import("radix.zig"));
-    std.testing.refAllDecls(@import("record.zig"));
+    std.testing.refAllDecls(@import("record"));
     std.testing.refAllDecls(@import("root.zig"));
     std.testing.refAllDecls(@import("schema.zig"));
     std.testing.refAllDecls(@import("tree.zig"));
