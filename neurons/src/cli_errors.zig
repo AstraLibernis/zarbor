@@ -2,7 +2,7 @@
 // Copyright (C) 2026 AstraLibernis
 
 //! `zneuro errors RECORD...`: where a model is wrong, from its run records. The work is in
-//! src/errors_records.zig (also called after each record by tablecv and hubgroups); this file
+//! src/base/errmap.zig, `zneuro.errors_records` (also called after each record by tablecv and hubgroups); this file
 //! only reads the command line.
 
 const std = @import("std");

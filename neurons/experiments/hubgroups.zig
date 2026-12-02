@@ -571,7 +571,7 @@ pub fn main(init: std.process.Init) !void {
     var drop: std.ArrayList([]const u8) = .empty;
     var key_specs: std.ArrayList([]const u8) = .empty;
     var only: ?Mode = null;
-    // After each record: where it is wrong (src/errors_records.zig), printed after the table.
+    // After each record: where it is wrong (src/base/errmap.zig), printed after the table.
     var errors_on = true;
     var wrong_lines: std.Io.Writer.Allocating = .init(arena);
     var bad = args.len < 4;

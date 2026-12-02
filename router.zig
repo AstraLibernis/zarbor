@@ -45,6 +45,7 @@ pub const base = [_]Module{
     .{ .name = "errors", .root = "src/base/errors.zig", .what = "where a model is wrong: out-of-fold mistakes grouped by column, pair or key, each measured against chance (bunching, moving together)" },
     .{ .name = "folds", .root = "src/base/folds.zig", .what = "dealing rows into folds: stratified, plain, or by group; one dealer, so every engine gets the same folds" },
     .{ .name = "record", .root = "src/base/record.zig", .uses = &.{"csv"}, .what = "run records: the format, the writer, the index, and reading a record back (docs/runs.md)" },
+    .{ .name = "errmap", .root = "src/base/errmap.zig", .uses = &.{ "pool", "csv", "errors", "record" }, .what = "the error map from run records: the report, errors.csv and the heatmap page (errors_page.html beside it)" },
 };
 
 /// The parts of the family (docs/FAMILY-MAP.md "The family"). Base modules join in F2.
@@ -133,7 +134,7 @@ pub const RepoFiles = struct {
     shaders: []const []const u8,
     /// Included by every shader: a change to it must rebuild them all.
     shader_include: []const u8,
-    /// The error map's page template (neurons, `errors_page.html`, embedded by its source).
+    /// The error map's page template (base errmap, `errors_page.html`, embedded by its source).
     error_page: []const u8,
 };
 
@@ -141,7 +142,7 @@ pub const repo_files: RepoFiles = .{
     .shader_dir = "neurons/shaders",
     .shaders = &.{ "axpy", "nn_forward", "nn_loss", "nn_grad_w", "nn_delta", "nn_adam", "nn_conv_forward", "nn_conv_grad_w", "nn_conv_grad_sum", "nn_conv_delta", "nn_conv_forward_narrow", "nn_conv_delta_narrow", "nn_conv_hub_mean", "nn_conv_hub_grad" },
     .shader_include = "neurons/shaders/nn_common.glsl",
-    .error_page = "neurons/src/errors_page.html",
+    .error_page = "src/base/errors_page.html",
 };
 
 /// A place for data outside the repository: a path below the data root, and the environment

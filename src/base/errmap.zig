@@ -1,23 +1,25 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! Where a model is wrong, from its run records (docs/PLAN.md "Where it is wrong", X2-X3). Each
+//! Where a model is wrong, from its run records (neurons/docs/PLAN.md "Where it is wrong", X2-X3). Each
 //! record's out-of-fold predictions are joined to the data file it names; records with the
 //! same fold seed (several starts) are averaged into one set; a zarbor `--repeats` record holds
 //! one set per fold seed. Every column, every pair of columns and any named key is a grouping;
-//! each is measured on each set (src/errors.zig) and ranked by its lowest z over the sets, so a
+//! each is measured on each set (src/base/errors.zig) and ranked by its lowest z over the sets, so a
 //! weak spot must hold on every fold seed to rank high.
 //!
 //! The chance bar: the same groupings measured on leftovers shuffled across rows (every real
 //! link broken), a few times; the highest lowest-z any grouping reaches there is what chance
 //! gives on this table with this many groupings. A grouping counts only above it.
 //!
-//! Used by `zneuro errors` (src/cli_errors.zig) and, after each record, by the experiments that
-//! cross-validate (tablecv, hubgroups): `brief` prints one line and writes `errors.csv` into
-//! the record.
+//! Used by `zneuro errors` (neurons/src/cli_errors.zig) and, after each record, by the
+//! experiments that cross-validate (tablecv, hubgroups): `brief` prints one line and writes
+//! `errors.csv` into the record. A base module (router.zig `base`); neurons re-exports it as
+//! `zneuro.errors_records`.
 
 const std = @import("std");
-const tb = @import("table.zig");
+const table_csv = @import("csv");
+const Pool = @import("pool").Pool;
 const errs = @import("errors");
 // Reading a record back lives with the writer, in the base module record.
 const record = @import("record");
@@ -41,7 +43,7 @@ pub const Options = struct {
     out_path: ?[]const u8 = null,
     /// One line instead of the tables.
     brief: bool = false,
-    /// A heatmap page (src/errors_page.html with this run's numbers in it).
+    /// A heatmap page (src/base/errors_page.html with this run's numbers in it).
     page_path: ?[]const u8 = null,
 };
 
@@ -121,7 +123,7 @@ pub fn report(gpa: Allocator, arena: Allocator, io: std.Io, out: *std.Io.Writer,
     var sets: std.ArrayList(Set) = .empty;
     var truth: ?[]u8 = null;
     for (dirs) |dir| {
-        var run_csv = try tb.readFile(gpa, io, try std.Io.Dir.path.join(arena, &.{ dir, "run.csv" }), null);
+        var run_csv = try readTable(gpa, io, try std.Io.Dir.path.join(arena, &.{ dir, "run.csv" }));
         defer run_csv.deinit();
         const d = try resolveData(arena, io, dir, field(&run_csv, "data") orelse return error.RecordNamesNoData);
         const l = field(&run_csv, "label") orelse field(&run_csv, "arg.label") orelse return error.RecordNamesNoLabel;
@@ -132,7 +134,7 @@ pub fn report(gpa: Allocator, arena: Allocator, io: std.Io, out: *std.Io.Writer,
         const seed0 = try std.fmt.parseInt(u64, field(&run_csv, "fold_seed") orelse "1", 10);
         const folds = try std.fmt.parseInt(u64, field(&run_csv, "folds") orelse "5", 10);
 
-        var p = try tb.readFile(gpa, io, try std.Io.Dir.path.join(arena, &.{ dir, "predictions.csv" }), null);
+        var p = try readTable(gpa, io, try std.Io.Dir.path.join(arena, &.{ dir, "predictions.csv" }));
         defer p.deinit();
         const c_row = p.columnIndex("row") orelse return error.BadPredictions;
         const c_fold = p.columnIndex("fold") orelse return error.BadPredictions;
@@ -159,7 +161,7 @@ pub fn report(gpa: Allocator, arena: Allocator, io: std.Io, out: *std.Io.Writer,
     }
 
     // The table the rows are grouped by.
-    var frame = try tb.readFile(gpa, io, opt.table_path orelse data_path.?, null);
+    var frame = try readTable(gpa, io, opt.table_path orelse data_path.?);
     defer frame.deinit();
     const n = frame.n_rows;
     for (sets.items) |s| {
@@ -359,8 +361,8 @@ const PageMeta = struct {
 const page_cells_all = 400;
 const page_cells_top = 40;
 
-/// The heatmap page: `src/errors_page.html` with this run's numbers put in as JSON.
-fn writePage(arena: Allocator, io: std.Io, path: []const u8, meta: PageMeta, frame: *const tb.Frame, singles: []const Grouping, all: []const Grouping, avg_left: []const f64, avg_wrong: []const f64) !void {
+/// The heatmap page: `src/base/errors_page.html` with this run's numbers put in as JSON.
+fn writePage(arena: Allocator, io: std.Io, path: []const u8, meta: PageMeta, frame: *const table_csv.Frame, singles: []const Grouping, all: []const Grouping, avg_left: []const f64, avg_wrong: []const f64) !void {
     var j: std.Io.Writer.Allocating = .init(arena);
     const w = &j.writer;
     try w.writeAll("{\"table\":");
@@ -459,7 +461,7 @@ fn writeCells(arena: Allocator, w: *std.Io.Writer, g: Grouping, singles: []const
 }
 
 /// Each cell's label: a number bin as its smallest to largest value, a text cell as its text.
-fn singleLabels(arena: Allocator, frame: *const tb.Frame, g: Grouping) ![][]const u8 {
+fn singleLabels(arena: Allocator, frame: *const table_csv.Frame, g: Grouping) ![][]const u8 {
     const n = g.keys.cells;
     const out = try arena.alloc([]const u8, n);
     const first = try arena.alloc(i64, n);
@@ -513,6 +515,14 @@ fn jsonString(w: *std.Io.Writer, s: []const u8) !void {
         else => try w.writeByte(ch),
     };
     try w.writeByte('"');
+}
+
+/// A table read as neurons' `table.readFile` reads one without an encoding: one thread, every
+/// column's kind sniffed, up to 4 GiB.
+fn readTable(gpa: Allocator, io: std.Io, path: []const u8) !table_csv.Frame {
+    const pool = try Pool.init(gpa, 1);
+    defer pool.deinit();
+    return table_csv.readCsv(gpa, io, pool, path, 4 << 30);
 }
 
 /// After a cross-validated run's record is written: one line on where it is wrong, and every

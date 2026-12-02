@@ -182,7 +182,7 @@ pub fn main(init: std.process.Init) !void {
     var drop: std.ArrayList([]const u8) = .empty;
     var bins: ?u32 = null;
     var fourier: ?u32 = null;
-    // After each record: where it is wrong (src/errors_records.zig), one line and errors.csv.
+    // After each record: where it is wrong (src/base/errmap.zig), one line and errors.csv.
     var errors_on = true;
     var bad = args.len < 3;
     if (!bad) for (args[3..]) |a| {

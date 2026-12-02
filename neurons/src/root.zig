@@ -29,7 +29,8 @@ pub const volumes = @import("volumes.zig");
 pub const timestack = @import("timestack.zig");
 /// Base module (router.zig `base`), re-exported so `zneuro.errors` keeps working.
 pub const errors = @import("errors");
-pub const errors_records = @import("errors_records.zig");
+/// Base module errmap (router.zig `base`), under its old name so callers keep working.
+pub const errors_records = @import("errmap");
 pub const assemble = @import("assemble.zig");
 pub const conv = @import("conv.zig");
 pub const runner = @import("runner.zig");
