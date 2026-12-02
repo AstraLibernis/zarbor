@@ -3,8 +3,8 @@
 **Status (2026-12-01):** F0, F1, F2.0 done and F2.1 begun (`inspect` in base) on branch
 `family-f1`; not merged and not to be merged until the whole family is built and identical byte
 for byte (owner). Per-step status: PLAN.md section 8. Handoff with every reference and the next
-steps: `~/workspace/notes/family-handoff.md` (outside git). Open: `zig build test-tsan` data
-races, origin not yet checked. The
+steps: `~/workspace/notes/family-handoff.md` (outside git). `zig build test-tsan`'s occasional
+data races predate the family work (std allocator + `mremap`, timing-dependent; PLAN.md section 8). The
 appendix still names files by their old project paths (`zneuro/src/x.zig` is now
 `neurons/src/x.zig`, `zscour/src/x.zig` is `audit/src/x.zig`).
 
