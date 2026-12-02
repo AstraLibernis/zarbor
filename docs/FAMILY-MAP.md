@@ -1,6 +1,6 @@
 # The model-training family: a map
 
-**Status (2026-12-01):** F0, F1, F2.0 done and F2.1 begun (`inspect`, `pool`, `csv` + `zsift`, `record` + reader, `folds`, `radix`, `metric`, `errors`, `errmap` in base; duplicate #1 gone, #6's reader in its home) on branch
+**Status (2026-12-01):** F0, F1, F2.0 done and F2.1 begun (`inspect`, `pool`, `csv` + `zsift`, `record` + reader, `folds`, `radix`, `metric`, `errors`, `errmap`, `bins` in base: every base module of the plan; duplicate #1 gone, #6's reader in its home) on branch
 `family-f1`; not merged and not to be merged until the whole family is built and identical byte
 for byte (owner). Per-step status: PLAN.md section 8. Handoff with every reference and the next
 steps: `~/workspace/notes/family-handoff.md` (outside git). `zig build test-tsan`'s occasional
@@ -112,6 +112,7 @@ no zstrata.
 | D7 | Plans | one family PLAN, or one per part plus a family index | one family PLAN, old ones in docs/archive |
 | D8 | Versions | one for the repository, or per part | one, starting at 0.7.0 |
 | D9 | Shared page style | the HTML pages share colours and type | later, not part of the move |
+| D10 | One binning rule (found in F2, 2026-12-01) | base `bins.equalShareCuts` (neurons' encoding, the error map) cuts at fixed shares of all rows; audit's `target_rate.binEdges` re-aims each cut at the rows still unbinned, which divides the rest of a column after a spike (91% zeros) instead of merging it; one rule for every part, and which | later: a behaviour change (outputs differ), so not during the move; compare the two on spiky columns first |
 
 ## Order of work
 

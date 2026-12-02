@@ -23,6 +23,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const zarbor = @import("zarbor");
+const bins_mod = @import("bins");
 
 pub const Frame = zarbor.csv.Frame;
 
@@ -376,13 +377,8 @@ fn fitNumber(gpa: Allocator, values: []const f32, rows: []const u32, bins: u32) 
     if (bins > 1 and present.items.len > 0) {
         std.mem.sort(f32, present.items, {}, std.sort.asc(f32));
         // A boundary at each equal share of the rows; equal neighbours make
-        // one boundary, so a column with few values gets few bins.
-        for (1..bins) |b| {
-            const e = present.items[b * present.items.len / bins];
-            if (e == present.items[0]) continue;
-            if (edges.items.len > 0 and edges.items[edges.items.len - 1] == e) continue;
-            try edges.append(gpa, e);
-        }
+        // one boundary, so a column with few values gets few bins (base bins).
+        try bins_mod.equalShareCuts(gpa, &edges, present.items, bins);
     }
     return .{
         .mean = @floatCast(mean),

@@ -18,9 +18,10 @@
 //! normal score). How useful: `explained`, the share of the spread cell-mates could account
 //! for.
 //!
-//! Only `std` is imported: a base module (router.zig `base`), imported by name as `errors`.
+//! Imports `std` and base `bins`: a base module (router.zig `base`), imported by name as `errors`.
 
 const std = @import("std");
+const bins_mod = @import("bins");
 const Allocator = std.mem.Allocator;
 
 /// A grouping: each row's cell, 0..cells-1, or -1 for a row in no cell (a missing value).
@@ -64,17 +65,14 @@ pub fn numberKeys(gpa: Allocator, values: []const f32, bins: u32) !Keys {
     // edges are at or below its value.
     var edges: std.ArrayList(f32) = .empty;
     defer edges.deinit(gpa);
-    const n = present.items.len;
     var distinct: usize = 0;
     for (present.items, 0..) |v, i| distinct += @intFromBool(i == 0 or v != present.items[i - 1]);
     if (distinct <= bins) {
         for (present.items, 0..) |v, i| if (i > 0 and v != present.items[i - 1]) try edges.append(gpa, v);
-    } else for (1..bins) |b| {
+    } else {
         // A cut at the smallest value would leave the first cell empty (a column of mostly
-        // zeros, as spending is): cut only above it, and above the previous cut.
-        const e = present.items[b * n / bins];
-        const last = if (edges.items.len == 0) present.items[0] else edges.items[edges.items.len - 1];
-        if (e > last) try edges.append(gpa, e);
+        // zeros, as spending is): cut only above it, and above the previous cut (base bins).
+        try bins_mod.equalShareCuts(gpa, &edges, present.items, bins);
     }
     const cell = try gpa.alloc(i32, values.len);
     for (values, cell) |v, *c| {
