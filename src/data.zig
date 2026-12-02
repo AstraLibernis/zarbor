@@ -17,7 +17,7 @@ pub const BinIdx = u16;
 /// Hard ceiling from the index type; `n_bins` (`u16`) must hold it.
 pub const max_bins = std.math.maxInt(BinIdx);
 
-pub const csv = @import("csv.zig");
+pub const csv = @import("csv");
 
 /// Strategy for choosing bin edges when quantising a numeric column with more
 /// distinct values than the bin budget. With no more than that, every policy

@@ -38,6 +38,8 @@ pub const Module = struct {
 pub const base = [_]Module{
     .{ .name = "inspect", .root = "src/base/inspect.zig", .what = "permutation importance and sampling SHAP for any model, asked only through its predictions" },
     .{ .name = "pool", .root = "src/base/pool.zig", .what = "a persistent parallel-for thread pool (D3: measured against zstrata's before one is kept)" },
+    .{ .name = "zsift", .root = "src/vendor/zsift/csv.zig", .what = "the vendored CSV parser (third_party below), one copy for every part" },
+    .{ .name = "csv", .root = "src/base/csv.zig", .uses = &.{ "pool", "zsift" }, .what = "reading a CSV into typed columns (numeric, categorical, missing), in parallel on zsift" },
 };
 
 /// The parts of the family (docs/FAMILY-MAP.md "The family"). Base modules join in F2.
@@ -115,7 +117,7 @@ pub const third_party = [_]ThirdParty{
         .what = "the CSV parser",
         .licence = "LGPL-3.0-or-later",
         .how = "vendored",
-        .where = "src/vendor/zsift (commit a0e581c, after zsift v0.4 M5); a second identical copy in audit/src/vendor/zsift goes in F2 (FAMILY-MAP duplicate #1)",
+        .where = "src/vendor/zsift (commit a0e581c, after zsift v0.4 M5), base module zsift; audit's identical copy deleted in F2 (FAMILY-MAP duplicate #1)",
     },
 };
 

@@ -4,7 +4,7 @@
 //! Target encoding: which class of a string label becomes 1.
 
 const std = @import("std");
-const csv = @import("csv.zig");
+const csv = @import("csv");
 const Objective = @import("objective.zig").Objective;
 const Frame = csv.Frame;
 

@@ -5,7 +5,8 @@
 //! and linear/logistic regression, plus cross-validation and tuning.
 
 pub const config = @import("config.zig");
-pub const csv = @import("csv.zig");
+/// Base module (router.zig `base`), re-exported so `zarbor.csv` keeps working.
+pub const csv = @import("csv");
 pub const csv_profile = @import("csv_profile.zig");
 pub const data = @import("data.zig");
 pub const hist = @import("hist.zig");

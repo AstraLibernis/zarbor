@@ -3,8 +3,8 @@
 
 const std = @import("std");
 const Pool = @import("pool").Pool;
-const zsift = @import("../vendor/zsift/csv.zig");
-const csv = @import("../csv.zig");
+const zsift = @import("zsift");
+const csv = @import("csv");
 const csv_profile = @import("../csv_profile.zig");
 const ColumnKind = csv.ColumnKind;
 const Frame = csv.Frame;

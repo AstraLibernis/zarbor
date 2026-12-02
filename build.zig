@@ -420,6 +420,7 @@ fn audit(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Opt
         .optimize = optimize,
         .imports = &.{ .{ .name = "zarbor", .module = zarborModule(b, target, optimize, false) }, .{ .name = "zstrata", .module = zstrata.module("zstrata") } },
     });
+    withBase(b, mod, target, optimize, false); // zsift (audit's own copy is gone)
     const prog = program("audit");
     const exe = b.addExecutable(.{ .name = prog.binary, .root_module = mod });
     b.installArtifact(exe);
@@ -440,17 +441,16 @@ fn audit(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Opt
     const tsan_target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .gnu });
     const tsan_zarbor = zarborModule(b, tsan_target, optimize, true);
     const tsan_zstrata = b.lazyDependency("zstrata", .{ .target = tsan_target, .optimize = optimize, .@"lib-only" = true }) orelse return;
-    const tsan_tests = b.addTest(.{
-        .root_module = b.createModule(.{
-            .root_source_file = b.path(a.root),
-            .target = tsan_target,
-            .optimize = optimize,
-            .link_libc = true,
-            .sanitize_thread = true,
-            .imports = &.{ .{ .name = "zarbor", .module = tsan_zarbor }, .{ .name = "zstrata", .module = tsan_zstrata.module("zstrata") } },
-        }),
-        .use_llvm = true,
+    const tsan_mod = b.createModule(.{
+        .root_source_file = b.path(a.root),
+        .target = tsan_target,
+        .optimize = optimize,
+        .link_libc = true,
+        .sanitize_thread = true,
+        .imports = &.{ .{ .name = "zarbor", .module = tsan_zarbor }, .{ .name = "zstrata", .module = tsan_zstrata.module("zstrata") } },
     });
+    withBase(b, tsan_mod, tsan_target, optimize, true);
+    const tsan_tests = b.addTest(.{ .root_module = tsan_mod, .use_llvm = true });
     step(b, "audit", "test-tsan", "Run audit's unit tests under ThreadSanitizer (data races)").dependOn(&b.addRunArtifact(tsan_tests).step);
 
     // Mutation check for the tests (audit/tools/mutate.zig): break one line, run the tests, restore.

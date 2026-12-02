@@ -5,7 +5,7 @@
 
 const std = @import("std");
 const Pool = @import("pool").Pool;
-const csv = @import("csv.zig");
+const csv = @import("csv");
 const ColumnKind = csv.ColumnKind;
 const Frame = csv.Frame;
 const data = @import("data.zig");

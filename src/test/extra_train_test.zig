@@ -5,7 +5,7 @@
 //! cross-validation that trains on them in every fold without ever scoring them.
 
 const std = @import("std");
-const csv = @import("../csv.zig");
+const csv = @import("csv");
 const data = @import("../data.zig");
 const cv = @import("../cv.zig");
 const config = @import("../config.zig");

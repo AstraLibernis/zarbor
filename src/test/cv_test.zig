@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const config = @import("../config.zig");
-const csv = @import("../csv.zig");
+const csv = @import("csv");
 const data = @import("../data.zig");
 const pool_mod = @import("pool");
 const booster = @import("../booster.zig");

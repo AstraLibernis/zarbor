@@ -64,7 +64,6 @@ modelling decisions, and the report gives you the counts to make them.
     src/target_rate.zig  M1   src/signal.zig     M2   src/strings.zig  M3
     src/discrete.zig     M4   src/adversarial.zig M5  src/assoc.zig    M6
     src/stats.zig        M7   src/missingness.zig M8  src/bars.zig     drawing
-    src/vendor/zsift/    CSV parser (vendored)
     docs/PLAN.md         milestones and the rules for finishing one
     docs/prior-art.md    what is borrowed from whom, under which licence
     docs/measurements.md timings
@@ -78,8 +77,8 @@ The extra drift scores of M9 (PSI, Wasserstein, Cramér's V) are a stub until th
     zig build --release=fast      # zig 0.17; binary at zig-out/bin/zscour
     zig build test
 
-The CSV parser is [zsift](https://github.com/AstraLibernis/zsift), vendored
-(see `src/vendor/zsift/VENDORED.md`). Adversarial validation trains
+The CSV parser is [zsift](https://github.com/AstraLibernis/zsift), vendored once for the whole
+repository and imported as the base module `zsift` (the root's `src/vendor/zsift/VENDORED.md`). Adversarial validation trains
 [zarbor](https://github.com/AstraLibernis/zarbor)'s gradient-boosted trees,
 fetched by `zig build` at a pinned commit.
 

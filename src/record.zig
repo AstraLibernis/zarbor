@@ -11,7 +11,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
-const csv = @import("csv.zig");
+const csv = @import("csv");
 
 /// The columns of `runs/index.csv`, in order. One line per run.
 pub const index_header = "run_id,tool,started,data,data_sha256,label,model,metric,score,sample,rows,seconds,fingerprint";

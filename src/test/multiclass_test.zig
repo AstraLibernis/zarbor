@@ -13,7 +13,7 @@ const booster = @import("../booster.zig");
 const metric = @import("../metric.zig");
 const model_mod = @import("../model.zig");
 const cv = @import("../cv.zig");
-const csv = @import("../csv.zig");
+const csv = @import("csv");
 const Pool = @import("pool").Pool;
 const fromBins = @import("split_test.zig").fromBins;
 

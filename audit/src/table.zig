@@ -6,7 +6,7 @@
 //! converted here; `analyze.zig` judges the values.
 
 const std = @import("std");
-const zsift = @import("vendor/zsift/csv.zig");
+const zsift = @import("zsift");
 
 pub const Role = enum {
     train,

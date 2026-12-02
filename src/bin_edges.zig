@@ -4,7 +4,7 @@
 //! Bin edges: where a numeric column's cuts go, and quantising a column onto them.
 
 const std = @import("std");
-const csv = @import("csv.zig");
+const csv = @import("csv");
 const Frame = csv.Frame;
 const data = @import("data.zig");
 const BinIdx = data.BinIdx;

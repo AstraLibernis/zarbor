@@ -8,7 +8,7 @@
 
 const std = @import("std");
 const Pool = @import("pool").Pool;
-const zsift = @import("vendor/zsift/csv.zig");
+const zsift = @import("zsift");
 
 pub const ColumnKind = enum { numeric, categorical };
 

@@ -5,7 +5,7 @@
 
 const std = @import("std");
 const radix = @import("radix.zig");
-const csv = @import("csv.zig");
+const csv = @import("csv");
 const ColumnKind = csv.ColumnKind;
 const Frame = csv.Frame;
 
