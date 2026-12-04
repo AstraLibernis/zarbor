@@ -7,7 +7,8 @@
 pub const config = @import("config.zig");
 /// Base module (router.zig `base`), re-exported so `zarbor.csv` keeps working.
 pub const csv = @import("csv");
-pub const csv_profile = @import("csv_profile.zig");
+/// Base module (router.zig `base`), re-exported so `zarbor.csv_profile` keeps working.
+pub const csv_profile = @import("profile");
 pub const data = @import("data.zig");
 pub const hist = @import("hist.zig");
 pub const split = @import("split.zig");

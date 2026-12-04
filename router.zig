@@ -42,6 +42,7 @@ pub const base = [_]Module{
     .{ .name = "csv", .root = "src/base/csv.zig", .uses = &.{ "pool", "zsift" }, .what = "reading a CSV into typed columns (numeric, categorical, missing), in parallel on zsift" },
     .{ .name = "radix", .root = "src/base/radix.zig", .what = "LSD radix sorts on float keys (D3: measured against zstrata's before one is kept)" },
     .{ .name = "metric", .root = "src/base/metric.zig", .uses = &.{"radix"}, .what = "scoring predictions against answers for any model (D4): AUC, log loss, accuracy, RMSE and the rest, weighted or not" },
+    .{ .name = "profile", .root = "src/base/profile.zig", .uses = &.{ "radix", "csv" }, .what = "what is in a loaded table: per-column counts, quartiles and far values, and the report `zarbor profile` prints (one rule with audit's statistics: LATER-PROFILE)" },
     .{ .name = "bins", .root = "src/base/bins.zig", .what = "equal-count bins that keep tied values together (cut points); one rule for neurons' encoding and the error map" },
     .{ .name = "errors", .root = "src/base/errors.zig", .uses = &.{"bins"}, .what = "where a model is wrong: out-of-fold mistakes grouped by column, pair or key, each measured against chance (bunching, moving together)" },
     .{ .name = "folds", .root = "src/base/folds.zig", .what = "dealing rows into folds: stratified, plain, or by group; one dealer, so every engine gets the same folds" },

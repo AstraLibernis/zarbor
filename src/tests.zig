@@ -37,7 +37,7 @@ test {
     std.testing.refAllDecls(@import("booster.zig"));
     std.testing.refAllDecls(@import("config.zig"));
     std.testing.refAllDecls(@import("csv"));
-    std.testing.refAllDecls(@import("csv_profile.zig"));
+    std.testing.refAllDecls(@import("profile"));
     std.testing.refAllDecls(@import("cv.zig"));
     std.testing.refAllDecls(@import("folds"));
     std.testing.refAllDecls(@import("explain.zig"));

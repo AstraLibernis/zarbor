@@ -128,7 +128,7 @@ Requires Zig 0.17.0.
 - `src/cli/`: the `zarbor` command, one file per subcommand, using the library only through
   `src/root.zig`.
 - Data: `csv.zig` parses (on vendored [zsift](https://github.com/AstraLibernis/zsift)),
-  `csv_profile.zig` describes, `data.zig` and `bin_edges.zig` bin, and `schema.zig` re-bins new
+  `base/profile.zig` describes, `data.zig` and `bin_edges.zig` bin, and `schema.zig` re-bins new
   files.
 - Trees: `tree.zig`, `builder.zig`, `hist.zig`, `split.zig`, `partition.zig`, `symmetric.zig`
   (CatBoost-style), `leaf_linear.zig`.
