@@ -8,7 +8,7 @@
     // depends on zarbor for its trees.
     .dependencies = .{
         .zstrata = .{
-            .url = "git+https://github.com/AstraLibernis/zstrata.git#a312161850f03dd139a185a26bcd2bf1d1b9c9fb",
+            .url = "git+https://github.com/AstraLibernis/zstrata.git#4851b7196faaf93ce38011f3f8a0856b30313c22",
             .hash = "zstrata-0.2.0-1cYpdVD-BAAWxbQfQUTNZOZyD_16jPFpD6sriWBD0KeK",
             .lazy = true,
         },
