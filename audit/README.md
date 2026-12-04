@@ -66,7 +66,7 @@ modelling decisions, and the report gives you the counts to make them.
     src/stats.zig        M7   src/missingness.zig M8  src/bars.zig     drawing
     docs/PLAN.md         milestones and the rules for finishing one
     docs/prior-art.md    what is borrowed from whom, under which licence
-    docs/measurements.md timings
+    ../docs/measurements.md  timings (section "Audit")
     ../tools/mutate.zig  mutation check, one tool for the family (zig build audit-mutate)
 
 The extra drift scores of M9 (PSI, Wasserstein, Cramér's V) are a stub until that milestone in

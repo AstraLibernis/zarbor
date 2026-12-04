@@ -13,7 +13,7 @@ findings; open: the error map's heatmap page awaits the owner's read).
 Numbers and findings: the archived plan of 2026-11-24 to 2026-11-30,
 `docs/archive/PLAN-2026-11-30.md`, which is what "docs/PLAN.md" with a
 section or milestone name means below and in the code (N1-N4 timings also
-in `docs/measurements.md`).
+in `../docs/measurements.md`, section "Neurons").
 
 ```
 zig build test                 # reference, gradient checks, card against reference, experiment logic (148 tests)
@@ -40,7 +40,7 @@ usage and exits 2.
 | `shapeproof [dry]` | do patch shapes help, against learning what to ignore, more neurons, unshared weights, walls (grid rules, 2-50 boards) | `shapeproof.tsv` |
 | `shapeproof dropout [dry]` | shapes against dropout on one challenge from 1 to 200 boards | `shapeproof-dropout.tsv` |
 | `patchview [BOARDS] [dry]` | data for the patch page (docs/view/patches.html): each grid rule's true cells, a trained 5x5's weight map, the read-off shape, test boards | `docs/view/patches.json` |
-| `blockspeed [fill \| profile \| volume]` | time per step of blocks on one thread, the pool and the card; `profile`: GPU time per kernel; `volume`: blocks on 8x8x8 and 16x16x16 grids (CPU) | (docs/measurements.md; volume: docs/PLAN.md D1) |
+| `blockspeed [fill \| profile \| volume]` | time per step of blocks on one thread, the pool and the card; `profile`: GPU time per kernel; `volume`: blocks on 8x8x8 and 16x16x16 grids (CPU) | (../docs/measurements.md; volume: docs/PLAN.md D1) |
 | `gradients [KNOB]`, `gradients matrix` | one setting at a time against every problem | (docs/PLAN.md) |
 | `blocksweep [size\|batch] [plain\|cpu]` | block sizes and batches on the grid rules | (docs/PLAN.md) |
 | `selfplay [ratchet] [dry]` | tic-tac-toe self-play rounds to a ceiling, graded by the oracle | `selfplay-two.tsv` |

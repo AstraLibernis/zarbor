@@ -80,12 +80,12 @@ no zstrata.
 | 5 | Radix sort of floats | `zarbor/src/radix.zig` (48 lines); zstrata `sort.floats`, `sort.floatIndex` (zscour) | one of them (D3) | zscour moved to zstrata's sorts on purpose (commit 892a333) |
 | 6 | Run-record reading | only `zneuro/src/errors_records.zig` (`field`, `text`, predictions, data path); the writer is `zarbor/src/record.zig` | base/record | `zarbor runs` (R5) needs it too |
 | 7 | "Which rows share a key" | `zneuro/experiments/hubgroups.zig` (`TextIds`, `groupsOf`, `Column.parse`), `zneuro/src/errors.zig` (`textKeys`, `levelKeys`) and `errors_records.zig` (key specs) | base/errors | |
-| 8 | Column statistics before any model | `zarbor/src/csv_profile.zig` (`zarbor profile`), `zscour/src/stats.zig`, `analyze.zig` | audit | `zarbor profile` becomes a view of audit |
+| 8 | Column statistics before any model | `zarbor/src/csv_profile.zig` (`zarbor profile`), `zscour/src/stats.zig`, `analyze.zig` | base/profile (owner 2026-12-04; the map first said audit) | done 2026-12-04: `src/base/profile.zig`, byte for byte. "A view of audit" would have changed the printed numbers and made trees depend on audit; one rule for both is LATER-PROFILE (PLAN section 8) |
 | 9 | Model-agnostic metrics (AUC, accuracy, log loss) | `zarbor/src/metric.zig` (tied to the objective enum); zscour calls `zarbor.metric.auc`; neurons computes accuracy itself in `tablecv`, `hubgroups` | base/metric (D4) | |
 | 10 | Table cross-validation loop | `zneuro/experiments/tablecv.zig` `crossValidate` (also used by `shapes`), a second loop in `hubgroups.zig`; trees' `zarbor/src/cv.zig` | neurons library (F4); compare drives both engines | |
 | 11 | Mutation check (break a line, see a test fail, restore) | `zscour/tools/mutate.zig`; done by hand in zarbor and zneuro | family tools | done 2026-12-02: `tools/mutate.zig`, steps `mutate`, `neurons-mutate`, `audit-mutate` |
 | 12 | HTML report pages | `zscour/src/html.zig` (audit report), `zneuro/src/errors_page.html` (error map), `zneuro/docs/view/*` (experiment pages) | each stays with its part; shared colours and type later (D9) | |
-| 13 | Measurement notes | `docs/measurements.md` in all three; `zneuro/docs/history/*.tsv`; `zarbor/bench/tools.zig` | one `docs/measurements.md` with a section per part; histories stay per part | |
+| 13 | Measurement notes | `docs/measurements.md` in all three; `zneuro/docs/history/*.tsv`; `zarbor/bench/tools.zig` | one `docs/measurements.md` with a section per part; histories stay per part | done 2026-12-04: sections Trees, Neurons, Audit |
 | 14 | Argument syntax | zarbor `--key=value` (`src/cli/args.zig`); zneuro `--key value`; zneuro experiments `key=value`; zscour its own `parseArgs` | one syntax for the family CLI (D2) | changes what the owner types: decide first |
 
 ## Conventions that differ
@@ -236,13 +236,13 @@ part; "move" means its part changes.
 | `zarbor/src/cli/explain.zig` | 269 | `zarbor explain`: what a saved model uses. Without data, feature importance from the trees' | trees | stays |
 | `zarbor/src/cli/info.zig` | 73 | `zarbor info`: what a saved model holds. | trees | stays |
 | `zarbor/src/cli/main.zig` | 96 | zarbor — the CLI: fit gradient-boosted trees, a random forest or a linear | trees | stays |
-| `zarbor/src/cli/profile.zig` | 55 | `zarbor profile`: what is in a CSV, before any model. | audit | move: zarbor profile becomes part of audit |
+| `zarbor/src/cli/profile.zig` | 55 | `zarbor profile`: what is in a CSV, before any model. | trees | stays (2026-12-04: calls base `profile`) |
 | `zarbor/src/cli/runrec.zig` | 309 | What zarbor's `train` and `cv` put in a run record (src/record.zig, docs/runs.md): the | trees | stays |
 | `zarbor/src/cli/score.zig` | 294 | `zarbor predict` and `zarbor blend`: score a CSV with one or more saved models. | trees | stays |
 | `zarbor/src/cli/train.zig` | 589 | `zarbor <train.csv>`: fit one model against one train/valid split. | trees | stays |
 | `zarbor/src/cli/tune.zig` | 629 | `zarbor tune`: hyperparameter search from the command line (see zarbor.tune). | trees | stays |
 | `zarbor/src/config.zig` | 239 | Hyperparameter surface for every model in zarbor. | trees | stays |
-| `zarbor/src/csv_profile.zig` | 236 | What is in a loaded CSV: per-column statistics and the report `zarbor profile` prints. | audit | move: zarbor profile becomes part of audit |
+| `zarbor/src/csv_profile.zig` | 236 | What is in a loaded CSV: per-column statistics and the report `zarbor profile` prints. | base/profile | moved 2026-12-04 (`src/base/profile.zig`) |
 | `zarbor/src/csv.zig` | 592 | CSV parsing: bytes on disk to a column-major `Frame`. Every model pays | base/csv | move |
 | `zarbor/src/cv.zig` | 454 | K-fold cross-validation in one process (the CLI is src/cli/cv.zig). | base/folds + trees | split: assignFolds to base, tree training stays |
 | `zarbor/src/data.zig` | 550 | Quantisation, plus re-exports of the CSV, schema and binning modules (CSV | trees | stays |
