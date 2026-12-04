@@ -175,7 +175,7 @@ pub fn build(b: *std.Build) void {
         test_all.dependOn(test_step);
         neurons(b, target, optimize, check, test_all, router_mod);
         audit(b, target, optimize, check, test_all);
-        compare(b, target, optimize, check, test_all);
+        compare(b, target, optimize, check, test_all, router_mod);
     }
 }
 
@@ -471,10 +471,11 @@ fn audit(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Opt
 
 /// compare: reads run records through base modules only; no engine and no third-party code is
 /// linked (docs/PLAN.md section 8, F3).
-fn compare(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, check: *std.Build.Step, test_all: *std.Build.Step) void {
+fn compare(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, check: *std.Build.Step, test_all: *std.Build.Step, router_mod: *std.Build.Module) void {
     const c = part("compare");
     const dir = std.Io.Dir.path.dirname(std.Io.Dir.path.dirname(c.root).?).?; // compare/src/main.zig -> compare
-    const mod = b.createModule(.{ .root_source_file = b.path(c.root), .target = target, .optimize = optimize });
+    // The router: where the family's runs folder is, found when the program runs.
+    const mod = b.createModule(.{ .root_source_file = b.path(c.root), .target = target, .optimize = optimize, .imports = &.{.{ .name = "router", .module = router_mod }} });
     withBase(b, mod, target, optimize, false);
     const exe = b.addExecutable(.{ .name = program("compare").binary, .root_module = mod });
     b.installArtifact(exe);

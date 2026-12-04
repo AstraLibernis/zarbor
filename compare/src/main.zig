@@ -5,21 +5,51 @@
 //! (docs/PLAN.md section 8, F3). It works through run records (docs/runs.md), so it compares
 //! whatever wrote one.
 //!
-//!     compare records DIR...     run records, or folders of them, made earlier
+//!     compare TABLE.csv ANSWER [options]   train the four models, then compare them
+//!     compare records DIR...               compare run records made earlier
 
 const std = @import("std");
+const router = @import("router");
+const record = @import("record");
 const load = @import("load.zig");
 const scores = @import("scores.zig");
+const run = @import("run.zig");
 
 const usage =
-    \\usage: compare records DIR...
+    \\usage: compare TABLE.csv ANSWER [options]
+    \\       compare records DIR...
     \\
-    \\  DIR   a run record (a folder with run.csv and predictions.csv) or a folder of records
+    \\compare TABLE.csv ANSWER trains boosted trees, a random forest, the linear model and the
+    \\default network on the table, each by its own program, on the same 5 folds under fold
+    \\seeds 1 to 3, and prints them side by side.
+    \\
+    \\  --drop=COLUMN      a column no model is given; repeatable
+    \\  --pos-label=NAME   the class of a text answer that counts as 1 (trees)
+    \\  --fold-seeds=N     fold seeds 1 to N (default 3; with 1 there is no noise floor)
+    \\  --models=LIST      some of gbdt,forest,linear,network (default all four)
+    \\  --runs=DIR         where the records and logs go (default: a new folder
+    \\                     compare-<date>-<time> in the family's runs folder)
+    \\
+    \\compare records DIR... compares run records made earlier: each DIR is a record (a folder
+    \\with run.csv and predictions.csv) or a folder of records.
     \\
     \\Records must be of one data file and answer column, with the same folds under each fold
-    \\seed; anything else is refused with the reason.
+    \\seed; anything else is refused with the reason. Two-class answers only for now.
     \\
 ;
+
+fn fail(comptime fmt: []const u8, args: anytype) noreturn {
+    std.log.err("compare: " ++ fmt, args);
+    std.process.exit(1);
+}
+
+fn usageExit(io: std.Io) noreturn {
+    var buf: [2048]u8 = undefined;
+    var stderr = std.Io.File.stderr().writerStreaming(io, &buf);
+    stderr.interface.writeAll(usage) catch {}; // zsnag:ok stderr closed: nothing left to tell
+    stderr.interface.flush() catch {}; // zsnag:ok as above
+    std.process.exit(2);
+}
 
 pub fn main(init: std.process.Init) !void {
     const io = init.io;
@@ -28,20 +58,54 @@ pub fn main(init: std.process.Init) !void {
     var buf: [4096]u8 = undefined;
     var stdout = std.Io.File.stdout().writerStreaming(io, &buf);
     const out = &stdout.interface;
+    if (args.len < 3) usageExit(io);
 
-    if (args.len < 3 or !std.mem.eql(u8, args[1], "records")) {
+    var dirs: []const []const u8 = args[2..];
+    if (!std.mem.eql(u8, args[1], "records")) {
+        var opt: run.Options = .{ .table = args[1], .answer = args[2], .runs = "" };
+        var drop: std.ArrayList([]const u8) = .empty;
+        var models: std.ArrayList(run.Kind) = .empty;
+        for (args[3..]) |a| {
+            if (std.mem.cutPrefix(u8, a, "--drop=")) |v| {
+                try drop.append(arena, v);
+            } else if (std.mem.cutPrefix(u8, a, "--pos-label=")) |v| {
+                opt.pos_label = v;
+            } else if (std.mem.cutPrefix(u8, a, "--runs=")) |v| {
+                opt.runs = v;
+            } else if (std.mem.cutPrefix(u8, a, "--fold-seeds=")) |v| {
+                opt.fold_seeds = std.fmt.parseInt(u32, v, 10) catch 0;
+                if (opt.fold_seeds == 0 or opt.fold_seeds > 100) fail("--fold-seeds={s}: a whole number from 1 to 100", .{v});
+            } else if (std.mem.cutPrefix(u8, a, "--models=")) |v| {
+                var it = std.mem.splitScalar(u8, v, ',');
+                while (it.next()) |name| try models.append(arena, run.Kind.parse(name) orelse fail("--models: no model '{s}' (gbdt, forest, linear, network)", .{name}));
+            } else {
+                std.log.err("compare: unknown argument '{s}'", .{a});
+                usageExit(io);
+            }
+        }
+        opt.drop = drop.items;
+        if (models.items.len != 0) opt.models = models.items;
+        if (opt.runs.len == 0) {
+            const t = record.utc(std.Io.Timestamp.now(io, .real).toSeconds());
+            const root = try router.locate(arena, init.environ_map, "runs");
+            opt.runs = try arena.print("{s}/compare-{d:0>4}{d:0>2}{d:0>2}-{d:0>2}{d:0>2}{d:0>2}", .{ root, t.year, t.month, t.day, t.hour, t.minute, t.second });
+        }
+
         var err_buf: [1024]u8 = undefined;
         var stderr = std.Io.File.stderr().writerStreaming(io, &err_buf);
-        try stderr.interface.writeAll(usage);
-        try stderr.interface.flush();
-        std.process.exit(2);
+        const bin = try std.process.executableDirPathAlloc(io, arena);
+        var failure: run.Failure = .{};
+        run.runAll(arena, io, &stderr.interface, try run.calls(arena, bin, opt), opt.runs, &failure) catch |e| switch (e) {
+            error.EngineFailed => fail("{s}", .{failure.text}),
+            else => return e,
+        };
+        dirs = try arena.dupe([]const u8, &.{opt.runs});
+        try out.print("Records and logs: {s}\n\n", .{opt.runs});
     }
+
     var problem: load.Problem = .{};
-    const loaded = load.load(init.gpa, arena, io, args[2..], &problem) catch |e| switch (e) {
-        error.Refused => {
-            std.log.err("compare: {s}", .{problem.text});
-            std.process.exit(1);
-        },
+    const loaded = load.load(init.gpa, arena, io, dirs, &problem) catch |e| switch (e) {
+        error.Refused => fail("{s}", .{problem.text}),
         else => return e,
     };
     const table = try scores.measure(init.gpa, arena, &loaded);
@@ -52,4 +116,5 @@ pub fn main(init: std.process.Init) !void {
 test {
     _ = load;
     _ = scores;
+    _ = run;
 }
