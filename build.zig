@@ -175,6 +175,7 @@ pub fn build(b: *std.Build) void {
         test_all.dependOn(test_step);
         neurons(b, target, optimize, check, test_all, router_mod);
         audit(b, target, optimize, check, test_all);
+        compare(b, target, optimize, check, test_all);
     }
 }
 
@@ -466,6 +467,30 @@ fn audit(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Opt
     step(b, "audit", "test-tsan", "Run audit's unit tests under ThreadSanitizer (data races)").dependOn(&b.addRunArtifact(tsan_tests).step);
 
     step(b, "audit", "mutate", "Mutation check: zig build audit-mutate -- <file> <old> <new> <label> (paths below audit/)").dependOn(mutateRun(b, target, optimize, "audit-test", 30, dir));
+}
+
+/// compare: reads run records through base modules only; no engine and no third-party code is
+/// linked (docs/PLAN.md section 8, F3).
+fn compare(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, check: *std.Build.Step, test_all: *std.Build.Step) void {
+    const c = part("compare");
+    const dir = std.Io.Dir.path.dirname(std.Io.Dir.path.dirname(c.root).?).?; // compare/src/main.zig -> compare
+    const mod = b.createModule(.{ .root_source_file = b.path(c.root), .target = target, .optimize = optimize });
+    withBase(b, mod, target, optimize, false);
+    const exe = b.addExecutable(.{ .name = program("compare").binary, .root_module = mod });
+    b.installArtifact(exe);
+    check.dependOn(&exe.step);
+
+    const run = b.addRunArtifact(exe);
+    run.step.dependOn(b.getInstallStep());
+    run.addPassthruArgs();
+    step(b, "compare", "run", "Compare engines on the same table and folds, from run records").dependOn(&run.step);
+
+    const tests = b.addTest(.{ .root_module = mod });
+    const test_step = step(b, "compare", "test", "Run compare's unit tests");
+    test_step.dependOn(&b.addRunArtifact(tests).step);
+    test_all.dependOn(test_step);
+
+    step(b, "compare", "mutate", "Mutation check: zig build compare-mutate -- <file> <old> <new> <label> (paths below compare/)").dependOn(mutateRun(b, target, optimize, "compare-test", 30, dir));
 }
 
 /// The mutation check (router.zig `family_tools.mutate`) for one part: break one line of a file

@@ -75,6 +75,12 @@ pub const modules = [_]Module{
         .version = "0.1.1",
         .what = "audits a dataset's CSV files before modelling: well-formed, signal, leaks, drift",
     },
+    .{
+        .name = "compare",
+        .root = "compare/src/main.zig",
+        .version = "0.1.0",
+        .what = "every engine on the same table and folds, side by side, through run records: scores with a noise floor (F3; base modules only, no engine linked)",
+    },
 };
 
 /// A program built from a module: its binary name and root file.
@@ -90,6 +96,7 @@ pub const programs = [_]Program{
     .{ .part = "zarbor", .binary = "zarbor", .root = "src/cli/main.zig" },
     .{ .part = "neurons", .binary = "zneuro", .root = "neurons/src/main.zig" },
     .{ .part = "audit", .binary = "zscour", .root = "audit/src/main.zig" },
+    .{ .part = "compare", .binary = "compare", .root = "compare/src/main.zig" },
 };
 
 /// Tools of the whole family (not of one part). `rules`: the family's three rules, run by
