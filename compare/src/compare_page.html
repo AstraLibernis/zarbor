@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__ compared</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: read by the person who trained the models, deciding whether a gap is real
+   IDEA a referee's sheet: every model on the same line, the noise drawn in, so a gap is seen against it
+   PICTURE scores as dots per fold seed with the noise band; a model x model grid of disagreement; one bar column per model for what it relied on
+   COLOUR the error map's steel panel, white, black ink; one blue for magnitude; models are told apart by number and position, never by colour
+   TYPE Inter Tight 600 for figures and titles, Inter for text
+   LAYOUT a desktop page, 1240 px wide: figures across the top, each section a picture with its table under it */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16191c);--panel:light-dark(#d5dbe0,#22272b);--ink:light-dark(#0d0f11,#eef1f3);--soft:light-dark(#4a5560,#a7b1ba);--rule:light-dark(#b9c2ca,#353c42);--empty:light-dark(#eef1f4,#1d2226);--s:light-dark(#257de0,#338ced);--band:light-dark(#dfe9f6,#1f2c3a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--panel)}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.1;margin:0}
+h1{font-size:clamp(28px,3.4vw,44px);overflow-wrap:anywhere}
+h2{font-size:24px;margin-bottom:6px}
+.meta{color:var(--soft);font-size:14px;margin-top:8px;overflow-wrap:anywhere}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:12px 24px;margin-top:22px}
+.fig-n{font:600 clamp(24px,2.6vw,32px)/1 "Inter Tight",sans-serif;white-space:nowrap}
+.fig-l{font-size:13px;color:var(--soft);margin-top:4px}
+section + section{border-top:1px solid var(--rule)}
+.read{color:var(--soft);font-size:14px;max-width:86ch;margin:4px 0 18px}
+.read b{color:var(--ink);font-weight:600}
+.num{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:var(--ink);color:var(--bg);font:600 13px "Inter Tight",sans-serif;margin-right:8px;flex:none}
+/* scores */
+.strip{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr) 76px;gap:0 16px;align-items:center}
+.strip .nm{display:flex;align-items:flex-start;padding:10px 0;font-weight:500;overflow-wrap:anywhere;line-height:1.3}
+.strip .lane{position:relative;height:44px;border-left:1px solid var(--rule);border-right:1px solid var(--rule)}
+.strip .lane .noise{position:absolute;top:0;bottom:0;background:var(--band)}
+.strip .lane .dot{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--ink);border:2px solid var(--bg);cursor:default}
+.strip .lane .dot::after{content:"";position:absolute;inset:-10px}
+.strip .lane .mean{position:absolute;top:6px;bottom:6px;width:3px;margin-left:-1.5px;background:var(--s);border-radius:2px}
+.strip .val{font:600 18px "Inter Tight",sans-serif;text-align:right;font-variant-numeric:tabular-nums}
+.strip .axis{position:relative;height:26px;font-size:13px;color:var(--soft)}
+.strip .axis span{position:absolute;top:6px;transform:translateX(-50%);white-space:nowrap}
+.key{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;font-size:13px;color:var(--soft);margin:10px 0 22px}
+.key i{display:inline-block;vertical-align:-2px;margin-right:6px}
+.k-dot{width:12px;height:12px;border-radius:50%;background:var(--ink)}
+.k-mean{width:3px;height:14px;background:var(--s);border-radius:2px}
+.k-band{width:26px;height:12px;background:var(--band)}
+/* tables */
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;color:var(--soft);font-size:13px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.strong{font-weight:600}
+td .namecell{display:flex;align-items:flex-start}
+/* agreement */
+.agree{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:36px;align-items:start}
+.matrix{display:grid;gap:2px}
+.matrix .h{display:flex;align-items:center;justify-content:center;padding:4px}
+.matrix .c{aspect-ratio:1.6;border-radius:3px;display:flex;align-items:center;justify-content:center;font:600 15px "Inter Tight",sans-serif;font-variant-numeric:tabular-nums;cursor:default;color:var(--ink)}
+.matrix .c.self{background:var(--empty);color:var(--soft);font-weight:400}
+.ramp{display:inline-block;width:140px;height:10px;border-radius:2px;vertical-align:0;margin:0 8px;background:linear-gradient(to right,var(--bg),color-mix(in oklab,var(--s) 65%,var(--bg)));border:1px solid var(--rule)}
+.legend ol{margin:0;padding:0;list-style:none;font-size:14px}
+.legend li{display:flex;align-items:flex-start;padding:5px 0}
+/* relied */
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.tabs button{font:500 15px Inter,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:9px 14px;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs button:focus-visible{outline:2px solid var(--s);outline-offset:2px}
+.facets{display:grid;gap:0 18px;align-items:center}
+.facets .fh{display:flex;align-items:flex-start;font-size:13px;font-weight:500;padding-bottom:10px;line-height:1.3;overflow-wrap:anywhere;align-self:end}
+.facets .col{font-size:14px;padding:5px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.facets .cell{display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:8px;align-items:center;height:26px;cursor:default}
+.facets .track{height:12px;border-left:1px solid var(--rule)}
+.facets .track i{display:block;height:100%;background:var(--s);border-radius:0 4px 4px 0;min-width:1px}
+.facets .v{font-size:13px;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
+.facets .v.none{color:var(--soft)}
+.tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.4;padding:8px 10px;border-radius:6px;max-width:320px;z-index:9;display:none}
+details{margin-top:20px}summary{cursor:pointer;color:var(--soft);font-size:14px}
+</style>
+<body>
+<header class="band top"><div class="wrap">
+<h1 id="title"></h1>
+<p class="meta" id="meta"></p>
+<div class="figs" id="figs"></div>
+</div></header>
+<main>
+<section class="band"><div class="wrap">
+<h2>Right out of fold</h2>
+<p class="read" id="score-read"></p>
+<div class="strip" id="strip"></div>
+<div class="key"><span><i class="k-dot"></i>one fold seed</span><span><i class="k-mean"></i>the model's mean</span><span id="key-band"><i class="k-band"></i>within the noise floor of the best mean</span></div>
+<div class="scroll"><table id="score-table"></table></div>
+</div></section>
+<section class="band"><div class="wrap">
+<h2>Who is right on which rows</h2>
+<p class="read" id="agree-read"></p>
+<div class="agree">
+<div><div class="matrix" id="matrix"></div>
+<div class="key" style="margin-bottom:0"><span>rows where the two answer differently<span class="ramp"></span><span id="ramp-max"></span></span></div></div>
+<div class="legend"><ol id="legend"></ol></div>
+</div>
+<details open><summary>The pairs as a table</summary><div class="scroll"><table id="pair-table"></table></div></details>
+</div></section>
+<section class="band"><div class="wrap">
+<h2>What each model relied on</h2>
+<p class="read" id="relied-read"></p>
+<div class="tabs" id="tabs"></div>
+<div class="facets" id="facets"></div>
+</div></section>
+</main>
+<div class="tip" id="tip"></div>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("data").textContent);
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const pct = (v, d = 2) => (100 * v).toFixed(d);
+const tip = $("tip");
+function hover(node, text) {
+  node.addEventListener("mousemove", (ev) => { tip.textContent = text; tip.style.display = "block"; const w = tip.offsetWidth; tip.style.left = Math.min(ev.clientX + 14, innerWidth - w - 8) + "px"; tip.style.top = (ev.clientY + 16) + "px"; });
+  node.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+}
+const name = (i) => { const s = el("span", "namecell"); s.append(el("span", "num", String(i + 1)), el("span", null, D.models[i].name)); return s; };
+
+// ---- header ----
+const file = D.data.split("/").pop();
+document.title = file + " compared";
+$("title").textContent = D.models.length + " models on " + file;
+$("meta").textContent = "answer " + D.label + " · " + D.rows.toLocaleString("en") + " rows · " + D.data + " (sha256 " + D.sha.slice(0, 8) + ") · " + D.records + " run records · fold seeds " + D.seeds.join(", ") + " · every model has the same rows, answers and folds";
+const best = D.models[0];
+const figs = [[pct(best.mean) + "%", "best mean: " + best.name]];
+figs.push(D.noise == null ? ["none", "noise floor: one fold seed only"] : [pct(D.noise) + " points", "noise floor: the widest range of one model"]);
+const beaten = D.noise == null ? 0 : D.models.filter((m) => best.mean - m.mean > D.noise).length;
+figs.push([D.noise == null ? "–" : String(beaten) + " of " + (D.models.length - 1), "models below the best by more than the noise"]);
+figs.push([pct(D.never / D.rows) + "%", "rows no model ever gets right (" + D.never.toLocaleString("en") + ")"]);
+for (const [n, l] of figs) { const f = el("div"); f.append(el("div", "fig-n", n), el("div", "fig-l", l)); $("figs").append(f); }
+
+// ---- scores ----
+$("score-read").innerHTML = D.noise == null
+  ? "One fold seed only: there is no noise floor, so <b>no gap here can be called a difference</b>. Run at least two fold seeds."
+  : "Each dot is the share of rows a model gets right under one fold seed (the mean of its starts). The same model moves by up to <b>" + pct(D.noise) + " points</b> from one fold seed to the next, so a gap between two means smaller than that is not a difference." + (beaten === 0 ? " <b>No model is below the best by more than the noise: on these records they are level.</b>" : "");
+{
+  const all = D.models.flatMap((m) => m.per_seed.filter((v) => v != null));
+  let lo = Math.min(...all), hi = Math.max(...all);
+  if (D.noise != null) lo = Math.min(lo, best.mean - D.noise);
+  const pad = Math.max((hi - lo) * 0.08, 0.001); lo -= pad; hi += pad;
+  const x = (v) => 100 * (v - lo) / (hi - lo) + "%";
+  const strip = $("strip");
+  D.models.forEach((m, i) => {
+    const nm = el("div", "nm"); nm.append(name(i));
+    const lane = el("div", "lane");
+    if (D.noise != null) { const b = el("div", "noise"); b.style.left = x(best.mean - D.noise); b.style.right = (100 - parseFloat(x(best.mean))) + "%"; lane.append(b); }
+    const mean = el("div", "mean"); mean.style.left = x(m.mean); hover(mean, m.name + ": mean " + pct(m.mean) + "%, range " + pct(m.range) + " points"); lane.append(mean);
+    m.per_seed.forEach((v, si) => { if (v == null) return; const d = el("div", "dot"); d.style.left = x(v); hover(d, m.name + ", fold seed " + D.seeds[si] + ": " + pct(v) + "% right"); lane.append(d); });
+    strip.append(nm, lane, el("div", "val", pct(m.mean)));
+  });
+  const axis = el("div", "axis"); const step = (hi - lo) > 0.03 ? 0.01 : (hi - lo) > 0.012 ? 0.005 : 0.002;
+  for (let t = Math.ceil(lo / step) * step; t <= hi + 1e-9; t += step) { const s = el("span", null, pct(t, step < 0.005 ? 1 : (step < 0.01 ? 1 : 0)) + "%"); s.style.left = x(t); axis.append(s); }
+  strip.append(el("div"), axis, el("div"));
+  if (D.noise == null) $("key-band").remove();
+
+  const t = $("score-table"); const head = el("tr");
+  for (const h of ["model", ...D.seeds.map((s) => "seed " + s), "mean", "below the best", "range", "starts", "AUC", "log loss", "seconds"]) head.append(el("th", h === "model" ? null : "n", h));
+  t.append(head);
+  D.models.forEach((m, i) => {
+    const r = el("tr"); const c = el("td"); c.append(name(i)); r.append(c);
+    for (const v of m.per_seed) r.append(el("td", "n", v == null ? "" : pct(v)));
+    r.append(el("td", "n strong", pct(m.mean)));
+    const gap = best.mean - m.mean; const above = D.noise != null && gap > D.noise;
+    r.append(el("td", "n" + (above ? " strong" : ""), i === 0 ? "" : pct(gap) + (above ? " above the noise" : "")));
+    r.append(el("td", "n", pct(m.range)), el("td", "n", m.starts[0] === m.starts[1] ? String(m.starts[0]) : m.starts[0] + "–" + m.starts[1]), el("td", "n", m.auc.toFixed(4)), el("td", "n", m.logloss.toFixed(4)), el("td", "n", m.seconds.toFixed(1)));
+    t.append(r);
+    if (m.same_as != null) { const n2 = el("tr"); const c2 = el("td", null, "predicted every row exactly as model " + (m.same_as + 1) + " did: one model under two descriptions"); c2.colSpan = D.seeds.length + 8; c2.style.color = "var(--soft)"; n2.append(c2); t.append(n2); }
+  });
+}
+
+// ---- agreement ----
+{
+  const n = D.models.length, P = {};
+  for (const p of D.pairs) { P[p.a + "," + p.b] = p; P[p.b + "," + p.a] = { a: p.b, b: p.a, rr: p.rr, ra: p.rb, rb: p.ra, ww: p.ww, ind: p.ind }; }
+  const tot = (p) => p.rr + p.ra + p.rb + p.ww, dis = (p) => (p.ra + p.rb) / tot(p);
+  const max = Math.max(0.0001, ...D.pairs.map(dis));
+  const mx = $("matrix"); mx.style.gridTemplateColumns = "34px repeat(" + n + ",minmax(0,1fr))";
+  mx.append(el("div"));
+  for (let j = 0; j < n; j++) { const h = el("div", "h"); h.append(el("span", "num", String(j + 1))); h.firstChild.style.margin = 0; mx.append(h); }
+  for (let i = 0; i < n; i++) {
+    const h = el("div", "h"); h.append(el("span", "num", String(i + 1))); h.firstChild.style.margin = 0; mx.append(h);
+    for (let j = 0; j < n; j++) {
+      const p = P[i + "," + j];
+      if (i === j || !p) { mx.append(el("div", "c self", i === j ? "" : "–")); continue; }
+      const c = el("div", "c", pct(dis(p), 1)); c.style.background = "color-mix(in oklab,var(--s) " + (65 * dis(p) / max).toFixed(1) + "%,var(--bg))";
+      hover(c, D.models[i].name + " and " + D.models[j].name + ": both right " + pct(p.rr / tot(p)) + "%, only the first " + pct(p.ra / tot(p)) + "%, only the second " + pct(p.rb / tot(p)) + "%, both wrong " + pct(p.ww / tot(p)) + "% (independent mistakes would share " + pct(p.ind / tot(p)) + "%)");
+      mx.append(c);
+    }
+  }
+  $("ramp-max").textContent = pct(max, 1) + "%";
+  D.models.forEach((m, i) => { const li = el("li"); li.append(el("span", "num", String(i + 1)), el("span", null, m.name)); $("legend").append(li); });
+  const worst = D.pairs.length ? D.pairs.reduce((a, b) => (a.ww / a.ind > b.ww / b.ind ? a : b)) : null;
+  $("agree-read").innerHTML = "Two models with the same score can make the same mistakes or different ones. Each cell is the share of rows where two models answer differently: the rows where having both could help. <b>" + D.never.toLocaleString("en") + " rows (" + pct(D.never / D.rows) + "%) are wrong for every model under every fold seed</b>, and " + D.always.toLocaleString("en") + " (" + pct(D.always / D.rows) + "%) are right every time." + (worst ? " Mistakes that fell independently would be shared far less often than they are (up to " + (worst.ww / worst.ind).toFixed(1) + " times chance): the models fail on the same rows." : "") + " A model with several starts answers as their average here.";
+  const t = $("pair-table"); const head = el("tr");
+  for (const h of ["first", "second", "both right", "only the first", "only the second", "both wrong", "both wrong if independent", "one of them right"]) head.append(el("th", h === "first" || h === "second" ? null : "n", h));
+  t.append(head);
+  for (const p of D.pairs) { const r = el("tr"); const a = el("td"), b = el("td"); a.append(name(p.a)); b.append(name(p.b)); r.append(a, b);
+    for (const v of [p.rr, p.ra, p.rb, p.ww, p.ind, tot(p) - p.ww]) r.append(el("td", "n", pct(v / tot(p)))); t.append(r); }
+}
+
+// ---- relied ----
+{
+  const views = [
+    { key: "perm", label: "Score lost when the column is shuffled", unit: " points", digits: 2, read: "How much of the score a model loses when a column is shuffled on rows it did not train on: what it needs. " + (D.one_metric ? "The score is " + (D.metric[0] || "the same") + " for every model, so the bars share one scale." : "<b>The shuffled score is not the same measure for every model</b>, so each model has its own scale: compare the order of the columns, not the sizes.") },
+    { key: "shap", label: "Share of its mean |SHAP|", unit: "%", digits: 1, read: "How much of a model's answer moves with each column, as the column's share of that model's total (trees and networks measure SHAP on different scales). A column high here and near zero when shuffled is memorised, not learned." },
+  ];
+  let view = 0;
+  const tabs = $("tabs"), facets = $("facets");
+  views.forEach((v, i) => { const b = el("button", null, v.label); b.type = "button"; b.addEventListener("click", () => { view = i; draw(); }); tabs.append(b); });
+  function draw() {
+    const v = views[view], vals = D[v.key];
+    [...tabs.children].forEach((b, i) => b.setAttribute("aria-pressed", String(i === view)));
+    $("relied-read").innerHTML = v.read + " An empty cell with a dash: that model's records do not have the column.";
+    facets.textContent = "";
+    if (!D.columns.length) { facets.append(el("p", "read", "No record here has a features.csv with these measures.")); return; }
+    facets.style.gridTemplateColumns = "minmax(90px,150px) repeat(" + D.models.length + ",minmax(0,1fr))";
+    facets.append(el("div"));
+    D.models.forEach((m, i) => { const h = el("div", "fh"); h.append(el("span", "num", String(i + 1)), el("span", null, m.name)); facets.append(h); });
+    const shared = v.key === "shap" || D.one_metric;
+    const maxOf = (rows) => Math.max(1e-12, ...rows.flat().filter((x) => x != null));
+    const all = maxOf(vals);
+    D.columns.forEach((col, ci) => {
+      const c = el("div", "col", col); c.title = col; facets.append(c);
+      D.models.forEach((m, mi) => {
+        const x = vals[mi][ci], cell = el("div", "cell"), track = el("div", "track");
+        if (x == null) { cell.append(track, el("div", "v none", "–")); hover(cell, m.name + ": no " + col + " in its records"); }
+        else { const bar = el("i"); bar.style.width = Math.max(0, 100 * x / (shared ? all : maxOf([vals[mi]]))) + "%"; track.append(bar); cell.append(track, el("div", "v", pct(x, v.digits))); hover(cell, m.name + ", " + col + ": " + pct(x, v.digits) + v.unit); }
+        facets.append(cell);
+      });
+    });
+  }
+  draw();
+}
+</script>
+</body>
+</html>

@@ -147,6 +147,8 @@ pub const RepoFiles = struct {
     shader_include: []const u8,
     /// The error map's page template (base errmap, `errors_page.html`, embedded by its source).
     error_page: []const u8,
+    /// compare's page template (`compare/src/page.zig`, embedded by its source).
+    compare_page: []const u8,
 };
 
 pub const repo_files: RepoFiles = .{
@@ -154,6 +156,7 @@ pub const repo_files: RepoFiles = .{
     .shaders = &.{ "axpy", "nn_forward", "nn_loss", "nn_grad_w", "nn_delta", "nn_adam", "nn_conv_forward", "nn_conv_grad_w", "nn_conv_grad_sum", "nn_conv_delta", "nn_conv_forward_narrow", "nn_conv_delta_narrow", "nn_conv_hub_mean", "nn_conv_hub_grad" },
     .shader_include = "neurons/shaders/nn_common.glsl",
     .error_page = "src/base/errors_page.html",
+    .compare_page = "compare/src/compare_page.html",
 };
 
 /// A place for data outside the repository: a path below the data root, and the environment
