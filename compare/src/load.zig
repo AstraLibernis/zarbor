@@ -365,13 +365,17 @@ pub fn samePredictions(a: *const Model, b: *const Model) bool {
 
 const testing = std.testing;
 
-/// Records written into a temporary folder; everything is freed with its arena.
-const Fixture = struct {
+/// For tests (this file's and the other compare files'): records written into a temporary
+/// folder; everything is freed with its arena.
+pub const Fixture = struct {
     tmp: testing.TmpDir,
     arena_state: std.heap.ArenaAllocator,
     base: []const u8,
 
-    fn init() !Fixture {
+    /// Four rows in two folds, every row out of fold once.
+    pub const four_rows = seed1;
+
+    pub fn init() !Fixture {
         var tmp = testing.tmpDir(.{});
         errdefer tmp.cleanup();
         var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
@@ -380,15 +384,21 @@ const Fixture = struct {
         return .{ .tmp = tmp, .arena_state = arena_state, .base = base };
     }
 
-    fn deinit(f: *Fixture) void {
+    pub fn deinit(f: *Fixture) void {
         f.arena_state.deinit();
         f.tmp.cleanup();
     }
 
-    const Row = struct { row: u32, fold: u32, label: u8, pred: f32 };
+    /// A file `runs/<record>/<file>` beside a record's own.
+    pub fn file(f: *Fixture, record_name: []const u8, file_name: []const u8, data: []const u8) !void {
+        const path = try f.arena_state.allocator().print("runs/{s}/{s}", .{ record_name, file_name });
+        try f.tmp.dir.writeFile(testing.io, .{ .sub_path = path, .data = data });
+    }
+
+    pub const Row = struct { row: u32, fold: u32, label: u8, pred: f32 };
 
     /// One record folder `runs/<name>`; returns its path.
-    fn record_(f: *Fixture, name: []const u8, tool: []const u8, sha: []const u8, fold_seed: u32, flags: []const [2][]const u8, rows: []const Row) ![]const u8 {
+    pub fn record_(f: *Fixture, name: []const u8, tool: []const u8, sha: []const u8, fold_seed: u32, flags: []const [2][]const u8, rows: []const Row) ![]const u8 {
         const arena = f.arena_state.allocator();
         const sub = try arena.print("runs/{s}", .{name});
         try f.tmp.dir.createDirPath(testing.io, sub);

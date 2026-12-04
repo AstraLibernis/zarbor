@@ -15,6 +15,7 @@ const load = @import("load.zig");
 const scores = @import("scores.zig");
 const run = @import("run.zig");
 const agree = @import("agree.zig");
+const relied = @import("relied.zig");
 
 const usage =
     \\usage: compare TABLE.csv ANSWER [options]
@@ -113,6 +114,8 @@ pub fn main(init: std.process.Init) !void {
     try scores.write(out, &loaded, &table);
     const agreement = try agree.measure(arena, &loaded);
     try agree.write(out, &loaded, &agreement);
+    const reliance = try relied.measure(init.gpa, arena, io, &loaded);
+    try relied.write(out, &loaded, &reliance);
     try out.flush();
 }
 
@@ -121,4 +124,5 @@ test {
     _ = scores;
     _ = run;
     _ = agree;
+    _ = relied;
 }
