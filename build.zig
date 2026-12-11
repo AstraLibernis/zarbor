@@ -176,7 +176,33 @@ pub fn build(b: *std.Build) void {
         neurons(b, target, optimize, check, test_all, router_mod);
         audit(b, target, optimize, check, test_all);
         compare(b, target, optimize, check, test_all, router_mod);
+        measureD3(b, target, optimize, check, pool_mod);
     }
+}
+
+/// Decision D3's measurements (docs/PLAN.md section 8, LATER-D3): base's pool and sorts against
+/// zstrata's on the same jobs. A bench may import both; base never imports zstrata.
+fn measureD3(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, check: *std.Build.Step, pool_mod: *std.Build.Module) void {
+    const zstrata = b.lazyDependency("zstrata", .{ .target = target, .optimize = optimize, .@"lib-only" = true }) orelse return;
+    // One program per pool, run in turn, base twice (the noise): two pools in one program
+    // measured where the second copy of the code sat, not the pools (bench/pools.zig).
+    const pools_step = b.step("bench-pools","D3: base's pool against zstrata's on the same rounds (base, zstrata, base again)");
+    var last: ?*std.Build.Step = null;
+    for ([_][]const u8{ "base", "zstrata", "base2" }, [_]*std.Build.Module{ pool_mod, zstrata.module("zstrata"), pool_mod }) |name, contender| {
+        const mod = b.createModule(.{
+            .root_source_file = b.path("bench/pools.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "contender", .module = contender }},
+        });
+        const exe = b.addExecutable(.{ .name = b.fmt("bench-pools-{s}", .{name}), .root_module = mod });
+        check.dependOn(&exe.step);
+        const run = b.addRunArtifact(exe);
+        run.addArg(name);
+        if (last) |l| run.step.dependOn(l);
+        last = &run.step;
+    }
+    pools_step.dependOn(last.?);
 }
 
 /// The module, program of a part, from the router; a missing name is a mistake in this file.

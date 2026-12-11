@@ -421,6 +421,36 @@ none is done while the family must stay identical to the old projects):
 
 ---
 
+### LATER-D3: one pool, one set of float sorts (planned 2026-12-04)
+
+Decision D3 (FAMILY-MAP): measure base's and zstrata's on the same jobs, keep the faster for
+every part. Owner 2026-12-04: base stays std-only, so whatever wins lives in the base module and
+base never imports zstrata.
+
+What is there today (read 2026-12-04):
+
+- **Pool.** zstrata's pool started as zarbor's: same design, same `init`, `parallelFor`,
+  `TaskFn`. zstrata's adds a 1 MiB worker stack, `chunkFor`, a check in safe builds against two
+  submitters or nesting, and `seq_cst` on the two stores and loads of the sleep handshake (base
+  has `release`/`acquire`/`acq_rel` there). Trees, base and compare use base's; neurons uses
+  zstrata's.
+- **Sorts.** Base `radix.sortHigh32`: an f32 key in the high half of a u64, a count per pass
+  (AUC, the profile). zstrata `sort.floats` and `sort.floatIndex`: f32 or f64, every pass's
+  digits counted in one read, key and index as a record; audit uses them (f64). Neither has what
+  the other's callers need, so "the faster" is asked per job, not per file.
+
+| Phase | What | Done when | Status |
+|-------|------|-----------|--------|
+| P1 | Pool, measured. One bench program (`bench/pools.zig`, not part of base) runs both pools on the same jobs: an empty round (the barrier's cost), a round of short items (a histogram's shape), a memory-bound round, and a round after an idle gap (wake from sleep); at 2, 4, 8, 16 threads. Then the real jobs with each pool behind the same call: `zarbor cv` boosted trees and forest on the Spaceship table and the 500k-row bench table, and neurons `tablecv`. hyperfine, warm-up, 10 runs | a table of medians with spread per job and pool in docs/measurements.md; the noise floor (same pool twice) stated; a verdict per job: faster, slower, or inside the noise | |
+| P2 | Pool, one kept. Base `pool` takes the kept form; what zstrata's has and base lacks comes over if it costs nothing measurable (the check in safe builds, `chunkFor`, the stack size, the stricter ordering); neurons imports base `pool` | no part imports zstrata's `Pool`; pool tests (zstrata's three come with it) pass; `neurons-capability`, test-all pass; verify.sh IDENTICAL; scores of the P1 jobs unchanged | |
+| P3 | Sorts, measured. `bench/sorts.zig`: the three jobs as their callers do them (AUC: f32 score with a label or row number, 133k and 1M rows; profile: f32 column values, 668k rows; audit: f64 column sort and f64 rank order, 500k rows), each with base's way and zstrata's way where both can do it; on random values, on few distinct values, on already sorted | the same table as P1 for sorts; every method's output checked equal to `std.mem.sort`'s before it is timed | |
+| P4 | Sorts, one home. Base `radix` holds the fastest way per job, f32 and f64, with the tests of both; audit's two calls go to base; no part imports `zstrata.sort` | audit links zstrata no more unless something else needs it (then said here); audit's reports byte-identical (verify.sh IDENTICAL); golden 72/72; a planted break in each kept sort is caught | |
+| P5 | Written down: docs/measurements.md, FAMILY-MAP D3 decided, router `third_party` (what of zstrata is still used: the Vulkan layer) | check, test, golden, test-all pass | |
+
+Not in this step: changing what a pool round or a sort computes (no output changes), a new pool
+design, sorting in parallel. If a measurement shows a gap worth a new design, it becomes its own
+entry with a target and a stop rule.
+
 ## Out of scope: use a big library for these
 
 | Feature | Why not | Use instead |
