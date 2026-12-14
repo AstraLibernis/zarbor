@@ -31,7 +31,7 @@
 //!        [from=TABLE label=COLUMN [drop=COLUMN]... [swap=0.3] [mix=0.5]] > table.csv
 
 const std = @import("std");
-const Pool = @import("pool").Pool;
+const Pool = @import("zstrata").Pool;
 const csv = @import("csv");
 
 const Options = struct {

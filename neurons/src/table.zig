@@ -515,7 +515,7 @@ fn getTexts(gpa: Allocator, bytes: []const u8, at: *usize) Table.ReadError![][]u
 /// a text column happens to hold only numbers is not read differently.
 /// Caller deinits the frame.
 pub fn readFile(gpa: Allocator, io: std.Io, path: []const u8, like: ?*const Table) !Frame {
-    const pool = try zarbor.pool.Pool.init(gpa, 1);
+    const pool = try zarbor.zstrata.Pool.init(gpa, 1);
     defer pool.deinit();
     const max_bytes = 4 << 30;
     const t = like orelse return zarbor.csv.readCsv(gpa, io, pool, path, max_bytes);

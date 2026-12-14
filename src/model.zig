@@ -20,7 +20,7 @@ const hist = @import("hist.zig");
 const booster = @import("booster.zig");
 const forest = @import("forest.zig");
 const linear = @import("linear.zig");
-const Pool = @import("pool").Pool;
+const Pool = @import("zstrata").Pool;
 const Objective = @import("objective.zig").Objective;
 const split = @import("split.zig");
 

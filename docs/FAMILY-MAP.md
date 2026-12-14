@@ -77,8 +77,8 @@ no zstrata.
 | 1 | CSV parser (zsift v0.4, commit a0e581c) | `zarbor/src/vendor/zsift/`, `zscour/src/vendor/zsift/` (identical code; zsift itself is at v0.5.0) | base/csv | refresh to v0.5.0 is a separate, later step |
 | 2 | Dealing rows into folds | `zarbor/src/cv.zig` `assignFolds` (neurons already calls it); `zscour/src/signal.zig` its own 4 folds | base/folds | audit's 4 folds may be deliberate: read before merging (D6) |
 | 3 | Equal-count bins that keep tied values together | `zarbor/src/bin_edges.zig` (tree quantisation, with policies), `zscour/src/target_rate.zig` `binEdges`, `zneuro/src/errors.zig` `numberKeys` (the tie bug fixed 2026-12-01 that zscour had already solved), `zneuro/src/table.zig` `fitNumber` (bins as inputs) | base/bins (new) for the three that only need cut points; trees keep their quantiser | compare the four on one column before merging |
-| 4 | Thread pool | `zarbor/src/pool.zig`; zstrata `Pool` (neurons; zarbor's pool also used once in `zneuro/src/table.zig`) | base/pool, or zstrata's for all (D3) | |
-| 5 | Radix sort of floats | `zarbor/src/radix.zig` (48 lines); zstrata `sort.floats`, `sort.floatIndex` (zscour) | one of them (D3) | zscour moved to zstrata's sorts on purpose (commit 892a333) |
+| 4 | Thread pool | `zarbor/src/pool.zig`; zstrata `Pool` (neurons; zarbor's pool also used once in `zneuro/src/table.zig`) | base/pool, or zstrata's for all (D3) | **zstrata's for all** (D3 done 2026-12-14): base module `zstrata`, a folded copy |
+| 5 | Radix sort of floats | `zarbor/src/radix.zig` (48 lines); zstrata `sort.floats`, `sort.floatIndex` (zscour) | one of them (D3) | zscour moved to zstrata's sorts on purpose (commit 892a333). **zstrata's for all** (D3 done 2026-12-14): `sort.radix` with `f32Key` for AUC and the profile |
 | 6 | Run-record reading | only `zneuro/src/errors_records.zig` (`field`, `text`, predictions, data path); the writer is `zarbor/src/record.zig` | base/record | `zarbor runs` (R5) needs it too |
 | 7 | "Which rows share a key" | `zneuro/experiments/hubgroups.zig` (`TextIds`, `groupsOf`, `Column.parse`), `zneuro/src/errors.zig` (`textKeys`, `levelKeys`) and `errors_records.zig` (key specs) | base/errors | |
 | 8 | Column statistics before any model | `zarbor/src/csv_profile.zig` (`zarbor profile`), `zscour/src/stats.zig`, `analyze.zig` | base/profile (owner 2026-12-04; the map first said audit) | done 2026-12-04: `src/base/profile.zig`, byte for byte. "A view of audit" would have changed the printed numbers and made trees depend on audit; one rule for both is LATER-PROFILE (PLAN section 8) |
@@ -106,7 +106,7 @@ no zstrata.
 | --- | --- | --- | --- |
 | D1 | zscour's licence | keep GPL-3.0+ (then audit stays its own package and nothing of it can go into base; the binning of #3 could not come from zscour) or relicense to LGPL-3.0+ like the rest | **decided 2026-12-01: relicense zscour to LGPL-3.0-or-later**; one licence for the repository (done in F1, SPDX headers and COPYING) |
 | D2 | Command line | one `zarbor` binary with parts as subcommands, or a binary per part as today; and one argument syntax | **decided 2026-12-01: one binary per part** (`zarbor` for trees, and binaries for neurons, audit, compare), **sharing one argument style**; proposed `--key=value` (zarbor's), the owner may say otherwise before F5 |
-| D3 | Pool and sorts | zarbor's own `pool.zig` and `radix.zig`, or zstrata's for every part | (owner 2026-12-04: measured after F3 as its own step, LATER-D3 in PLAN section 8; base stays std-only, so a faster zstrata technique is brought into the base module) **decided 2026-12-01: measure both on the same jobs, keep the faster** for every part; both stay until measured |
+| D3 | Pool and sorts | zarbor's own `pool.zig` and `radix.zig`, or zstrata's for every part | (owner 2026-12-04: measured after F3 as its own step, LATER-D3 in PLAN section 8; base stays std-only, so a faster zstrata technique is brought into the base module) **decided 2026-12-01: measure both on the same jobs, keep the faster** for every part; both stay until measured. **Done 2026-12-14 (owner: zstrata's library is the single home): measured in zstrata (LIBRARY-PLAN L3), zstrata's kept, folded in as base module `zstrata`** |
 | D4 | Metrics in base | move AUC, accuracy, log loss out of the objective enum into base/metric, or leave in trees | **decided 2026-12-01: move into base** (`base/metric`), used by trees, neurons, audit and compare |
 | D5 | Test layout | one convention for all, or each part keeps its own | each keeps its own for now; decide when a part is next rewritten |
 | D6 | audit's folds | base/folds, or keep its 4 lookup folds | **decided 2026-12-02 (owner): both abilities, expand later**: audit's folds become seeded and shuffleable (base `folds`), with a seed that can be pinned so a run repeats exactly. Today audit hashes the row number into 4 folds (ppscore's default), no seed; switching changes every power value and z in its report, so it is a later step, not part of the merge. Tagged **LATER-D6** in PLAN section 8 |
@@ -154,8 +154,9 @@ secret is named only by the environment variable that points to it (`ZKAGGLE_TOK
 `zig build check` enforces this, the "import by name only" rule and the "no data in git" rule.
 
 **One package.** One `build.zig` and one `build.zig.zon` at the root; neurons, audit and
-compare are modules of it built from the router; zstrata is a lazy dependency, fetched only
-when neurons or audit are built, in one version for every part. The steps of the old
+compare are modules of it built from the router; zstrata is a folded copy in
+`src/vendor/zstrata` (since 2026-12-14; before, a lazy download), base module `zstrata` for
+every part, its STAMP checked by every build. Nothing is fetched. The steps of the old
 neurons and audit build files keep their names behind a part prefix
 (`zig build neurons-capability`, `audit-test`, ...).
 

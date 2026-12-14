@@ -7,13 +7,13 @@
 //! (the `Metric` enum, its defaults, `evaluate`) and re-exports every function here.
 
 const std = @import("std");
-const radix = @import("radix");
+const sort = @import("zstrata").sort;
 
 /// ROC AUC by rank identity: `(sum of positive ranks - n_pos(n_pos+1)/2) / (n_pos * n_neg)`.
 /// Ties share their average rank: rows sharing a leaf get equal scores, and
 /// arbitrary tie order would bias the result.
 ///
-/// Sorted by LSD radix (`radix.zig`) on `f32Key(score) << 32 | label`, not a comparison sort through an index:
+/// Sorted by LSD radix (zstrata's `sort.radix`, src/vendor/zstrata/sort.zig) on `f32Key(score) << 32 | label`, not a comparison sort through an index:
 /// much faster (docs/measurements.md, metric.zig `auc`), and it runs every `verbose_eval` round, every round
 /// under early stopping. The value is unchanged to the bit: a tied block is still every row of
 /// one score, and the rank sum adds half-integers far below 2^53, exact in any order.
@@ -25,8 +25,9 @@ pub fn auc(gpa: std.mem.Allocator, scores: []const f32, labels: []const f32) !f6
 
     const buf = try gpa.alloc(u64, 2 * n);
     defer gpa.free(buf);
-    for (buf[0..n], scores, labels) |*v, x, y| v.* = @as(u64, radix.f32Key(x)) << 32 | @intFromBool(y > 0.5);
-    const src = radix.sortHigh32(buf[0..n], buf[n..]);
+    for (buf[0..n], scores, labels) |*v, x, y| v.* = @as(u64, sort.f32Key(x)) << 32 | @intFromBool(y > 0.5);
+    sort.radix(u64, 8, 32, 32, buf[0..n], buf[n..]);
+    const src = buf[0..n];
 
     var pos: f64 = 0;
     var neg: f64 = 0;
@@ -143,8 +144,9 @@ pub fn aucW(gpa: std.mem.Allocator, scores: []const f32, labels: []const f32, we
     if (n == 0) return 0.5;
     const buf = try gpa.alloc(u64, 2 * n);
     defer gpa.free(buf);
-    for (buf[0..n], scores, 0..) |*v, x, i| v.* = @as(u64, radix.f32Key(x)) << 32 | @as(u32, @intCast(i));
-    const src = radix.sortHigh32(buf[0..n], buf[n..]);
+    for (buf[0..n], scores, 0..) |*v, x, i| v.* = @as(u64, sort.f32Key(x)) << 32 | @as(u32, @intCast(i));
+    sort.radix(u64, 8, 32, 32, buf[0..n], buf[n..]);
+    const src = buf[0..n];
 
     var below: f64 = 0; // negative weight scored strictly lower
     var pos: f64 = 0;
@@ -303,8 +305,9 @@ pub fn averagePrecision(gpa: std.mem.Allocator, scores: []const f32, labels: []c
     if (n == 0) return 0;
     const buf = try gpa.alloc(u64, 2 * n);
     defer gpa.free(buf);
-    for (buf[0..n], scores, 0..) |*v, x, i| v.* = @as(u64, radix.f32Key(x)) << 32 | @as(u32, @intCast(i));
-    const src = radix.sortHigh32(buf[0..n], buf[n..]);
+    for (buf[0..n], scores, 0..) |*v, x, i| v.* = @as(u64, sort.f32Key(x)) << 32 | @as(u32, @intCast(i));
+    sort.radix(u64, 8, 32, 32, buf[0..n], buf[n..]);
+    const src = buf[0..n];
 
     var pos_total: f64 = 0;
     for (labels, 0..) |y, r| {

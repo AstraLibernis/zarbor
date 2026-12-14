@@ -4,7 +4,7 @@
 //! The binning a trained model carries, and how new data is binned with it.
 
 const std = @import("std");
-const Pool = @import("pool").Pool;
+const Pool = @import("zstrata").Pool;
 const csv = @import("csv");
 const ColumnKind = csv.ColumnKind;
 const Frame = csv.Frame;

@@ -67,7 +67,7 @@ pub fn checkDrops(out: *std.Io.Writer, frame: *const zarbor.data.Frame, drops: [
 pub fn appendExtra(
     gpa: std.mem.Allocator,
     io: std.Io,
-    pool: *zarbor.pool.Pool,
+    pool: *zarbor.zstrata.Pool,
     out: *std.Io.Writer,
     frame: *zarbor.data.Frame,
     path: []const u8,

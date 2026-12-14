@@ -4,7 +4,7 @@
 //! What is in a loaded CSV: per-column statistics and the report `zarbor profile` prints.
 
 const std = @import("std");
-const radix = @import("radix");
+const sort = @import("zstrata").sort;
 const csv = @import("csv");
 const ColumnKind = csv.ColumnKind;
 const Frame = csv.Frame;
@@ -83,7 +83,7 @@ pub fn profile(gpa: std.mem.Allocator, f: *const Frame) ![]ColumnStat {
         var sum: f64 = 0;
         for (vals) |v| {
             if (std.math.isNan(v)) continue;
-            keys[n] = @as(u64, radix.f32Key(v)) << 32 | @as(u32, @bitCast(v));
+            keys[n] = @as(u64, sort.f32Key(v)) << 32 | @as(u32, @bitCast(v));
             n += 1;
             sum += v;
         }
@@ -100,7 +100,8 @@ pub fn profile(gpa: std.mem.Allocator, f: *const Frame) ![]ColumnStat {
         }
         if (n == 0) continue;
 
-        const sorted = radix.sortHigh32(keys[0..n], keys[f.n_rows..][0..n]);
+        sort.radix(u64, 8, 32, 32, keys[0..n], keys[f.n_rows..][0..n]);
+        const sorted = keys[0..n];
         const v = buf[0..n];
         for (v, sorted) |*x, k| x.* = @as(f32, @bitCast(@as(u32, @truncate(k))));
         var distinct: usize = 1;

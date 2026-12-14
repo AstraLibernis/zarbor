@@ -7,7 +7,7 @@
 //! `pandas.read_csv`; see docs/measurements.md and docs/archive/arena.md.
 
 const std = @import("std");
-const Pool = @import("pool").Pool;
+const Pool = @import("zstrata").Pool;
 const zsift = @import("zsift");
 
 pub const ColumnKind = enum { numeric, categorical };

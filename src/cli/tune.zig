@@ -10,7 +10,7 @@ const zarbor = @import("zarbor");
 const args = @import("args.zig");
 const config = zarbor.config;
 const data = zarbor.data;
-const pool_mod = zarbor.pool;
+const Pool = zarbor.zstrata.Pool;
 const linear = zarbor.linear;
 const csv = zarbor.csv;
 const tune = zarbor.tune;
@@ -221,7 +221,7 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
         return error.EmptySearchSpace;
     }
 
-    const pool = try pool_mod.Pool.init(gpa, cfg.n_threads);
+    const pool = try Pool.init(gpa, cfg.n_threads);
     defer pool.deinit();
 
     const t0 = std.Io.Timestamp.now(io, .awake).toNanoseconds();

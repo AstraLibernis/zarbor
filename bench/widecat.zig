@@ -32,7 +32,7 @@ const data = zarbor.data;
 const hist = zarbor.hist;
 const tree = zarbor.tree;
 const config = zarbor.config;
-const Pool = zarbor.pool.Pool;
+const Pool = zarbor.zstrata.Pool;
 
 fn now() u64 {
     var ts: std.os.linux.timespec = undefined;

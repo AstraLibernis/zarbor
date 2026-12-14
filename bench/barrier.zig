@@ -15,7 +15,7 @@
 
 const std = @import("std");
 const linux = std.os.linux;
-const Pool = @import("pool").Pool;
+const Pool = @import("zstrata").Pool;
 
 fn now() u64 {
     var ts: linux.timespec = undefined;

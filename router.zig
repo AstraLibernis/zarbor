@@ -36,18 +36,17 @@ pub const Module = struct {
 /// modules"). Each imports only `std` and the base modules in its `uses`, listed earlier here.
 /// F2 fills it one module at a time.
 pub const base = [_]Module{
+    .{ .name = "zstrata", .root = "src/vendor/zstrata/lib.zig", .what = "the zstrata library (folded copy, third_party below): the thread pool, the radix sorts and f32Key, SIMD, host; one copy for every part" },
     .{ .name = "inspect", .root = "src/base/inspect.zig", .what = "permutation importance and sampling SHAP for any model, asked only through its predictions" },
-    .{ .name = "pool", .root = "src/base/pool.zig", .what = "a persistent parallel-for thread pool (D3: measured against zstrata's before one is kept)" },
     .{ .name = "zsift", .root = "src/vendor/zsift/csv.zig", .what = "the vendored CSV parser (third_party below), one copy for every part" },
-    .{ .name = "csv", .root = "src/base/csv.zig", .uses = &.{ "pool", "zsift" }, .what = "reading a CSV into typed columns (numeric, categorical, missing), in parallel on zsift" },
-    .{ .name = "radix", .root = "src/base/radix.zig", .what = "LSD radix sorts on float keys (D3: measured against zstrata's before one is kept)" },
-    .{ .name = "metric", .root = "src/base/metric.zig", .uses = &.{"radix"}, .what = "scoring predictions against answers for any model (D4): AUC, log loss, accuracy, RMSE and the rest, weighted or not" },
-    .{ .name = "profile", .root = "src/base/profile.zig", .uses = &.{ "radix", "csv" }, .what = "what is in a loaded table: per-column counts, quartiles and far values, and the report `zarbor profile` prints (one rule with audit's statistics: LATER-PROFILE)" },
+    .{ .name = "csv", .root = "src/base/csv.zig", .uses = &.{ "zstrata", "zsift" }, .what = "reading a CSV into typed columns (numeric, categorical, missing), in parallel on zsift" },
+    .{ .name = "metric", .root = "src/base/metric.zig", .uses = &.{"zstrata"}, .what = "scoring predictions against answers for any model (D4): AUC, log loss, accuracy, RMSE and the rest, weighted or not" },
+    .{ .name = "profile", .root = "src/base/profile.zig", .uses = &.{ "zstrata", "csv" }, .what = "what is in a loaded table: per-column counts, quartiles and far values, and the report `zarbor profile` prints (one rule with audit's statistics: LATER-PROFILE)" },
     .{ .name = "bins", .root = "src/base/bins.zig", .what = "equal-count bins that keep tied values together (cut points); one rule for neurons' encoding and the error map" },
     .{ .name = "errors", .root = "src/base/errors.zig", .uses = &.{"bins"}, .what = "where a model is wrong: out-of-fold mistakes grouped by column, pair or key, each measured against chance (bunching, moving together)" },
     .{ .name = "folds", .root = "src/base/folds.zig", .what = "dealing rows into folds: stratified, plain, or by group; one dealer, so every engine gets the same folds" },
     .{ .name = "record", .root = "src/base/record.zig", .uses = &.{"csv"}, .what = "run records: the format, the writer, the index, and reading a record back (docs/runs.md)" },
-    .{ .name = "errmap", .root = "src/base/errmap.zig", .uses = &.{ "pool", "csv", "errors", "record" }, .what = "the error map from run records: the report, errors.csv and the heatmap page (errors_page.html beside it)" },
+    .{ .name = "errmap", .root = "src/base/errmap.zig", .uses = &.{ "zstrata", "csv", "errors", "record" }, .what = "the error map from run records: the report, errors.csv and the heatmap page (errors_page.html beside it)" },
 };
 
 /// The parts of the family (docs/FAMILY-MAP.md "The family"). Base modules join in F2.
@@ -62,7 +61,7 @@ pub const modules = [_]Module{
         .name = "neurons",
         .root = "neurons/src/root.zig",
         .uses = &.{"zarbor"},
-        .third_party = &.{ "zstrata", "gpu" },
+        .third_party = &.{"gpu"},
         .libc = true,
         .version = "0.1.0",
         .what = "neural networks on the CPU and the card; raw tables, hubs, the error map (moves to base in F2)",
@@ -71,7 +70,6 @@ pub const modules = [_]Module{
         .name = "audit",
         .root = "audit/src/main.zig",
         .uses = &.{"zarbor"},
-        .third_party = &.{"zstrata"},
         .version = "0.1.1",
         .what = "audits a dataset's CSV files before modelling: well-formed, signal, leaks, drift",
     },
@@ -112,10 +110,10 @@ pub const ThirdParty = struct {
     name: []const u8,
     what: []const u8,
     licence: []const u8,
-    /// How it gets here: "fetched" (a `build.zig.zon` dependency) or "vendored" (copied in).
+    /// How it gets here: "vendored" (copied in) or "folded" (copied in by its own fold
+    /// command, with a STAMP the build checks).
     how: []const u8,
-    /// For fetched code: the dependency in `build.zig.zon` and the modules it gives. For
-    /// vendored code: where the copy is and which commit it is.
+    /// Where the copy is and which commit it is (a folded copy: its STAMP says).
     where: []const u8,
     modules: []const []const u8 = &.{},
 };
@@ -123,10 +121,10 @@ pub const ThirdParty = struct {
 pub const third_party = [_]ThirdParty{
     .{
         .name = "zstrata",
-        .what = "the thread pool and radix sorts (module zstrata) and the Vulkan layer with its bindings (module gpu)",
-        .licence = "LGPL-3.0-or-later",
-        .how = "fetched",
-        .where = "build.zig.zon dependency zstrata, version 0.2.0 (commit a312161); lazy: fetched only when this repository is built itself, never when it is someone's dependency",
+        .what = "the thread pool, radix sorts, SIMD and host helpers (base module zstrata) and the Vulkan layer with its bindings (module gpu, neurons only)",
+        .licence = "LGPL-3.0-or-later (the Vulkan bindings: MIT and Apache-2.0, src/vendor/zstrata/vulkan/README.md)",
+        .how = "folded",
+        .where = "src/vendor/zstrata, folded from zstrata's lib/ (`zig build fold` there); version and commit in its STAMP, checked by every build (an edited copy fails it). Change it in zstrata and fold again, never here",
         .modules = &.{ "zstrata", "gpu" },
     },
     .{

@@ -14,7 +14,7 @@
 const std = @import("std");
 const config = @import("config.zig");
 const data = @import("data.zig");
-const pool_mod = @import("pool");
+const zstrata = @import("zstrata");
 const folds_mod = @import("folds");
 const metric = @import("metric.zig");
 const Objective = @import("objective.zig").Objective;
@@ -96,7 +96,7 @@ pub const PolicyScore = struct { policy: data.BinPolicy, score: f64 };
 pub fn chooseBinPolicy(
     gpa: std.mem.Allocator,
     io: std.Io,
-    pool: *pool_mod.Pool,
+    pool: *zstrata.Pool,
     frame: *const data.Frame,
     cfg: config.Config,
     label: data.LabelSpec,
@@ -165,7 +165,7 @@ pub fn better(m: metric.Metric, a: f64, b: f64) bool {
 pub fn crossValidate(
     gpa: std.mem.Allocator,
     io: std.Io,
-    pool: *pool_mod.Pool,
+    pool: *zstrata.Pool,
     full: *const data.Dataset,
     cfg: config.Config,
     fold_of: []const u32,

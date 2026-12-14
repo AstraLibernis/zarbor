@@ -7,7 +7,7 @@ const std = @import("std");
 const zarbor = @import("zarbor");
 const args = @import("args.zig");
 const data = zarbor.data;
-const pool_mod = zarbor.pool;
+const Pool = zarbor.zstrata.Pool;
 const metric = zarbor.metric;
 const model_mod = zarbor.model;
 const csv = zarbor.csv;
@@ -71,7 +71,7 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer, 
     const path = csv_path orelse return error.NoInput;
     const models = model_arg orelse return error.NoModel;
 
-    const pool = try pool_mod.Pool.init(gpa, n_threads);
+    const pool = try Pool.init(gpa, n_threads);
     defer pool.deinit();
 
     // --- load the models ---

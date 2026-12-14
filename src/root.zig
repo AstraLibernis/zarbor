@@ -13,8 +13,8 @@ pub const data = @import("data.zig");
 pub const hist = @import("hist.zig");
 pub const split = @import("split.zig");
 pub const metric = @import("metric.zig");
-/// Base module (router.zig `base`), re-exported so `zarbor.pool` keeps working.
-pub const pool = @import("pool");
+/// The zstrata library (folded copy in src/vendor/zstrata, router.zig `base`), re-exported for the CLI.
+pub const zstrata = @import("zstrata");
 pub const prof = @import("prof.zig");
 pub const tree = @import("tree.zig");
 pub const booster = @import("booster.zig");

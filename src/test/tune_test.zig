@@ -4,7 +4,7 @@
 const std = @import("std");
 const config = @import("../config.zig");
 const data = @import("../data.zig");
-const pool_mod = @import("pool");
+const zstrata = @import("zstrata");
 const cv = @import("../cv.zig");
 const tune = @import("../tune.zig");
 const Binner = tune.Binner;
@@ -303,7 +303,7 @@ test "Binner: a rebin too narrow for a categorical leaves the cached matrix inta
     // `testing.allocator` fails this test on a double free or a leak, so the
     // ownership half is asserted by construction.
     const gpa = testing.allocator;
-    const p = try pool_mod.Pool.init(gpa, 2);
+    const p = try zstrata.Pool.init(gpa, 2);
     defer p.deinit();
 
     var frame = try testFrame(gpa, 40, 200);
@@ -356,7 +356,7 @@ test "Binner: every binning parameter re-bins, including min_data_in_bin" {
     // over it under `greedy` printed values it never applied. Each field of
     // `BinParams` is changed alone here and must cost exactly one re-bin.
     const gpa = testing.allocator;
-    const p = try pool_mod.Pool.init(gpa, 2);
+    const p = try zstrata.Pool.init(gpa, 2);
     defer p.deinit();
     var frame = try testFrame(gpa, 10, 300);
     defer frame.deinit();

@@ -8,7 +8,7 @@ const std = @import("std");
 const Io = std.Io;
 const record = @import("record");
 const csv = @import("csv");
-const Pool = @import("pool").Pool;
+const Pool = @import("zstrata").Pool;
 
 test "fingerprint: flag order and output paths do not matter; settings and data do" {
     const sha: [64]u8 = @splat('0');

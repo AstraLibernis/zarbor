@@ -19,9 +19,7 @@ test {
     _ = @import("test/metric_test.zig");
     _ = @import("test/model_test.zig");
     _ = @import("test/multiclass_test.zig");
-    _ = @import("test/pool_test.zig");
     _ = @import("test/inspect_test.zig");
-    _ = @import("test/radix_test.zig");
     _ = @import("test/record_test.zig");
     _ = @import("test/split_test.zig");
     _ = @import("test/symmetric_test.zig");
@@ -56,10 +54,9 @@ test {
     std.testing.refAllDecls(@import("leaf_linear.zig"));
     std.testing.refAllDecls(@import("objective.zig"));
     std.testing.refAllDecls(@import("partition.zig"));
-    std.testing.refAllDecls(@import("pool"));
+    std.testing.refAllDecls(@import("zstrata"));
     std.testing.refAllDecls(@import("prof.zig"));
     std.testing.refAllDecls(@import("inspect"));
-    std.testing.refAllDecls(@import("radix"));
     std.testing.refAllDecls(@import("metric"));
     std.testing.refAllDecls(@import("record"));
     std.testing.refAllDecls(@import("root.zig"));

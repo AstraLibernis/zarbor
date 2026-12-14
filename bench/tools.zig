@@ -838,7 +838,7 @@ fn solverStress(init: std.process.Init, gpa: Allocator, w: *std.Io.Writer) !void
     const t = try scratchDir(init.io, gpa);
     defer Io.Dir.cwd().deleteTree(init.io, t) catch |e| print("note: could not remove {s}: {s}\n", .{ t, @errorName(e) });
 
-    var pool = try zarbor.pool.Pool.init(gpa, 0);
+    var pool = try zarbor.zstrata.Pool.init(gpa, 0);
     defer pool.deinit();
     var vf = try zarbor.csv.readCsv(gpa, init.io, pool, valid, 1 << 30);
     defer vf.deinit();
@@ -921,7 +921,7 @@ fn ratioAfter(text: []const u8, prefix: []const u8) ?f64 {
     return a / b;
 }
 
-fn solve(init: std.process.Init, gpa: Allocator, pool: *zarbor.pool.Pool, train: []const u8, valid: []const u8, dir: []const u8, y: []const f32, solver: []const u8, std_on: bool, alpha: f64, lam: f64) !Solved {
+fn solve(init: std.process.Init, gpa: Allocator, pool: *zarbor.zstrata.Pool, train: []const u8, valid: []const u8, dir: []const u8, y: []const f32, solver: []const u8, std_on: bool, alpha: f64, lam: f64) !Solved {
     const exe_path = try std.fs.path.join(gpa, &.{ paths.root, "zig-out", "bin", "zarbor" });
     const model = try std.fmt.allocPrint(gpa, "{s}/ss_{s}.zm", .{ dir, solver });
     const pred = try std.fmt.allocPrint(gpa, "{s}/ss.csv", .{dir});

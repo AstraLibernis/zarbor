@@ -19,7 +19,7 @@
 
 const std = @import("std");
 const table_csv = @import("csv");
-const Pool = @import("pool").Pool;
+const Pool = @import("zstrata").Pool;
 const errs = @import("errors");
 // Reading a record back lives with the writer, in the base module record.
 const record = @import("record");

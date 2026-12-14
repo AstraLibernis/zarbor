@@ -6,7 +6,7 @@
 //! indirect call in the per-row path.
 
 const std = @import("std");
-const Pool = @import("pool").Pool;
+const Pool = @import("zstrata").Pool;
 const data = @import("data.zig");
 const Dataset = data.Dataset;
 const hist = @import("hist.zig");

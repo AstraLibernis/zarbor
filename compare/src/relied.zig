@@ -16,7 +16,7 @@
 const std = @import("std");
 const csv = @import("csv");
 const record = @import("record");
-const Pool = @import("pool").Pool;
+const Pool = @import("zstrata").Pool;
 const load = @import("load.zig");
 const Allocator = std.mem.Allocator;
 

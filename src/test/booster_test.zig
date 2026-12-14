@@ -2,7 +2,7 @@
 // Copyright (C) 2026 AstraLibernis
 
 const std = @import("std");
-const Pool = @import("pool").Pool;
+const Pool = @import("zstrata").Pool;
 const data = @import("../data.zig");
 const hist = @import("../hist.zig");
 const tree = @import("../tree.zig");

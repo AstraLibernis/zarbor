@@ -1,0 +1,9 @@
+.{
+    .name = .zstrata,
+    .version = "0.3.0",
+    // Nothing to fetch: the Vulkan bindings are kept in vulkan/ (vulkan/README.md).
+    .dependencies = .{},
+    .minimum_zig_version = "0.17.0",
+    .paths = .{ "build.zig", "build.zig.zon", "lib.zig", "gpu.zig", "host.zig", "log.zig", "mem.zig", "pool.zig", "simd.zig", "sort.zig", "cpuid.zig", "linux", "windows", "vulkan" },
+    .fingerprint = 0xad554d477529c6d5,
+}

@@ -7,7 +7,7 @@ const std = @import("std");
 const zarbor = @import("zarbor");
 const args = @import("args.zig");
 const data = zarbor.data;
-const pool_mod = zarbor.pool;
+const Pool = zarbor.zstrata.Pool;
 const csv = zarbor.csv;
 const csv_profile = zarbor.csv_profile;
 
@@ -34,7 +34,7 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
         return error.NoCsvPath;
     };
 
-    const pool = try pool_mod.Pool.init(gpa, 0);
+    const pool = try Pool.init(gpa, 0);
     defer pool.deinit();
 
     const t0 = std.Io.Timestamp.now(io, .awake).toNanoseconds();

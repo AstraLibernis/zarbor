@@ -14,7 +14,7 @@
 const std = @import("std");
 const csv = @import("csv");
 const record = @import("record");
-const Pool = @import("pool").Pool;
+const Pool = @import("zstrata").Pool;
 const Allocator = std.mem.Allocator;
 
 pub const no_fold: u16 = std.math.maxInt(u16);

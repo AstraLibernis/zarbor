@@ -28,7 +28,7 @@ const an = @import("analyze.zig");
 const Role = an.Role;
 const data = zarbor.data;
 const booster = zarbor.booster;
-const Pool = zarbor.pool.Pool;
+const Pool = zarbor.zstrata.Pool;
 
 /// Rows sampled from each file (deepchecks' default).
 pub const max_rows_per_side = 10_000;

@@ -22,7 +22,7 @@
 const std = @import("std");
 const config = @import("config.zig");
 const data = @import("data.zig");
-const pool_mod = @import("pool");
+const zstrata = @import("zstrata");
 const cv = @import("cv.zig");
 const metric = @import("metric.zig");
 
@@ -277,7 +277,7 @@ pub const auto_round_cap: u32 = 5000;
 /// Re-binning costs far less than fitting; never doing it is wrong.
 pub const Binner = struct {
     gpa: std.mem.Allocator,
-    pool: *pool_mod.Pool,
+    pool: *zstrata.Pool,
     frame: *data.Frame,
     label_col: usize,
     weight_col: ?usize = null,
@@ -314,7 +314,7 @@ pub const Scored = struct { x: []f64, s: f64 };
 pub const Evaluator = struct {
     gpa: std.mem.Allocator,
     io: std.Io,
-    pool: *pool_mod.Pool,
+    pool: *zstrata.Pool,
     binner: *Binner,
     base: config.Config,
     space: []const Param,

@@ -14,7 +14,7 @@ const metric = @import("../metric.zig");
 const model_mod = @import("../model.zig");
 const cv = @import("../cv.zig");
 const csv = @import("csv");
-const Pool = @import("pool").Pool;
+const Pool = @import("zstrata").Pool;
 const fromBins = @import("split_test.zig").fromBins;
 
 const testing = std.testing;

@@ -12,7 +12,7 @@ const record = zarbor.record;
 const data = zarbor.data;
 const explain = zarbor.explain;
 const model = zarbor.model;
-const Pool = zarbor.pool.Pool;
+const Pool = zarbor.zstrata.Pool;
 const Allocator = std.mem.Allocator;
 
 pub const usage =
