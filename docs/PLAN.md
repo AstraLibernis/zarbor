@@ -413,7 +413,7 @@ none is done while the family must stay identical to the old projects):
 | --- | --- | --- |
 | LATER-D6 | audit's folds: both abilities, shuffled by a seed (base `folds`) and a seed that can be pinned so a run repeats exactly; today a hash of the row number into 4 folds. No test pins it: changing the hash seed (`0x5eed` in `signal.zig` `fold`) survives `audit-mutate` | owner 2026-12-02: expand later |
 | LATER-D10 | one binning rule for every part (base `bins` or audit's re-aiming `binEdges`); compare on spiky columns first | open (FAMILY-MAP D10) |
-| LATER-D3 (done 2026-12-14, in zstrata) | pool and float sorts: one home, zstrata's library, measured there on zarbor's jobs (zstrata `docs/LIBRARY-PLAN.md` L3); zarbor takes the library in as a folded copy (L5) | done: base `pool` and `radix` gone; every part uses base module `zstrata` (`src/vendor/zstrata`) |
+| LATER-D3 (done 2026-12-14, in zstrata) | pool and float sorts: one home, zstrata's library, measured there on zarbor's jobs (zstrata `docs/archive/LIBRARY-PLAN.md` L3); zarbor takes the library in as a folded copy (L5) | done: base `pool` and `radix` gone; every part uses base module `zstrata` (`src/vendor/zstrata`) |
 | LATER-PROFILE | one set of column statistics: base `profile` (`zarbor profile`, the train and cv summary) and audit's `stats`/`analyze` agree on quartile rule, missing values and table reader; changes printed numbers on one side | owner 2026-12-04: merge later |
 | LATER-COMPARE | compare beyond two-class answers: several classes (one prediction per output in the records) and number answers (RMSE instead of share right); today such records are refused with the reason | after F4 (the network's table tool is two-class today) |
 | LATER-NAME | the network's run record gets a `model` line (as the trees' has), so compare's tables can name it shortly; today its row reads `zneuro-tablecv, <setup>` | with F4 (it changes what is recorded) |
@@ -426,7 +426,7 @@ none is done while the family must stay identical to the old projects):
 **Done 2026-12-14, in zstrata.** zstrata's L3 kept its pool (same machine code as base's for
 `parallelFor`; P1's 1.4-1.5% on neurons' tablecv did not repeat when the stack sizes were
 alternated, so it was build layout) and its `radix`, which gained base's skip of a byte every key
-shares and then beat `sortHigh32` on every AUC and profile job (zstrata `docs/LIBRARY-PLAN.md`,
+shares and then beat `sortHigh32` on every AUC and profile job (zstrata `docs/archive/LIBRARY-PLAN.md`,
 L3 result). zstrata's L5 folded the library into `src/vendor/zstrata` (STAMP checked by every
 build) and made it base module `zstrata`: base `pool`, `radix`, their tests (now in zstrata),
 `bench/pools.zig`, `bench/pool_zstrata.zig` and the `-Dpool` switch are gone; metric and profile
@@ -437,7 +437,7 @@ kept as the record of the plan.
 is the single home for the pool and the sorts (and the GPU layer), replacing "base stays
 std-only, base never imports zstrata". P1's result (base's pool never slower, 1.4-1.5% faster on
 neurons' full tablecv) goes to zstrata as the form to keep; P2-P5 are re-planned there (zstrata
-`docs/LIBRARY-PLAN.md`), and zarbor then takes the library in like every other project. zarbor
+`docs/archive/LIBRARY-PLAN.md`), and zarbor then takes the library in like every other project. zarbor
 work waits until that plan says so.
 
 Decision D3 (FAMILY-MAP): measure base's and zstrata's on the same jobs, keep the faster for

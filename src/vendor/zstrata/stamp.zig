@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! Folding: how a project takes the library in (LIBRARY-PLAN, Q1 and L4). A project keeps a copy
+//! Folding: how a project takes the library in (zstrata's docs/archive/LIBRARY-PLAN.md, Q1 and L4). A project keeps a copy
 //! of this folder with a STAMP beside it: the library's version, the zstrata commit it came from,
 //! where that zstrata was, and a sha256 per file. The copy is never edited where it lands; a
 //! change is made in zstrata and folded again.
