@@ -37,8 +37,10 @@ pub fn main(init: std.process.Init) !void {
     const tracked = try gitLsFiles(gpa, io);
     var breaks: usize = 0;
 
-    // Rule 3: only code and documents are tracked.
-    for (tracked) |f| if (!isCodeOrDocument(f)) {
+    // Rule 3: only code and documents are tracked; a folded copy (a folder with a STAMP, such as
+    // src/vendor/zstrata) holds what its STAMP lists, which the build checks byte for byte.
+    const folded = try foldedFiles(gpa, io, tracked);
+    for (tracked) |f| if (!isCodeOrDocument(f) and !contains(folded, f)) {
         try out.print("rule 3 (no data in git): {s} is tracked; data belongs in the data folder (router.zig `locations`)\n", .{f});
         breaks += 1;
     };
@@ -81,6 +83,35 @@ fn gitLsFiles(gpa: Allocator, io: std.Io) ![]const []const u8 {
     var lines = std.mem.tokenizeScalar(u8, res.stdout, '\n');
     while (lines.next()) |l| try list.append(gpa, l);
     return list.items;
+}
+
+/// Every file a tracked STAMP lists (its `file SHA PATH` lines, PATH below the STAMP's folder),
+/// and the STAMP itself. The stamp check of the build fails on any of them edited.
+fn foldedFiles(gpa: Allocator, io: std.Io, tracked: []const []const u8) ![]const []const u8 {
+    var list: std.ArrayList([]const u8) = .empty;
+    for (tracked) |f| {
+        if (!std.mem.eql(u8, std.Io.Dir.path.basename(f), "STAMP")) continue;
+        try list.append(gpa, f);
+        const text = try std.Io.Dir.cwd().readFileAlloc(io, f, gpa, .limited(1 << 20));
+        try stampPaths(gpa, &list, std.Io.Dir.path.dirname(f) orelse "", text);
+    }
+    return list.items;
+}
+
+/// The paths a STAMP's text lists, each joined to the STAMP's folder `dir`.
+fn stampPaths(gpa: Allocator, list: *std.ArrayList([]const u8), dir: []const u8, text: []const u8) !void {
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |line| {
+        if (!std.mem.startsWith(u8, line, "file ")) continue;
+        const rest = line["file ".len..];
+        const sp = std.mem.findScalar(u8, rest, ' ') orelse continue;
+        try list.append(gpa, if (dir.len == 0) rest[sp + 1 ..] else try std.Io.Dir.path.join(gpa, &.{ dir, rest[sp + 1 ..] }));
+    }
+}
+
+fn contains(list: []const []const u8, item: []const u8) bool {
+    for (list) |x| if (std.mem.eql(u8, x, item)) return true;
+    return false;
 }
 
 fn isCodeOrDocument(path: []const u8) bool {
@@ -224,6 +255,17 @@ test "secrets: home paths, emails, key words and key-shaped strings are caught; 
     try std.testing.expectEqual(@as(usize, 0), try secrets(&w, ".{ .name = \"kaggle token\", .env = \"ZKAGGLE_TOKEN_FILE\" },"));
     try std.testing.expectEqual(@as(usize, 0), try secrets(&w, "pub const data_root = \"~/workspace/zarbor-data\";"));
     try std.testing.expectEqual(@as(usize, 0), try secrets(&w, "//! Never in this file: passwords, tokens, keys."));
+}
+
+test "stampPaths: a folded copy's listed files, below the STAMP's folder" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var list: std.ArrayList([]const u8) = .empty;
+    const text = "# folded copy\nversion 0.3.0\ncommit abc1234\nfile 00ff vulkan/vk.xml\nfile 11ee pool.zig\n";
+    try stampPaths(arena.allocator(), &list, "src/vendor/zstrata", text);
+    try std.testing.expectEqual(@as(usize, 2), list.items.len);
+    try std.testing.expectEqualStrings("src/vendor/zstrata/vulkan/vk.xml", list.items[0]);
+    try std.testing.expect(!contains(list.items, "src/vendor/zstrata/extra.csv"));
 }
 
 test "isCodeOrDocument: code and documents pass, data does not" {

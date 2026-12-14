@@ -1,6 +1,6 @@
 # zstrata library, folded copy. Change it in zstrata and fold again; `stamp check` reports edits.
 version 0.3.0
-commit a6becf9a990f5ea0a2ec1e5d93763747e836fe60
+commit 49beea51de0f17ad59996f44b4b6e44d7384687b
 from ../../../../zstrata/lib
 file d6e65647ac931ce30626bbf64ed3abaddc1025a0e32356a1c9e83801254f4c31 build.zig
 file 8ded21e295574e4e581f2084b3a869dda5d5272298b8fca4be9f1aaa81c968ba build.zig.zon
@@ -10,9 +10,9 @@ file 1e01f366974aa082ec91200d5b04cd4afd61a5c0bf7947229fca5e70bb8c0b1f host.zig
 file fc6fa8f518ffb64860661ab2dc04e44c1d571b834f8509fb0f916feb334746a2 lib.zig
 file 44ba03c0ac4ca4f3555491c804cd96b2d54f8a0b7face9cd5fbca4670a31a9a4 linux/host.zig
 file c6a6c3431a2bc295f8df15790484a95184454033d129a4c3fb616ba8d16ab34e linux/mem.zig
-file 833e29416bd378fcbdbb8ff1c24519cea3fb62c13799293bdead91e1ce709a52 log.zig
+file 3d4d82061ae69d03867c356af41dca61627f46a9fe19abe339ccbad1a3ba3d6c log.zig
 file a164746692d1137cfe3013e8ae89f1081213eef9d75b290238fea6de88969a16 mem.zig
-file 9ecb9e2e71ca2a2307ece4f6550e8a68c5a47ada9c8bc42163f7a1a978149fa7 pool.zig
+file 04603be6ceffbe7a61acf67256a786422b0137ce9a7076f35ed81b7d8b7bbe54 pool.zig
 file bafc2d233a6631a0baca4b23064882598a0dc3c1a2399dd9874bb5366c7ffcb1 simd.zig
 file 8c2fd063374bb2159ab4a818ddf8365c2a1c07bcb3e3a7310fb40a67cf51e184 sort.zig
 file 3bfad4dd6cd25541e11ecd6dd70043fb75c1869b11292a67c8c9c6bce1cfbdd6 stamp.zig

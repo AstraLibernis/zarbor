@@ -45,7 +45,7 @@ pub const spin_budget: u32 = 8192;
 const worker_stack = 1 << 20;
 
 /// Whether `Pool` checks that it has one submitter at a time (Debug and ReleaseSafe).
-const track_use = std.debug.runtime_safety;
+const track_use = builtin.mode.runtimeSafety();
 
 /// Half-open range plus worker id.
 pub const TaskFn = *const fn (ctx: *anyopaque, worker: usize, begin: usize, end: usize) void;
