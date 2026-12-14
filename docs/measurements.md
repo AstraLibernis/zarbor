@@ -9,6 +9,7 @@ runs stay per part and outside git (`~/workspace/zarbor-data/results/`).
 | trees and base (`src/`, `bench/`) | [Trees](#trees-measurements-moved-out-of-code-comments), one heading per source file |
 | neurons | [Neurons](#neurons-backend-timings) |
 | audit | [Audit](#audit-whole-run-timings) |
+| family decisions (D3: pool and sorts) | [D3](#d3-pool-and-sorts-base-against-zstrata) |
 
 ## Trees: measurements moved out of code comments
 
@@ -577,3 +578,47 @@ submission 299,844 × 2.
 | 2026-10-06 | M7 | airline, all on | 2.598 s ± 0.028 | — | hyperfine -N, 5 runs |
 | 2026-11-19 | zstrata sorts | generated 500,000 × 25 file (82 MB), `--train FILE --no-adversarial`, Windows | 1.920 → 0.953 s ± 0.003 | — | hyperfine -N, 5 runs; report byte-identical. Sorting numeric columns 651 → 75 ms and ranks (association stage) 450 → 122 ms with zstrata radix sorts; parsing each number once in the fill pass 191 → 139 ms |
 | 2026-11-19 | v0.1.1 | — | — | — | zarbor 0.6.1 and zstrata 0.1.0 pinned; 96 tests pass, report on the generated file unchanged |
+
+## D3: pool and sorts, base against zstrata
+
+Decision D3, docs/PLAN.md section 8 (LATER-D3). Ryzen 7 9800X3D, amd-pstate-epp with EPP
+`performance`, screen on, desktop idle (load under 0.3), ReleaseFast. Raw output:
+`~/workspace/zarbor-data/results/d3/`.
+
+### P1 rounds: `bench/pools.zig` (2026-12-14, commit 706937f)
+
+`zig build bench-pools -Doptimize=ReleaseFast`: three programs run in turn (base, zstrata, base
+again as `base2`), each 15 trials per row; ns per round, median of the trials. Run twice.
+
+Why one program per pool: with both pools in one program, whichever was compiled second came out
+6 to 19% slower on the short rounds, base's too when the two were swapped. The two pools compile
+to the same instructions; the second copy only sat elsewhere in the binary (found 2026-12-04).
+
+| job | threads | base r1 | zstrata r1 | base2 r1 | base r2 | zstrata r2 | base2 r2 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| empty | 2 | 134 | 130 | 137 | 155 | 140 | 142 |
+| empty | 4 | 271 | 272 | 289 | 259 | 260 | 278 |
+| empty | 8 | 537 | 557 | 557 | 544 | 550 | 538 |
+| empty | 16 | 1,055 | 1,035 | 1,050 | 1,064 | 1,046 | 1,063 |
+| short | 2 | 1,432 | 1,455 | 1,413 | 1,421 | 1,414 | 1,459 |
+| short | 4 | 894 | 891 | 867 | 868 | 869 | 891 |
+| short | 8 | 647 | 686 | 658 | 647 | 647 | 673 |
+| short | 16 | 750 | 688 | 668 | 644 | 738 | 658 |
+| memory (µs) | 2 | 3,657 | 3,653 | 3,662 | 3,660 | 3,653 | 3,657 |
+| memory (µs) | 16 | 532 | 538 | 533 | 535 | 533 | 532 |
+| wake | 2 | 10,561 | 10,514 | 10,594 | 9,206 | 9,982 | 10,872 |
+| wake | 16 | 20,535 | 20,720 | 20,723 | 20,882 | 20,634 | 21,100 |
+
+(memory and wake at 4 and 8 threads: same picture, in the raw files.)
+
+Noise floor: base against base2, the same source in two programs, differs by up to 12% (short,
+16 threads, run 1) and 3% at 2 threads; the per-row spread inside one program is smaller than
+that, so the gap between programs is the floor (build-layout and process placement, not the pool).
+
+Verdict per job: **inside the noise for every job and thread count.** No row where one pool is
+ahead in both runs by more than base against base2. The order flips between runs (short at 16
+threads: zstrata fastest in run 1, slowest in run 2; short at 2: zstrata slowest, then fastest).
+zstrata's `seq_cst` handshake, 1 MiB worker stack and safe-build check cost nothing measurable
+here. Still owed for P1: the real jobs (trees cv, forest, neurons tablecv) with each pool behind
+the same call.
+
