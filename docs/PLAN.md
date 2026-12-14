@@ -413,7 +413,7 @@ none is done while the family must stay identical to the old projects):
 | --- | --- | --- |
 | LATER-D6 | audit's folds: both abilities, shuffled by a seed (base `folds`) and a seed that can be pinned so a run repeats exactly; today a hash of the row number into 4 folds. No test pins it: changing the hash seed (`0x5eed` in `signal.zig` `fold`) survives `audit-mutate` | owner 2026-12-02: expand later |
 | LATER-D10 | one binning rule for every part (base `bins` or audit's re-aiming `binEdges`); compare on spiky columns first | open (FAMILY-MAP D10) |
-| LATER-D3 | pool and float sorts: base `pool` and `radix` against zstrata's `Pool` and `sort`, on the same jobs (real trees and audit workloads), numbers with spread; the faster kept for every part. Base stays std-only: if zstrata's wins, the technique is brought into the base module, base never imports zstrata | owner 2026-12-04: after F3, its own step; base std-only |
+| LATER-D3 (paused, re-homed to zstrata 2026-12-14) | pool and float sorts: base `pool` and `radix` against zstrata's `Pool` and `sort`, on the same jobs (real trees and audit workloads), numbers with spread; the faster kept for every part. Base stays std-only: if zstrata's wins, the technique is brought into the base module, base never imports zstrata | owner 2026-12-04: after F3, its own step; base std-only |
 | LATER-PROFILE | one set of column statistics: base `profile` (`zarbor profile`, the train and cv summary) and audit's `stats`/`analyze` agree on quartile rule, missing values and table reader; changes printed numbers on one side | owner 2026-12-04: merge later |
 | LATER-COMPARE | compare beyond two-class answers: several classes (one prediction per output in the records) and number answers (RMSE instead of share right); today such records are refused with the reason | after F4 (the network's table tool is two-class today) |
 | LATER-NAME | the network's run record gets a `model` line (as the trees' has), so compare's tables can name it shortly; today its row reads `zneuro-tablecv, <setup>` | with F4 (it changes what is recorded) |
@@ -422,6 +422,13 @@ none is done while the family must stay identical to the old projects):
 ---
 
 ### LATER-D3: one pool, one set of float sorts (planned 2026-12-04)
+
+**Paused 2026-12-14 (owner), and its direction changed.** The owner decided that zstrata's library
+is the single home for the pool and the sorts (and the GPU layer), replacing "base stays
+std-only, base never imports zstrata". P1's result (base's pool never slower, 1.4-1.5% faster on
+neurons' full tablecv) goes to zstrata as the form to keep; P2-P5 are re-planned there (zstrata
+`docs/LIBRARY-PLAN.md`), and zarbor then takes the library in like every other project. zarbor
+work waits until that plan says so.
 
 Decision D3 (FAMILY-MAP): measure base's and zstrata's on the same jobs, keep the faster for
 every part. Owner 2026-12-04: base stays std-only, so whatever wins lives in the base module and
