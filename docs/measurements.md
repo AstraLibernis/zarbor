@@ -619,6 +619,52 @@ Verdict per job: **inside the noise for every job and thread count.** No row whe
 ahead in both runs by more than base against base2. The order flips between runs (short at 16
 threads: zstrata fastest in run 1, slowest in run 2; short at 2: zstrata slowest, then fastest).
 zstrata's `seq_cst` handshake, 1 MiB worker stack and safe-build check cost nothing measurable
-here. Still owed for P1: the real jobs (trees cv, forest, neurons tablecv) with each pool behind
-the same call.
+here. The real jobs follow.
+
+### P1 real jobs: each pool behind the same call (2026-12-14, on 49c6591 plus the switch)
+
+`zig build -Dpool=base|zstrata` points the name `pool` at one pool for every part (trees, base
+modules, audit, neurons); `bench/pool_zstrata.zig` gives zstrata's `Pool` base's names. Default
+builds are unchanged (trees on base's, neurons on zstrata's): verify.sh IDENTICAL, golden 72/72
+under all three choices, and both binaries print the same scores. Two installs side by side
+(`--prefix ~/workspace/zarbor-data/work/d3-builds/<pool>`), hyperfine `-N`, 2 warm-ups (1 for
+full tablecv), 10 runs, run in turn base, zstrata, base again (`base2`, the same binary). Load at
+the start under 6 (the builds before), screen on, EPP `performance`. ms, median ± sd.
+
+Tables: Spaceship = the family fixture's `v0-raw/data/train.csv` (8,693 rows; `--drop=Name
+--drop=PassengerId`). 500k = `bench/gentable.zig` with its defaults (500,000 rows, 13 features,
+seed 42, sha256 in its header; `zig build bench-gentable -- > FILE`), `--drop=id`. The 500k-row
+table of the old setup is not on this machine, so it was made again rather than copied.
+
+| job | base | zstrata | base2 | zstrata vs base | base2 vs base |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `cv` gbdt, Spaceship | 575 ± 20 | 578 ± 34 | 576 ± 23 | +0.6% | +0.3% |
+| `cv` forest, Spaceship | 1,264 ± 21 | 1,310 ± 93 | 1,269 ± 26 | +3.6% | +0.4% |
+| `cv` gbdt, 500k | 5,201 ± 192 | 5,222 ± 49 | 5,229 ± 172 | +0.4% | +0.5% |
+| `cv` forest, 500k | 21,177 ± 227 | 20,969 ± 196 | 21,094 ± 154 | -1.0% | -0.4% |
+| `tablecv` dry (1 start, 300 steps, no records) | 339 ± 5 | 338 ± 6 | 338 ± 5 | -0.1% | -0.2% |
+| `tablecv` full (3 starts, no records) | 10,974 ± 112 | 11,123 ± 129 | 10,990 ± 81 | +1.4% | +0.1% |
+
+The two rows past the same-binary spread were run again with the order turned round (zstrata,
+base, zstrata again):
+
+| job | zstrata | base | zstrata2 | zstrata vs base |
+| --- | ---: | ---: | ---: | ---: |
+| `cv` forest, Spaceship | 1,262 ± 8 | 1,247 ± 8 | 1,247 ± 6 | +1.2% (zstrata2: 0.0%) |
+| `tablecv` full | 11,103 ± 98 | 10,944 ± 99 | 11,113 ± 78 | +1.5% (zstrata2: +1.5%) |
+
+Verdict per job:
+- Trees `cv`, gbdt and forest, both tables: **inside the noise.** The forest gap on Spaceship
+  (+3.6%, one 1,577 ms run) did not come back: in the second run zstrata's second turn equalled
+  base's.
+- Neurons `tablecv` dry: inside the noise (the job is too short for the pool to show).
+- Neurons `tablecv` full: **base's 1.4 to 1.5% faster, in both orders**, each binary steady
+  against itself (0.1%). Two binaries always differ in layout as well as pool (P1 rounds: up to
+  12% between builds of one source), so the cause is not pinned to the handshake's ordering or
+  the stack; the direction is the same in every run.
+
+P1 done. No job where zstrata's pool is faster; for P2 that means base's form is kept, and
+neurons, today on zstrata's, moves to base's (worth about 1.4% on full tablecv, if it holds).
+Raw: `2026-12-14-jobs-*.json`, `-run1.txt` (start line: EPP, load, screen), `-run2-tablecv-full.txt`,
+`-run3-swapped.txt`.
 

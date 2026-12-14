@@ -8,9 +8,15 @@
 const std = @import("std");
 const router = @import("router.zig");
 
+/// Which pool the name `pool` means (decision D3, LATER-D3 P1): `default` is today's split
+/// (trees, base, audit on base's; neurons on zstrata's); `base` and `zstrata` put every part on one.
+const PoolChoice = enum { default, base, zstrata };
+var pool_choice: PoolChoice = .default;
+
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
+    pool_choice = b.option(PoolChoice, "pool", "D3 only: which pool every part uses (default: trees base, neurons zstrata)") orelse .default;
 
     // The library; the CLI, the bench tools and the widecat/sz benches import it as `zarbor`.
     // The golden runner drives the CLI binary instead, and the microbenchmarks import at most src/pool.zig.
@@ -183,7 +189,7 @@ pub fn build(b: *std.Build) void {
 /// Decision D3's measurements (docs/PLAN.md section 8, LATER-D3): base's pool and sorts against
 /// zstrata's on the same jobs. A bench may import both; base never imports zstrata.
 fn measureD3(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, check: *std.Build.Step, pool_mod: *std.Build.Module) void {
-    const zstrata = b.lazyDependency("zstrata", .{ .target = target, .optimize = optimize, .@"lib-only" = true }) orelse return;
+    const zstrata = zstrataDep(b, target, optimize) orelse return;
     // One program per pool, run in turn, base twice (the noise): two pools in one program
     // measured where the second copy of the code sat, not the pools (bench/pools.zig).
     const pools_step = b.step("bench-pools","D3: base's pool against zstrata's on the same rounds (base, zstrata, base again)");
@@ -203,6 +209,18 @@ fn measureD3(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang
         last = &run.step;
     }
     pools_step.dependOn(last.?);
+
+    // The 500k-row bench table for the real jobs, made by a seeded generator (bench/gentable.zig).
+    const gen = b.addExecutable(.{ .name = "bench-gentable", .root_module = b.createModule(.{
+        .root_source_file = b.path("bench/gentable.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) });
+    check.dependOn(&gen.step);
+    b.installArtifact(gen);
+    const run_gen = b.addRunArtifact(gen);
+    run_gen.addPassthruArgs();
+    b.step("bench-gentable", "D3: write the seeded synthetic bench table to stdout (-- [rows] [seed])").dependOn(&run_gen.step);
 }
 
 /// The module, program of a part, from the router; a missing name is a mistake in this file.
@@ -249,6 +267,12 @@ fn baseSet(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.O
     }
     var s: BaseSet = .{ .arch = t.cpu.arch, .os = t.os.tag, .abi = t.abi, .optimize = optimize, .tsan = tsan, .mods = undefined };
     for (router.base, 0..) |m, i| {
+        if (pool_choice == .zstrata and !tsan and std.mem.eql(u8, m.name, "pool")) {
+            if (zstrataPool(b, target, optimize)) |zp| {
+                s.mods[i] = zp;
+                continue;
+            }
+        }
         const mod = b.createModule(.{
             .root_source_file = b.path(m.root),
             .target = target,
@@ -276,6 +300,24 @@ fn baseModule(b: *std.Build, name: []const u8, target: std.Build.ResolvedTarget,
         if (std.mem.eql(u8, m.name, name)) return bm;
     }
     std.debug.panic("router.zig has no base module {s}", .{name});
+}
+
+/// zstrata, one instance for every part: a file may belong to one module only, so two instances
+/// in one program (neurons' `gpu` imports `zstrata`) do not compile. Its program is not built;
+/// the Vulkan bindings are made only for what imports `gpu`.
+fn zstrataDep(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) ?*std.Build.Dependency {
+    return b.lazyDependency("zstrata", .{ .target = target, .optimize = optimize, .program = false });
+}
+
+/// zstrata's pool under base `pool`'s names (bench/pool_zstrata.zig); null until fetched.
+fn zstrataPool(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) ?*std.Build.Module {
+    const zstrata = zstrataDep(b, target, optimize) orelse return null;
+    return b.createModule(.{
+        .root_source_file = b.path("bench/pool_zstrata.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "zstrata", .module = zstrata.module("zstrata") }},
+    });
 }
 
 /// Makes every base module importable by name from `mod`.
@@ -397,14 +439,13 @@ fn neurons(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.O
 /// exports it as `zneuro`. Null until zstrata has been fetched (the build then runs again).
 fn neuronsModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, public: bool) ?*std.Build.Module {
     const n = part("neurons");
-    const zstrata = b.lazyDependency("zstrata", .{ .target = target, .optimize = optimize, .program = false }) orelse return null;
+    const zstrata = zstrataDep(b, target, optimize) orelse return null;
     const opts: std.Build.Module.CreateOptions = .{
         .root_source_file = b.path(n.root),
         .target = target,
         .optimize = optimize,
         .link_libc = n.libc,
         .imports = &.{
-            .{ .name = "zstrata", .module = zstrata.module("zstrata") },
             .{ .name = "gpu", .module = zstrata.module("gpu") },
             // zarbor reads tables (text, quotes, empty fields) and deals folds: src/table.zig.
             .{ .name = "zarbor", .module = zarborModule(b, target, optimize, false) },
@@ -412,6 +453,8 @@ fn neuronsModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.
     };
     const mod = if (public) b.addModule("zneuro", opts) else b.createModule(opts);
     withBase(b, mod, target, optimize, false); // record (the run-record reader), and the rest of base
+    // Neurons' pool (src/cpu.zig imports `pool`): zstrata's unless -Dpool names one for all.
+    if (pool_choice == .default) mod.addImport("pool", zstrataPool(b, target, optimize) orelse return null);
     for (router.repo_files.shaders) |name| {
         mod.addAnonymousImport(b.fmt("{s}.spv", .{name}), .{ .root_source_file = compileShader(b, name) });
     }
@@ -452,7 +495,7 @@ fn audit(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Opt
     const a = part("audit");
     const dir = std.Io.Dir.path.dirname(std.Io.Dir.path.dirname(a.root).?).?; // audit/src/main.zig -> audit
     // zarbor trains M5's train-vs-test classifier; zstrata supplies the radix sorts.
-    const zstrata = b.lazyDependency("zstrata", .{ .target = target, .optimize = optimize, .@"lib-only" = true }) orelse return;
+    const zstrata = zstrataDep(b, target, optimize) orelse return;
     const mod = b.createModule(.{
         .root_source_file = b.path(a.root),
         .target = target,
@@ -479,7 +522,7 @@ fn audit(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Opt
     // and an explicit linux-gnu target. zarbor is instrumented too.
     const tsan_target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .gnu });
     const tsan_zarbor = zarborModule(b, tsan_target, optimize, true);
-    const tsan_zstrata = b.lazyDependency("zstrata", .{ .target = tsan_target, .optimize = optimize, .@"lib-only" = true }) orelse return;
+    const tsan_zstrata = zstrataDep(b, tsan_target, optimize) orelse return;
     const tsan_mod = b.createModule(.{
         .root_source_file = b.path(a.root),
         .target = tsan_target,
