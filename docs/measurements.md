@@ -633,7 +633,7 @@ the start under 6 (the builds before), screen on, EPP `performance`. ms, median 
 
 Tables: Spaceship = the family fixture's `v0-raw/data/train.csv` (8,693 rows; `--drop=Name
 --drop=PassengerId`). 500k = `bench/gentable.zig` with its defaults (500,000 rows, 13 features,
-seed 42, sha256 in its header; `zig build bench-gentable -- > FILE`), `--drop=id`. The 500k-row
+seed 42, sha256 in its header; `zig build bench-gentable > FILE`), `--drop=id`. The 500k-row
 table of the old setup is not on this machine, so it was made again rather than copied.
 
 | job | base | zstrata | base2 | zstrata vs base | base2 vs base |
@@ -667,4 +667,26 @@ P1 done. No job where zstrata's pool is faster; for P2 that means base's form is
 neurons, today on zstrata's, moves to base's (worth about 1.4% on full tablecv, if it holds).
 Raw: `2026-12-14-jobs-*.json`, `-run1.txt` (start line: EPP, load, screen), `-run2-tablecv-full.txt`,
 `-run3-swapped.txt`.
+
+### Bench tables: pure and real-based (`bench/gentable.zig`, 2026-12-14)
+
+Pure: the 500k table above. Real-based (owner 2026-12-14: "a hint of real data, and synthetic
+data", for training and timing): `from=` Spaceship's train.csv, `label=Transported
+drop=PassengerId drop=Name`, 500k rows, seed 42, swap 0.3: each row one real passenger with
+about 30% of the columns taken from other passengers of the same answer, numbers nudged by a
+few percent, the 13 synthetic columns beside them, and with chance `mix` the answer set by the
+synthetic rule. 37 of 500,000 rows equal their source passenger in the real columns.
+
+Does each half carry signal? `zarbor cv`, gbdt defaults, 5 folds, out-of-fold AUC:
+
+| mix | every column | real-based columns only | synthetic columns only |
+| ---: | ---: | ---: | ---: |
+| 0.25 | 0.819 | 0.818 | 0.558 |
+| 0.5 (default) | 0.751 | 0.712 | 0.637 |
+| 0.6 | 0.739 | 0.670 | 0.670 |
+
+(The real Spaceship table itself: 0.895.) At 0.25 the synthetic columns add nothing beside the
+real ones; at 0.5 both halves count and together beat either alone, with the real half still
+ahead, so 0.5 is the default. Table: `~/workspace/zarbor-data/work/bench/spaceship-500k.csv`
+(sha256 in the generator's header).
 

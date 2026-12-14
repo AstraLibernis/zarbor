@@ -157,6 +157,20 @@ pub fn build(b: *std.Build) void {
     run_tools.addPassthruArgs();
     b.step("tools", "Benchmark glue: `zig build tools -- summarise|figure|grid|controls|solver-stress ...`").dependOn(&run_tools.step);
 
+    // Seeded tables for training and timing, pure or from a real table (bench/gentable.zig).
+    const gen_mod = b.createModule(.{
+        .root_source_file = b.path("bench/gentable.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    withBase(b, gen_mod, target, optimize, false);
+    const gen = b.addExecutable(.{ .name = "bench-gentable", .root_module = gen_mod });
+    check.dependOn(&gen.step);
+    b.installArtifact(gen);
+    const run_gen = b.addRunArtifact(gen);
+    run_gen.addPassthruArgs();
+    b.step("bench-gentable", "Write a seeded table to stdout: -- [rows=N] [seed=N] [from=TABLE label=COLUMN [drop=COLUMN]... [swap=F] [mix=F]]").dependOn(&run_gen.step);
+
     // Standalone microbenchmarks, each answering one recorded question (see its header).
     const pool_mod = baseModule(b, "pool", target, optimize);
     const micro = [_]struct { step: []const u8, file: []const u8, desc: []const u8, libc: bool = false, pool: bool = false }{
@@ -210,17 +224,6 @@ fn measureD3(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang
     }
     pools_step.dependOn(last.?);
 
-    // The 500k-row bench table for the real jobs, made by a seeded generator (bench/gentable.zig).
-    const gen = b.addExecutable(.{ .name = "bench-gentable", .root_module = b.createModule(.{
-        .root_source_file = b.path("bench/gentable.zig"),
-        .target = target,
-        .optimize = optimize,
-    }) });
-    check.dependOn(&gen.step);
-    b.installArtifact(gen);
-    const run_gen = b.addRunArtifact(gen);
-    run_gen.addPassthruArgs();
-    b.step("bench-gentable", "D3: write the seeded synthetic bench table to stdout (-- [rows] [seed])").dependOn(&run_gen.step);
 }
 
 /// The module, program of a part, from the router; a missing name is a mistake in this file.
