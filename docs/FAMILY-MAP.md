@@ -1,9 +1,9 @@
 # The model-training family: a map
 
-**Status (2026-12-15):** F0-F3 done, LATER-D3 done (in zstrata); F4 done 2026-12-15; F5 open. Merged into `main` on
+**Status (2026-12-15):** F0-F3 done, LATER-D3 done (in zstrata); F4 and F5 done 2026-12-15 (version 0.7.0). Merged into `main` on
 2026-12-14 (owner: "merge up to this point"), with every check passing and the outputs identical
 byte for byte to the original zneuro and zscour (verify.sh); the work continues on `main`. The
-zneuro and zscour repositories: local copies deleted, GitHub ones to be deleted by the owner. Per-step status: PLAN.md section 8. Handoff with every reference and the next
+zneuro and zscour repositories: local copies deleted, the GitHub ones deleted by the owner (checked 2026-12-15). Per-step status: PLAN.md section 8. Handoff with every reference and the next
 steps: `~/workspace/notes/family-handoff.md` (outside git). `zig build test-tsan`'s occasional
 data races predate the family work (std allocator + `mremap`, timing-dependent; PLAN.md section 8). The
 appendix still names files by their old project paths (`zneuro/src/x.zig` is now

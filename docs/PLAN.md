@@ -454,7 +454,7 @@ none is done while the family must stay identical to the old projects):
 
 ---
 
-### F5: one family to use (planned 2026-12-15)
+### F5: one family to use (planned and done 2026-12-15)
 
 Owner 2026-12-15: one argument style, `--key=value` (choice A: zarbor's, D2's proposal), in code
 and documents, for all 25 programs (zarbor, zneuro, zscour, compare and neurons' 21 experiment
@@ -487,7 +487,7 @@ commands, compare on Spaceship) and a commit.
 | V6 | READMEs: the top README is the family map (parts, what each is for, how they connect: base, trees, neurons, audit, compare, the folded zstrata library), every program with one line and a link; each part's README keeps its detail, stale text fixed (neurons' pointer to `src/errors.zig`, moved to base in F2) | every program and command reachable from the top README || done 2026-12-15: the top README is the family map: the parts and the diagram, what ties them (one run record, one fold dealer, one option syntax, one build), every program and command in one table with a link to its part, build and test, the documents. The trees' text moved to `src/README.md` (links adjusted; two stale lines fixed: the pool comes from the folded zstrata copy, the CSV parser is base `csv`; the speed chart, out of git since 2026-12-01, named by its place in the data folder instead of a broken image). neurons, audit and compare READMEs link back to the map; neurons' two pointers to `src/errors.zig` name base `errors` |
 | V7 | One PLAN (D7): docs/PLAN.md gains a section per part with what is still open there; neurons/docs/PLAN.md and audit/docs/PLAN.md go to docs/archive with a pointer | one live plan; nothing open lost (each open item listed in the move commit) | done 2026-12-15: both part plans in their part's docs/archive; section "Open work in the parts" holds neurons' 6 open notes + the heatmap read, audit M9, M10 and the working rules; every pointer re-aimed (engine/GPU work to the 2026-11-30 archive, table work to 2026-12-15); check, rules, test, golden 72/72 pass |
 | V8 | One version (D8): 0.7.0 in build.zig.zon, every program prints it with `--version`, records carry it; `zig build check-all` runs every fence (test-all, golden, neurons-capability, rules); test-tsan stays separate (its old false alarms) | check-all passes; `--version` the same in all 25 | done 2026-12-15: version 0.7.0, base module `version` (src/base/version.zig; router entries lose their own versions); all 23 installed programs print `NAME 0.7.0 (COMMIT)` (zarbor, zneuro, zscour, compare, 17 experiments, bench-gentable, bench tools; "25" and "21 experiments" were miscounts: neurons has 17 experiment programs); records carry 0.7.0 (zarbor, zneuro train, tablecv, shapes, hubgroups); check-all = test-all + golden + neurons-capability + rules, passes; golden re-baselined for the one new usage line (3 cases); phase run: all checks, verify.sh IDENTICAL, CLI differs only in usage (`zneuro --version`), compare 0 |
-| V9 | Close: FAMILY-MAP status, F5 done; zneuro and zscour GitHub repositories deleted by the owner (checked) | the owner confirms | |
+| V9 | Close: FAMILY-MAP status, F5 done; zneuro and zscour GitHub repositories deleted by the owner (checked) | the owner confirms | done 2026-12-15: both repositories gone from GitHub (checked: `gh repo view` cannot resolve either, and neither is in the account's list); FAMILY-MAP status says F5 done. **F5 done.** |
 
 ### LATER-D3: one pool, one set of float sorts (planned 2026-12-04)
 
