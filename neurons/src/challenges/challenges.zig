@@ -44,10 +44,10 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const spec_mod = @import("spec.zig");
-const recipe = @import("recipe.zig");
-const runner = @import("runner.zig");
-const conv = @import("conv.zig");
+const spec_mod = @import("../engine/spec.zig");
+const recipe = @import("../engine/recipe.zig");
+const runner = @import("../engine/runner.zig");
+const conv = @import("../engine/conv.zig");
 const checkable = @import("checkable.zig");
 const volumes = @import("volumes.zig");
 const timestack = @import("timestack.zig");

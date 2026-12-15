@@ -1,13 +1,18 @@
 # The model-training family: a map
 
-**Status (2026-12-14):** F0-F3 done; F4, F5 and LATER-D3 open. Merged into `main` on
+**Status (2026-12-15):** F0-F3 done, LATER-D3 done (in zstrata); F4 under way (N0-N3), F5 open. Merged into `main` on
 2026-12-14 (owner: "merge up to this point"), with every check passing and the outputs identical
 byte for byte to the original zneuro and zscour (verify.sh); the work continues on `main`. The
 zneuro and zscour repositories: local copies deleted, GitHub ones to be deleted by the owner. Per-step status: PLAN.md section 8. Handoff with every reference and the next
 steps: `~/workspace/notes/family-handoff.md` (outside git). `zig build test-tsan`'s occasional
 data races predate the family work (std allocator + `mremap`, timing-dependent; PLAN.md section 8). The
 appendix still names files by their old project paths (`zneuro/src/x.zig` is now
-`neurons/src/x.zig`, `zscour/src/x.zig` is `audit/src/x.zig`).
+`neurons/src/x.zig`, `zscour/src/x.zig` is `audit/src/x.zig`). Since F4 N3 (2026-12-15) neurons'
+sources are in four folders: `neurons/src/engine/` (spec, reference, cpu, vulkan, vk_trainer,
+trainer, placement, eval, sweep, data, fit, targets, recipe, rowmath, simd, conv, runner,
+assemble), `table/` (table, model, runrec, table_cv, groups), `challenges/` (challenges,
+challenge_types, checkable, volumes, timestack), `cli/` (main, cli_train, cli_errors);
+`root.zig` and `capability.zig` stay in `neurons/src/`.
 
 Made 2026-12-01, before anything moves. It answers, for every file of the three projects,
 what it does, where it goes and what happens to it; and it lists every duplicate, every

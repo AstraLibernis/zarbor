@@ -92,7 +92,7 @@ pub const Program = struct {
 /// F5 settles them.
 pub const programs = [_]Program{
     .{ .part = "zarbor", .binary = "zarbor", .root = "src/cli/main.zig" },
-    .{ .part = "neurons", .binary = "zneuro", .root = "neurons/src/main.zig" },
+    .{ .part = "neurons", .binary = "zneuro", .root = "neurons/src/cli/main.zig" },
     .{ .part = "audit", .binary = "zscour", .root = "audit/src/main.zig" },
     .{ .part = "compare", .binary = "compare", .root = "compare/src/main.zig" },
 };

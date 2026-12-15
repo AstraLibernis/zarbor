@@ -8,8 +8,8 @@
 
 const std = @import("std");
 const tb = @import("table.zig");
-const spec = @import("spec.zig");
-const recipe_mod = @import("recipe.zig");
+const spec = @import("../engine/spec.zig");
+const recipe_mod = @import("../engine/recipe.zig");
 const runrec = @import("runrec.zig");
 
 pub const n_folds = 5;

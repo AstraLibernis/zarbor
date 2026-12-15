@@ -25,9 +25,9 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const spec_mod = @import("spec.zig");
+const spec_mod = @import("../engine/spec.zig");
 const Spec = spec_mod.Spec;
-const Encoding = @import("data.zig").Encoding;
+const Encoding = @import("../engine/data.zig").Encoding;
 
 const magic = "ZNRO";
 const Table = @import("table.zig").Table;
@@ -367,7 +367,7 @@ test "a model keeps a locally connected (unshared) block" {
 
 test "a model keeps its Fourier encoding" {
     const a = std.testing.allocator;
-    const data = @import("data.zig");
+    const data = @import("../engine/data.zig");
     const x = [_]f32{ -2, 0, 4, 1, 1, 3 };
     var enc = try data.Encoding.fit(a, 2, 3, &x, 3);
     defer enc.deinit(a);

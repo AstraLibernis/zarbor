@@ -23,7 +23,7 @@ pull`).
 
 | # | What | Done when | Status |
 | --- | --- | --- | --- |
-| E1 | `src/table.zig`: fit an encoding on a table's rows, apply it to any table (zarbor's reader as a dependency) | the same rows encoded twice are identical; an unseen value and an empty field each land on a defined input; tests | done |
+| E1 | `src/table/table.zig`: fit an encoding on a table's rows, apply it to any table (zarbor's reader as a dependency) | the same rows encoded twice are identical; an unseen value and an empty field each land on a defined input; tests | done |
 | E2 | The encoding in the model file (version 8); `zneuro train --label`, `predict` on a raw table | train on Kaggle's `train.csv`, predict on its raw `test.csv` with no step between | done: Titanic, 418 lines for 418 passengers |
 | E3 | `tablecv`: the network on the five parts zarbor's `cv` uses, both Titanics | a table of both, with the spread | done, below |
 
@@ -73,7 +73,7 @@ zarbor's `docs/PLAN.md`, section 7; zneuro imports them, nothing copied.
 | --- | --- | --- | --- |
 | R4 | `zneuro train` and `tablecv` write zarbor's run record, plus `weights.csv` (first layer, each input named by the encoding) | a Titanic record next to a zarbor one; Name and Ticket near zero out of sample | done 2026-12-01, one check not as expected (below) |
 
-R4 as built (`src/runrec.zig`; zarbor's `record` and `inspect`, nothing
+R4 as built (`src/table/runrec.zig`; zarbor's `record` and `inspect`, nothing
 copied): every table `train` records its held-back rows (the ones early
 stopping watched; `Trained.order` now says which file rows they were),
 every `tablecv` setup and start records all rows out of fold
@@ -509,7 +509,7 @@ Only out-of-fold rows: on training rows the mistakes are memorised away.
 Not in scope: mixings beyond pairs; acting on the findings (the owner
 chooses a hub or an encoding); zarbor's copy (later, by import).
 
-X2 (`src/cli_errors.zig`; `zneuro errors RECORD... [table=] [key=] [skip=]`;
+X2 (`src/cli/cli_errors.zig`; `zneuro errors RECORD... [table=] [key=] [skip=]`;
 0.4 s for 153 groupings x 3 fold seeds x 2 measures x 20 controls on
 8,693 rows, the Python prototype took 13 s for less). Records with the
 same fold seed are averaged; a zarbor `--repeats` record splits by fold.

@@ -18,7 +18,7 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const spec_mod = @import("spec.zig");
+const spec_mod = @import("../engine/spec.zig");
 const types = @import("challenge_types.zig");
 const Challenge = types.Challenge;
 const Set = types.Set;

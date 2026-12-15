@@ -64,7 +64,7 @@ zneuro challenge tictactoe 1 --rows 3000 --layers 128,128,128   # a best move: 9
 zneuro challenge connect 8 --blocks 16,16,16,16 --layers 64 --batch 16 --steps 8000 --backend vk   # are two cells joined
 ```
 
-Kinds: spirals, maze, galaxy, noisy, smooth, life, rule (`src/challenges.zig`); with exact answers on every input: tictactoe, brackets, connect, parity, sorting (`src/checkable.zig`). `zneuro challenge` lists the levels.
+Kinds: spirals, maze, galaxy, noisy, smooth, life, rule (`src/challenges/challenges.zig`); with exact answers on every input: tictactoe, brackets, connect, parity, sorting (`src/challenges/checkable.zig`). `zneuro challenge` lists the levels.
 
 Exact-answer kinds tested on every input also score the inputs training
 never drew, on a second line: the full score counts inputs the network
@@ -108,7 +108,7 @@ zneuro predict model.zn new.csv          # outputs, or error and share right if 
 ### A raw table: text, empty fields, a named answer column
 
 A network reads only numbers, so a table with text has to be turned into
-numbers first. `--label` does that inside zneuro (`src/table.zig`) and
+numbers first. `--label` does that inside zneuro (`src/table/table.zig`) and
 saves how it was done in the model file, so `predict` reads another raw
 table exactly as the training one was read:
 

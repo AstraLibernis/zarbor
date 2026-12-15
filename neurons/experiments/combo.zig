@@ -40,7 +40,7 @@ const Family = enum {
     noisy,
     smooth,
     board,
-    // Exact answers, tested on every input where possible (src/checkable.zig).
+    // Exact answers, tested on every input where possible (src/challenges/checkable.zig).
     game,
     grammar,
     bits,

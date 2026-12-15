@@ -4,8 +4,8 @@
 //! The zneuro command.
 //!   train DATA.csv ...   train on any data and save a model
 //!   predict MODEL DATA   use a trained model
-//!   errors RECORD...     where a model is wrong, from its run records (src/cli_errors.zig)
-//!   challenge KIND LEVEL a problem with a known answer, scored (src/cli_train.zig)
+//!   errors RECORD...     where a model is wrong, from its run records (src/cli/cli_errors.zig)
+//!   challenge KIND LEVEL a problem with a known answer, scored (src/cli/cli_train.zig)
 //!   info                 which GPU it would use
 //!   place                trials against long measurements of CPU and card
 //!   bench [options]      train a synthetic network, for timing with hyperfine

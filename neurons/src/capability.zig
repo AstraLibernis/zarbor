@@ -4,7 +4,7 @@
 //! The capability gate: `zig build capability` (always ReleaseFast).
 //! Unit tests check that the code computes what it says; these check what
 //! zneuro can DO, by training real problems with known answers
-//! (src/challenges.zig) through the one training path (src/recipe.zig).
+//! (src/challenges/challenges.zig) through the one training path (src/engine/recipe.zig).
 //! Each check is a lesson measured in docs/PLAN.md, with its threshold a
 //! margin below the measured value. A change that makes zneuro worse at
 //! something it learned to do fails here.

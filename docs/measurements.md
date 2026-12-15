@@ -393,7 +393,7 @@ This section holds the N1-N4 backend timings (dense networks, 2026-11-24). Later
 measurements live in docs/PLAN.md with the work they decided: blocks on the
 card and what fills it, scoring on the device, the runner and every challenge
 through it (all 2026-11-25). The N2 kernels described below are the dense
-ones; conv layers have their own (src/vk_trainer.zig).
+ones; conv layers have their own (neurons/src/engine/vk_trainer.zig).
 
 ### N1: fast CPU backend vs reference (2026-11-24)
 

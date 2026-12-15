@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! Every challenge (src/challenges.zig) at a few levels, each with three
+//! Every challenge (src/challenges/challenges.zig) at a few levels, each with three
 //! settings, 3 seeds, all through `challenges.runMany` (the runner: every
 //! CPU thread and the card, placed by trial):
 //!

@@ -22,7 +22,7 @@ pub const record = zarbor.record;
 /// zarbor's model-agnostic permutation importance and sampling SHAP.
 pub const inspect = zarbor.inspect;
 const table = @import("table.zig");
-const recipe = @import("recipe.zig");
+const recipe = @import("../engine/recipe.zig");
 const Allocator = std.mem.Allocator;
 
 pub const Flags = record.Flags;

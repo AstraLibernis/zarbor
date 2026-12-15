@@ -9,8 +9,8 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const spec_mod = @import("spec.zig");
-const recipe = @import("recipe.zig");
+const spec_mod = @import("../engine/spec.zig");
+const recipe = @import("../engine/recipe.zig");
 
 pub const Kind = enum {
     spirals,

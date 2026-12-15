@@ -24,8 +24,8 @@ const std = @import("std");
 const zn = @import("zneuro");
 const build_options = @import("build_options");
 const history = @import("history.zig");
-const tablecv = zn.table_cv; // the harness (src/table_cv.zig)
-// Keys and groups live in the library (src/groups.zig); these names keep this file's code as it was.
+const tablecv = zn.table_cv; // the harness (src/table/table_cv.zig)
+// Keys and groups live in the library (src/table/groups.zig); these names keep this file's code as it was.
 const Column = zn.groups.Column;
 const Key = zn.groups.Key;
 const groupsOf = zn.groups.groupsOf;
@@ -173,7 +173,7 @@ const Probe = struct {
 };
 
 /// Trains on four parts and scores the fifth, for each part (the library's fold loop,
-/// src/table_cv.zig `eachFold`); writes the record's per-row file and adds up what each fold's
+/// src/table/table_cv.zig `eachFold`); writes the record's per-row file and adds up what each fold's
 /// network relies on.
 fn crossValidate(gpa: Allocator, io: std.Io, f: *const tb.Frame, fold: []const u32, opt: tb.Options, members: []const []const u32, mode: Mode, recipe: zn.recipe.Recipe, where: zn.recipe.Where, preds: *record.Table, found: *Found) !Score {
     var score: Score = .{};

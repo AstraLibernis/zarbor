@@ -422,7 +422,7 @@ fn neuronsModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.
         .link_libc = n.libc,
         .imports = &.{
             .{ .name = "gpu", .module = gpuModule(b, target, optimize) },
-            // zarbor reads tables (text, quotes, empty fields) and deals folds: src/table.zig.
+            // zarbor reads tables (text, quotes, empty fields) and deals folds: neurons/src/table/table.zig.
             .{ .name = "zarbor", .module = zarborModule(b, target, optimize, false) },
         },
     };

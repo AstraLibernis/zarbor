@@ -24,7 +24,7 @@ const zn = @import("zneuro");
 const build_options = @import("build_options");
 const tb = zn.table;
 const history = @import("history.zig");
-// The harness lives in the library (src/table_cv.zig); these names keep this file's code as it was.
+// The harness lives in the library (src/table/table_cv.zig); these names keep this file's code as it was.
 const table_cv = zn.table_cv;
 const n_folds = table_cv.n_folds;
 const classNumbers = table_cv.classNumbers;

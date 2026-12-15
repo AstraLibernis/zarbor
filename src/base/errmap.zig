@@ -12,7 +12,7 @@
 //! link broken), a few times; the highest lowest-z any grouping reaches there is what chance
 //! gives on this table with this many groupings. A grouping counts only above it.
 //!
-//! Used by `zneuro errors` (neurons/src/cli_errors.zig) and, after each record, by the
+//! Used by `zneuro errors` (neurons/src/cli/cli_errors.zig) and, after each record, by the
 //! experiments that cross-validate (tablecv, hubgroups): `brief` prints one line and writes
 //! `errors.csv` into the record. A base module (router.zig `base`); neurons re-exports it as
 //! `zneuro.errors_records`.
