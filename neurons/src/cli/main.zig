@@ -172,7 +172,8 @@ fn parseBench(out: *std.Io.Writer, args: []const [:0]const u8) !Bench {
     while (it.next()) |arg| {
         const k, const v = switch (arg) {
             .flag => |f| .{ f.key, f.val },
-            .bare => |k| return cli_args.missingValue(out, k),
+            // A known key written without its value is told how to write it; anything else is unknown.
+            .bare => |k| return if (isBenchKey(k)) cli_args.missingValue(out, k) else error.UnknownOption,
             .positional => return error.UnknownOption,
         };
         if (std.mem.eql(u8, k, "backend")) {
@@ -199,6 +200,14 @@ fn parseBench(out: *std.Io.Writer, args: []const [:0]const u8) !Bench {
     }
     if (b.depth == 0 or b.pop == 0 or b.batch == 0 or b.calls == 0) return error.BadValue;
     return b;
+}
+
+/// True for an option `zneuro bench` takes: each is a field of `Bench`.
+fn isBenchKey(k: []const u8) bool {
+    inline for (@typeInfo(Bench).@"struct".field_names) |name| {
+        if (std.mem.eql(u8, k, name)) return true;
+    }
+    return false;
 }
 
 /// `b.steps` steps spread over `b.calls` calls (the remainder in the first).
