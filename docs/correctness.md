@@ -30,7 +30,7 @@ Machine: Ryzen 7 9800X3D, 16 threads, Fedora 44, ReleaseFast builds.
 
 **Rerun it:** `python zarbor/parity/parity.py` in the checks repository (`AstraLibernis/zchecks`,
 private; the Python second-source checks live there, not in this repository, and nothing in
-zarbor's build or tests calls them) (42 s; exits non-zero on any failure) runs the
+zarbor's build or tests calls them) (exits non-zero on any failure) runs the
 core cases on seeded synthetic data. All 15 pass: XGBoost to 500 trees, LightGBM to 30 trees
 at 31 leaves and 50 at 15, CatBoost to 300 trees, with ordered boosting and target statistics,
 and multiclass: 4 classes against XGBoost `multi:softprob` (100 rounds, 400 trees, max
@@ -252,7 +252,8 @@ After the fixes, every step completes, and every `predict` row count matches its
 The only refusals left are input that should be refused: malformed headers, missing target
 values, and no features left after drops. Each is refused with a reason.
 
-The most expensive cases: 1M x 20 continuous columns at 65535 bins takes 274 s and 2.8 GB
+The most expensive cases (one machine, one run; the times compare the settings, they are not a
+promise elsewhere): 1M x 20 continuous columns at 65535 bins takes 274 s and 2.8 GB
 (it was refused before), and a 1024-leaf forest at 4096 bins takes 45 s. Setting
 `--min_data_in_bin=300` gives the same AUC in 12.6 s.
 

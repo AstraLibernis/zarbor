@@ -20,9 +20,9 @@ in `../docs/measurements.md`, section "Neurons").
 
 ```
 zig build neurons-test                 # reference, gradient checks, card against reference, experiment logic (148 tests)
-zig build neurons-capability           # what zneuro can do: 13 real problems trained and scored (ReleaseFast, ~35 s)
+zig build neurons-capability           # what zneuro can do: 13 real problems trained and scored (ReleaseFast)
 zig build neurons-run -- info          # which GPU it would use
-zig build neurons-allchallenges -Doptimize=ReleaseFast && zig-out/bin/allchallenges   # every challenge, 3 settings each, CPU + card (~70 s)
+zig build neurons-allchallenges -Doptimize=ReleaseFast && zig-out/bin/allchallenges   # every challenge, 3 settings each, CPU + card
 ```
 
 Passing runs print nothing but their results; a failing capability check
@@ -92,6 +92,9 @@ and "best" come from the speed x accuracy fronts of `gradients combo`
 | Counting logic over bits or symbols (parity, balanced brackets) | `--act=tanh` (parity 12: 0.9997 against ReLU's 0.91; brackets 16: 0.9952 in 0.8 s) | `--act=tanh --lr=0.01`, wider (`--layers=256,256` for 16 bits: 0.91) | ReLU (parity 16 stays at chance) |
 | Game positions (who wins, a best move) | the defaults (tic-tac-toe moves: 0.966 in 0.4 s) | `--ensemble=4` (moves 0.982 in 2.1 s); 256x3 + ensemble 4 for the winner (0.942) | |
 | A question about the whole grid (are two cells joined, how many regions) | stacked blocks: `--blocks=16,16 --layers=none` (connect 0.86 in 1.6 s) | `--blocks=32,32,32,32 --layers=64 --batch=16` (regions 0.942, connect 0.941 with 16x6) | blocks with no dense layer on counting questions (regions 0.59) |
+
+Times in the table are from one machine and one run, to compare rows with each other; they are not
+what a run will take elsewhere.
 
 Dropout, momentum, a larger learning rate and short patience helped nowhere. The capability gate
 (`src/capability.zig`) holds the measured abilities and the known limits.
