@@ -13,25 +13,26 @@ const an = @import("analyze.zig");
 const report = @import("report.zig");
 const clean = @import("clean.zig");
 const html = @import("html.zig");
+const cli_args = @import("args");
 
 const usage =
     \\usage: zscour [DIR] [options]
     \\
     \\  DIR              read DIR/train.csv, DIR/test.csv and DIR/sample_submission.csv
     \\                   (whichever exist)
-    \\  --train FILE     training data (has the target)
-    \\  --test FILE      test data (no target)
-    \\  --extra FILE     more labelled data, e.g. the original a synthetic set came from
-    \\  --sub FILE       sample submission: checked against test's ids
-    \\  --id NAME        id column (default: id)
-    \\  --target NAME    target column (default: the train column test lacks)
-    \\  --shift X        flag train/test KS or total variation above X (default 0.02)
-    \\  --top N          features listed in the signal and target-rate sections (default 20, 0 = all)
+    \\  --train=FILE     training data (has the target)
+    \\  --test=FILE      test data (no target)
+    \\  --extra=FILE     more labelled data, e.g. the original a synthetic set came from
+    \\  --sub=FILE       sample submission: checked against test's ids
+    \\  --id=NAME        id column (default: id)
+    \\  --target=NAME    target column (default: the train column test lacks)
+    \\  --shift=X        flag train/test KS or total variation above X (default 0.02)
+    \\  --top=N          features listed in the signal and target-rate sections (default 20, 0 = all)
     \\  --no-adversarial skip the train-vs-test classifier
-    \\  --fold case|spelling  what makes two spellings one level: case only (default),
+    \\  --fold=case|spelling  what makes two spellings one level: case only (default),
     \\                   or also punctuation and spaces ("New-York" = "new york")
-    \\  --html FILE      write the report as a self-contained HTML page with charts
-    \\  --out DIR        write cleaned train/test/extra, report.txt and report.html into DIR
+    \\  --html=FILE      write the report as a self-contained HTML page with charts
+    \\  --out=DIR        write cleaned train/test/extra, report.txt and report.html into DIR
     \\
 ;
 
@@ -43,47 +44,53 @@ const Args = struct {
     top: usize = 20,
 };
 
-fn parseArgs(arena: std.mem.Allocator, io: std.Io, argv: []const [:0]const u8) !Args {
+fn parseArgs(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, argv: []const [:0]const u8) !Args {
     var args: Args = .{};
-    var i: usize = 1;
-    while (i < argv.len) : (i += 1) {
-        const arg: []const u8 = argv[i];
-        if (std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "--help")) return error.Help;
-        if (std.mem.eql(u8, arg, "--no-adversarial")) {
-            args.opts.adversarial = false;
-            continue;
-        }
-        if (!std.mem.startsWith(u8, arg, "--")) {
-            try fromDir(arena, io, &args, arg);
-            continue;
-        }
-        if (i + 1 >= argv.len) return error.MissingValue;
-        i += 1;
-        const v: []const u8 = argv[i];
-        if (std.mem.eql(u8, arg, "--train")) {
-            args.files[@backingInt(tbl.Role.train)] = v;
-        } else if (std.mem.eql(u8, arg, "--test")) {
-            args.files[@backingInt(tbl.Role.@"test")] = v;
-        } else if (std.mem.eql(u8, arg, "--extra")) {
-            args.files[@backingInt(tbl.Role.extra)] = v;
-        } else if (std.mem.eql(u8, arg, "--sub")) {
-            args.files[@backingInt(tbl.Role.sub)] = v;
-        } else if (std.mem.eql(u8, arg, "--id")) {
-            args.opts.id = v;
-        } else if (std.mem.eql(u8, arg, "--target")) {
-            args.opts.target = v;
-        } else if (std.mem.eql(u8, arg, "--shift")) {
-            args.opts.shift_warn = std.fmt.parseFloat(f64, v) catch return error.BadNumber;
-        } else if (std.mem.eql(u8, arg, "--top")) {
-            args.top = std.fmt.parseInt(usize, v, 10) catch return error.BadNumber;
-        } else if (std.mem.eql(u8, arg, "--fold")) {
-            args.opts.fold = std.meta.stringToEnum(@import("strings.zig").Fold, v) orelse return error.BadFold;
-        } else if (std.mem.eql(u8, arg, "--html")) {
-            args.html = v;
-        } else if (std.mem.eql(u8, arg, "--out")) {
-            args.out = v;
-        } else return error.UnknownOption;
-    }
+    var it: cli_args.SliceIterator = .init(argv[1..]);
+    while (it.next()) |arg| switch (arg) {
+        .positional => |p| {
+            if (std.mem.eql(u8, p, "-h")) return error.Help;
+            try fromDir(arena, io, &args, p);
+        },
+        .bare => |k| {
+            if (std.mem.eql(u8, k, "help")) return error.Help;
+            if (std.mem.eql(u8, k, "no-adversarial")) {
+                args.opts.adversarial = false;
+                continue;
+            }
+            const known = for ([_][]const u8{ "train", "test", "extra", "sub", "id", "target", "shift", "top", "fold", "html", "out" }) |n| {
+                if (std.mem.eql(u8, k, n)) break true;
+            } else false;
+            return if (known) cli_args.missingValue(out, k) else error.UnknownOption;
+        },
+        .flag => |f| {
+            const a = f.key;
+            const v = f.val;
+            if (std.mem.eql(u8, a, "train")) {
+                args.files[@backingInt(tbl.Role.train)] = v;
+            } else if (std.mem.eql(u8, a, "test")) {
+                args.files[@backingInt(tbl.Role.@"test")] = v;
+            } else if (std.mem.eql(u8, a, "extra")) {
+                args.files[@backingInt(tbl.Role.extra)] = v;
+            } else if (std.mem.eql(u8, a, "sub")) {
+                args.files[@backingInt(tbl.Role.sub)] = v;
+            } else if (std.mem.eql(u8, a, "id")) {
+                args.opts.id = v;
+            } else if (std.mem.eql(u8, a, "target")) {
+                args.opts.target = v;
+            } else if (std.mem.eql(u8, a, "shift")) {
+                args.opts.shift_warn = std.fmt.parseFloat(f64, v) catch return error.BadNumber;
+            } else if (std.mem.eql(u8, a, "top")) {
+                args.top = std.fmt.parseInt(usize, v, 10) catch return error.BadNumber;
+            } else if (std.mem.eql(u8, a, "fold")) {
+                args.opts.fold = std.meta.stringToEnum(@import("strings.zig").Fold, v) orelse return error.BadFold;
+            } else if (std.mem.eql(u8, a, "html")) {
+                args.html = v;
+            } else if (std.mem.eql(u8, a, "out")) {
+                args.out = v;
+            } else return error.UnknownOption;
+        },
+    };
     return args;
 }
 
@@ -113,7 +120,7 @@ pub fn main(init: std.process.Init) !void {
     var stdout = std.Io.File.stdout().writerStreaming(io, &out_buf);
     const out = &stdout.interface;
 
-    const args = parseArgs(arena, io, argv) catch |err| {
+    const args = parseArgs(arena, io, out, argv) catch |err| {
         if (err != error.Help) std.log.err("{s}", .{@errorName(err)});
         try out.writeAll(usage);
         try out.flush();

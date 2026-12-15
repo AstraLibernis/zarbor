@@ -1012,7 +1012,7 @@ fn spellingTable(w: *Writer, a: *const Analysis, ci: usize) Writer.Error!void {
     for (a.spelling_groups) |g| if (g.column == ci) for (g.spellings) |sp| for (sp.rows, 0..) |k, i| {
         has[i] = has[i] or k > 0;
     };
-    try w.writeAll("<details open><summary>Spelling variants (separate levels; --fold spelling merges them)</summary><table><thead><tr><th>spelling</th>");
+    try w.writeAll("<details open><summary>Spelling variants (separate levels; --fold=spelling merges them)</summary><table><thead><tr><th>spelling</th>");
     for ([_][]const u8{ "train", "test", "extra" }, has) |name, h| if (h) try w.print("<th>{s}</th>", .{name});
     try w.writeAll("</tr></thead><tbody>");
     for (a.spelling_groups) |g| {

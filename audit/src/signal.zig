@@ -417,7 +417,7 @@ pub fn write(w: *std.Io.Writer, a: *const an.Analysis, limit: usize) std.Io.Writ
         shown += 1;
         try line(w, a, s, width);
     }
-    if (shown < features) try w.print("  … {d} more features (--top 0 shows all)\n", .{features - shown});
+    if (shown < features) try w.print("  … {d} more features (--top=0 shows all)\n", .{features - shown});
     try w.writeAll("  leak checks — these should score 0:\n");
     for (a.signal) |s| if (s.subject != .feature) try line(w, a, s, width);
     if (a.order) |o| try w.print("  {s: <12} lag-1 {s} {d:.4} (z {d:.1}){s}\n", .{ "file order", if (a.signal_task == .multiclass) "same-class excess" else "autocorrelation", o.stat, o.z, if (@abs(o.stat) >= leak_min and o.z >= leak_z) "   LEAK?" else "" });

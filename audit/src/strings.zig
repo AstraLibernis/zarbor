@@ -326,7 +326,7 @@ pub fn run(cx: an.Ctx) !void {
                 try text.appendSlice(arena, ")");
             }
             if (list.items.len > 6) try text.print(arena, ", … {d} more", .{list.items.len - 6});
-            try cx.add(.warn, .spelling_variants, null, c.name, "{d} spellings of one value are separate levels: {s}; --fold spelling merges them", .{ list.items.len, text.items });
+            try cx.add(.warn, .spelling_variants, null, c.name, "{d} spellings of one value are separate levels: {s}; --fold=spelling merges them", .{ list.items.len, text.items });
 
             // Test spellings train never uses, for a value train has.
             var train_has = false;
@@ -403,7 +403,7 @@ fn count(a: *const an.Analysis, code: an.Code, table: ?Role) usize {
     return n;
 }
 
-test "spelling variants: reported and kept apart by default, merged with --fold spelling" {
+test "spelling variants: reported and kept apart by default, merged with --fold=spelling" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();

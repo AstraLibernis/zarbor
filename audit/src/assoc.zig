@@ -339,7 +339,7 @@ pub fn write(w: *std.Io.Writer, a: *const an.Analysis, limit: usize) std.Io.Writ
         try @import("bars.zig").bar(w, p.strength(), 10);
         try w.print("  {s} · {s}{s}\n", .{ na, nb, if (p.strength() >= high) "   HIGH" else "" });
     }
-    if (shown < a.associations.len) try w.print("  … {d} more pairs (--top 0 shows all); {d} at or above {d}\n", .{ a.associations.len - shown, high_n, high });
+    if (shown < a.associations.len) try w.print("  … {d} more pairs (--top=0 shows all); {d} at or above {d}\n", .{ a.associations.len - shown, high_n, high });
 }
 
 // ------------------------------------------------------------------ tests

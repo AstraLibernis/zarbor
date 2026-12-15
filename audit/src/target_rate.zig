@@ -500,7 +500,7 @@ pub fn write(w: *std.Io.Writer, a: *const an.Analysis, limit: usize) std.Io.Writ
         }
     }
     if (shown < features)
-        try w.print("\n  … {d} more features (--top 0 shows all)\n", .{features - shown});
+        try w.print("\n  … {d} more features (--top=0 shows all)\n", .{features - shown});
 }
 
 // ------------------------------------------------------------------ tests

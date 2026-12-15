@@ -359,7 +359,7 @@ fn buildColumns(cx: Ctx) !void {
             a.columns[found.?].use = .target;
             a.target = found;
         } else {
-            try cx.add(.warn, .target, null, null, "cannot infer the target: {d} train columns are missing from test; pass --target", .{n_found});
+            try cx.add(.warn, .target, null, null, "cannot infer the target: {d} train columns are missing from test; pass --target=NAME", .{n_found});
         }
     };
 }
@@ -707,7 +707,7 @@ fn fmtList(items: []const []const u8) ListFmt {
 fn idFindings(cx: Ctx) !void {
     const a = cx.a;
     const ci = a.id orelse {
-        try cx.add(.info, .id, null, cx.opts.id, "no id column; pass --id if it has another name", .{});
+        try cx.add(.info, .id, null, cx.opts.id, "no id column; pass --id=NAME if it has another name", .{});
         return;
     };
     const c = &a.columns[ci];
