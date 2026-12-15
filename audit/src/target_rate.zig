@@ -183,8 +183,8 @@ fn orderF64(a: f64, b: f64) std.math.Order {
 /// Shortest text for a number: integers without a fraction, others to four
 /// decimals with trailing zeros dropped.
 fn fmtNum(arena: std.mem.Allocator, x: f64) ![]const u8 {
-    if (@floor(x) == x and @abs(x) < 1e15) return std.fmt.allocPrint(arena, "{d}", .{@as(i64, @intFromFloat(x))});
-    const s = try std.fmt.allocPrint(arena, "{d:.4}", .{x});
+    if (@floor(x) == x and @abs(x) < 1e15) return arena.print("{d}", .{@as(i64, @trunc(x))});
+    const s = try arena.print("{d:.4}", .{x});
     return std.mem.trimEnd(u8, std.mem.trimEnd(u8, s, "0"), ".");
 }
 
@@ -247,7 +247,7 @@ pub fn layout(cx: an.Ctx, c: *const an.Column, train: *const an.PerTable, res: R
             l.level_row = try arena.alloc(u32, c.levels.len);
             for (order[0..shown]) |id| l.level_row[id] = try l.add(arena, .value, c.levels[id]);
             if (shown < order.len) {
-                const other = try l.add(arena, .other, try std.fmt.allocPrint(arena, "other ({d} levels)", .{order.len - shown}));
+                const other = try l.add(arena, .other, try arena.print("other ({d} levels)", .{order.len - shown}));
                 for (order[shown..]) |id| l.level_row[id] = other;
                 l.other_row = other;
             }
@@ -275,7 +275,7 @@ pub fn layout(cx: an.Ctx, c: *const an.Column, train: *const an.PerTable, res: R
                     _ = try l.add(arena, .value, if (one)
                         try fmtNum(arena, lo)
                     else
-                        try std.fmt.allocPrint(arena, "[{s}, {s}{s}", .{ try fmtNum(arena, lo), try fmtNum(arena, hi), if (last) "]" else ")" }));
+                        try arena.print("[{s}, {s}{s}", .{ try fmtNum(arena, lo), try fmtNum(arena, hi), if (last) "]" else ")" }));
                 }
             }
         },

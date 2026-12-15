@@ -109,7 +109,7 @@ pub fn gossSelect(
     rng: std.Random,
 ) []u32 {
     const n = grads.len;
-    var top: usize = @intFromFloat(@round(@as(f32, @floatFromInt(n)) * top_rate));
+    var top: usize = @round(@as(f32, @floatFromInt(n)) * top_rate);
     top = std.math.clamp(top, 1, n);
     const rest = n - top;
 
@@ -147,7 +147,7 @@ pub fn gossSelect(
     }
     pool.parallelFor(n, &ctx, MarkCtx.mark, csize);
 
-    var rand_n: usize = @intFromFloat(@round(@as(f32, @floatFromInt(n)) * other_rate));
+    var rand_n: usize = @round(@as(f32, @floatFromInt(n)) * other_rate);
     rand_n = @min(rand_n, @min(rest, n_other));
 
     // Partial Fisher-Yates over the unchosen rows.

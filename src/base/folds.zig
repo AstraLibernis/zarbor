@@ -30,7 +30,7 @@ pub fn assignFolds(
     if (stratify and top > 1) {
         // Multiclass: each class's rows, highest class first, each shuffled alone, dealt from one
         // counter. The binary case below is the same rule at two classes.
-        const n_class: usize = @as(usize, @intFromFloat(top)) + 1;
+        const n_class: usize = @as(usize, @trunc(top)) + 1;
         var prng: std.Random.DefaultPrng = .init(seed);
         const r = prng.random();
         var at: usize = 0;

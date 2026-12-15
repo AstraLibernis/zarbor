@@ -63,7 +63,7 @@ fn synth(gpa: std.mem.Allocator, n_rows: usize, seed: u64) !data.Dataset {
         const e = try gpa.alloc(f32, n_bin - 2);
         for (e, 0..) |*v, i| v.* = @floatFromInt(i + 1);
         edges[f] = e;
-        names[f] = try std.fmt.allocPrint(gpa, "f{d}", .{f});
+        names[f] = try gpa.print("f{d}", .{f});
     }
     const means = try gpa.alloc([]f32, n_features);
     errdefer gpa.free(means);

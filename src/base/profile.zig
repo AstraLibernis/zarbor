@@ -58,7 +58,7 @@ fn quantile(sorted: []const f64, q: f64) f64 {
     if (sorted.len == 0) return std.math.nan(f64);
     if (sorted.len == 1) return sorted[0];
     const pos = q * @as(f64, @floatFromInt(sorted.len - 1));
-    const lo: usize = @intFromFloat(@floor(pos));
+    const lo: usize = @floor(pos);
     const hi = @min(lo + 1, sorted.len - 1);
     const frac = pos - @floor(pos);
     return sorted[lo] * (1.0 - frac) + sorted[hi] * frac;

@@ -96,7 +96,7 @@ pub fn mlogloss(raw: []const f32, labels: []const f32, k: usize) f64 {
         for (row[1..]) |v| top = @max(top, @as(f64, v));
         var sum: f64 = 0;
         for (row) |v| sum += @exp(@as(f64, v) - top);
-        const c: usize = @intFromFloat(y);
+        const c: usize = @trunc(y);
         acc += top + @log(sum) - @as(f64, row[c]);
     }
     return acc / @as(f64, @floatFromInt(n));
@@ -109,7 +109,7 @@ pub fn mloglossProb(prob: []const f32, labels: []const f32, k: usize) f64 {
     std.debug.assert(prob.len == n * k);
     var acc: f64 = 0;
     for (labels, 0..) |y, r| {
-        const c: usize = @intFromFloat(y);
+        const c: usize = @trunc(y);
         acc -= @log(@max(@as(f64, prob[r * k + c]), 1e-15));
     }
     return acc / @as(f64, @floatFromInt(n));
@@ -218,7 +218,7 @@ pub fn mloglossW(raw: []const f32, labels: []const f32, k: usize, weights: []con
         for (row[1..]) |v| top = @max(top, @as(f64, v));
         var sum: f64 = 0;
         for (row) |v| sum += @exp(@as(f64, v) - top);
-        acc += w * (top + @log(sum) - @as(f64, row[@intFromFloat(y)]));
+        acc += w * (top + @log(sum) - @as(f64, row[@trunc(y)]));
     }
     return acc / weightSum(weights);
 }
@@ -226,7 +226,7 @@ pub fn mloglossW(raw: []const f32, labels: []const f32, k: usize, weights: []con
 /// Weighted multiclass cross-entropy from probabilities, clamped as `mloglossProb`.
 pub fn mloglossProbW(prob: []const f32, labels: []const f32, k: usize, weights: []const f32) f64 {
     var acc: f64 = 0;
-    for (labels, weights, 0..) |y, w, r| acc -= w * @log(@max(@as(f64, prob[r * k + @as(usize, @intFromFloat(y))]), 1e-15));
+    for (labels, weights, 0..) |y, w, r| acc -= w * @log(@max(@as(f64, prob[r * k + @as(usize, @trunc(y))]), 1e-15));
     return acc / weightSum(weights);
 }
 

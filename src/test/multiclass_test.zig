@@ -107,7 +107,7 @@ test "softmax: tree i adds only to class i mod K, from that class's starting sco
 
     // The starting scores are the centred log class shares (XGBoost's `InitEstimation`).
     var counts: [n_class]f32 = @splat(0);
-    for (ds.labels) |y| counts[@intFromFloat(y)] += 1;
+    for (ds.labels) |y| counts[@trunc(y)] += 1;
     var logs: [n_class]f32 = undefined;
     var mean: f32 = 0;
     for (&logs, counts) |*l, cnt| {
@@ -299,8 +299,8 @@ test "stratified folds hold every class in near-equal shares" {
     var count: [folds][n_class]u32 = @splat(@splat(0));
     var total: [n_class]u32 = @splat(0);
     for (fold_of, ds.labels) |f, y| {
-        count[f][@intFromFloat(y)] += 1;
-        total[@intFromFloat(y)] += 1;
+        count[f][@trunc(y)] += 1;
+        total[@trunc(y)] += 1;
     }
     for (0..n_class) |c| {
         var lo: u32 = std.math.maxInt(u32);

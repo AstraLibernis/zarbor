@@ -105,7 +105,7 @@ fn fromDir(arena: std.mem.Allocator, io: std.Io, args: *Args, dir: []const u8) !
     };
     var found = false;
     for (names) |n| {
-        const path = try std.fs.path.join(arena, &.{ dir, n[1] });
+        const path = try std.Io.Dir.path.join(arena, &.{ dir, n[1] });
         std.Io.Dir.cwd().access(io, path, .{}) catch continue;
         if (args.files[@backingInt(n[0])] == null) args.files[@backingInt(n[0])] = path;
         found = true;
@@ -162,7 +162,7 @@ pub fn main(init: std.process.Init) !void {
         var changes: std.ArrayList(clean.Changes) = .empty;
         for (a.tables) |*t| {
             if (t.role == .sub) continue;
-            const name = try std.fmt.allocPrint(arena, "{s}.csv", .{t.role.label()});
+            const name = try arena.print("{s}.csv", .{t.role.label()});
             var file = try dir.createFile(io, name, .{});
             defer file.close(io);
             var fbuf: [256 * 1024]u8 = undefined;

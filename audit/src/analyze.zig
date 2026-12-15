@@ -143,7 +143,7 @@ pub const PerTable = struct {
     pub fn quantile(p: *const PerTable, q: f64) f64 {
         if (p.sorted.len == 0) return std.math.nan(f64);
         const last: f64 = @floatFromInt(p.sorted.len - 1);
-        return p.sorted[@intFromFloat(@round(q * last))];
+        return p.sorted[@round(q * last)];
     }
 };
 
@@ -251,7 +251,7 @@ pub const Ctx = struct {
     opts: Options,
 
     pub fn add(c: Ctx, sev: Severity, code: Code, t: ?Role, col: ?[]const u8, comptime fmt: []const u8, args: anytype) !void {
-        const msg = try std.fmt.allocPrint(c.arena, fmt, args);
+        const msg = try c.arena.print(fmt, args);
         try c.a.findings.append(c.arena, .{ .sev = sev, .code = code, .table = t, .column = col, .msg = msg });
     }
 };

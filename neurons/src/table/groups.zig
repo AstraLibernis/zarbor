@@ -86,7 +86,7 @@ pub fn assignIds(ids: *TextIds, gpa: Allocator, f: *const tb.Frame, c: usize, g:
         const v = f.values[c][r];
         if (std.math.isNan(v)) continue;
         const text = errors.cutAt(if (f.kinds[c] == .categorical)
-            f.levels[c][@intFromFloat(v)] // zsnag:ok: a categorical value is its level's index
+            f.levels[c][@trunc(v)] // zsnag:ok: a categorical value is its level's index
         else
             try std.mem.print(&text_buf, "{d}", .{v}), stop);
         if (text.len == 0) continue;

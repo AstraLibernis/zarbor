@@ -353,7 +353,7 @@ test "balanced class weights: n / (K n_c), from weight sums when rows are weight
     const ws = try Fitted.classWeights(gpa, &ds, soft);
     defer gpa.free(ws);
     var per: [3]f64 = @splat(0);
-    for (ws, ds.labels) |v, y| per[@intFromFloat(y)] += v;
+    for (ws, ds.labels) |v, y| per[@trunc(y)] += v;
     for (per) |t| try testing.expectApproxEqRel(@as(f64, n_rows) / 3, t, 1e-6);
 
     try testing.expectError(error.ClassWeightNeedsClasses, config.Config.from(.{ .objective = .squared_error, .class_weight = .balanced }).validate());

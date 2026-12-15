@@ -94,7 +94,7 @@ pub const Fitted = union(config.Algo) {
     }
 
     fn classOf(y: f32, k: usize) usize {
-        return if (k == 2 and y <= 1) @intFromBool(y > 0.5) else @intFromFloat(y);
+        return if (k == 2 and y <= 1) @intFromBool(y > 0.5) else @trunc(y);
     }
 
     pub fn deinit(m: *Fitted) void {

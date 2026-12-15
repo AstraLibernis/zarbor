@@ -167,7 +167,7 @@ fn histogram(arena: std.mem.Allocator, c: *const an.Column, p: *const an.PerTabl
     }
     for (s) |v| {
         const f = (v - lo) / (hi - lo) * hist_bins;
-        h[@min(hist_bins - 1, @as(usize, @intFromFloat(f)))] += 1;
+        h[@min(hist_bins - 1, @as(usize, @trunc(f)))] += 1;
     }
     return h;
 }

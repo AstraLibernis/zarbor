@@ -253,7 +253,7 @@ fn testFrame(gpa: std.mem.Allocator, wide: usize, n_rows: usize) !data.Frame {
     const num = try gpa.alloc(f32, n_rows);
     for (0..wide) |i| {
         var buf: [16]u8 = undefined;
-        try levels_list.append(gpa, try gpa.dupe(u8, try std.fmt.bufPrint(&buf, "L{d}", .{i})));
+        try levels_list.append(gpa, try gpa.dupe(u8, try std.mem.print(&buf, "L{d}", .{i})));
     }
     for (cat, num, 0..) |*c, *y, i| {
         c.* = @floatFromInt(i % wide);

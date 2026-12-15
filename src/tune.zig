@@ -81,17 +81,17 @@ pub const Param = struct {
     pub fn render(p: Param, x: f64, buf: []u8) ![]const u8 {
         return switch (p.kind) {
             .choice => blk: {
-                const i: usize = @intFromFloat(@round(std.math.clamp(
+                const i: usize = @round(std.math.clamp(
                     x,
                     0,
                     @as(f64, @floatFromInt(p.choices.len - 1)),
-                )));
+                ));
                 break :blk p.choices[i];
             },
-            .uniform => try std.fmt.bufPrint(buf, "{d:.6}", .{x}),
-            .log_uniform => try std.fmt.bufPrint(buf, "{d:.6}", .{@exp(x)}),
-            .int_uniform => try std.fmt.bufPrint(buf, "{d}", .{@as(i64, @intFromFloat(@round(x)))}),
-            .int_log => try std.fmt.bufPrint(buf, "{d}", .{@as(i64, @intFromFloat(@round(@exp(x))))}),
+            .uniform => try std.mem.print(buf, "{d:.6}", .{x}),
+            .log_uniform => try std.mem.print(buf, "{d:.6}", .{@exp(x)}),
+            .int_uniform => try std.mem.print(buf, "{d}", .{@as(i64, @round(x))}),
+            .int_log => try std.mem.print(buf, "{d}", .{@as(i64, @round(@exp(x)))}),
         };
     }
 
@@ -102,7 +102,7 @@ pub const Param = struct {
         if (p.kind == .choice) {
             if (p.choices.len < 3) return null;
             for (p.choices) |c| _ = std.fmt.parseFloat(f64, c) catch return null;
-            const i: usize = @intFromFloat(@round(std.math.clamp(x, 0, @as(f64, @floatFromInt(p.choices.len - 1)))));
+            const i: usize = @round(std.math.clamp(x, 0, @as(f64, @floatFromInt(p.choices.len - 1))));
             if (i == 0) return .low;
             if (i == p.choices.len - 1) return .high;
             return null;
@@ -444,7 +444,7 @@ pub const Tpe = struct {
         };
         std.sort.pdq(u32, order, Ctx{ .t = trials, .eval_metric = eval_metric }, Ctx.lessThan);
 
-        const n_good = @max(@as(usize, 2), @min(n - 1, @as(usize, @intFromFloat(
+        const n_good = @max(@as(usize, 2), @min(n - 1, @as(usize, @trunc(
             @floor(t.gamma * @as(f64, @floatFromInt(n))),
         ))));
 

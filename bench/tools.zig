@@ -70,7 +70,7 @@ fn nanoTime() u64 {
 
 /// A fresh scratch directory under `<repo>/.zig-cache/tools/`.
 fn scratchDir(io: Io, gpa: Allocator) ![]const u8 {
-    const d = try std.fmt.allocPrint(gpa, "{s}/.zig-cache/tools/{d}", .{ paths.root, nanoTime() });
+    const d = try gpa.print("{s}/.zig-cache/tools/{d}", .{ paths.root, nanoTime() });
     try Io.Dir.cwd().createDirPath(io, d);
     return d;
 }
@@ -150,16 +150,16 @@ fn msIn(s: []const u8) f64 {
 /// 53-bit mantissa times 10^p (p <= 6) fits f128's 113 bits.
 fn fixedDec(buf: []u8, v: f64, comptime p: u8) ![]const u8 {
     comptime std.debug.assert(p <= 6);
-    if (std.math.isNan(v)) return std.fmt.bufPrint(buf, "nan", .{});
+    if (std.math.isNan(v)) return std.mem.print(buf, "nan", .{});
     const scaled = @as(f128, @abs(v)) * @as(f128, @floatFromInt(comptime std.math.pow(u64, 10, p)));
     var whole = @floor(scaled);
     const frac = scaled - whole;
     if (frac > 0.5 or (frac == 0.5 and @mod(whole, 2) == 1)) whole += 1;
-    const n: u128 = @intFromFloat(whole);
+    const n: u128 = @trunc(whole);
     const unit = comptime std.math.pow(u128, 10, p);
     const neg = std.math.signbit(v) and n != 0;
-    if (p == 0) return std.fmt.bufPrint(buf, "{s}{d}", .{ if (neg) "-" else "", n });
-    return std.fmt.bufPrint(buf, "{s}{d}.{d:0>" ++ std.fmt.comptimePrint("{d}", .{p}) ++ "}", .{ if (neg) "-" else "", n / unit, n % unit });
+    if (p == 0) return std.mem.print(buf, "{s}{d}", .{ if (neg) "-" else "", n });
+    return std.mem.print(buf, "{s}{d}.{d:0>" ++ std.fmt.comptimePrint("{d}", .{p}) ++ "}", .{ if (neg) "-" else "", n / unit, n % unit });
 }
 
 /// `{f}` wrapper printing `v` with `fixedDec`: `w.print("{f}", .{dec(2, x)})`.
@@ -235,17 +235,17 @@ fn summarise(init: std.process.Init, gpa: Allocator, w: *std.Io.Writer, args: []
         const v = if (sig) (if (good) "HELPS" else "HURTS") else if (mu == 0) "identical" else "no effect";
         var buf: [64]u8 = undefined;
         try w.print("{s:<11} ", .{k});
-        try padLeft(w, 13, try std.fmt.bufPrint(&buf, "{f}", .{dec(6, base)}));
+        try padLeft(w, 13, try std.mem.print(&buf, "{f}", .{dec(6, base)}));
         try w.writeAll(" ");
-        try padLeft(w, 13, try std.fmt.bufPrint(&buf, "{f}", .{dec(6, new)}));
+        try padLeft(w, 13, try std.mem.print(&buf, "{f}", .{dec(6, new)}));
         try w.writeAll(" ");
-        try padLeft(w, 11, try std.fmt.bufPrint(&buf, "{s}{f}", .{ if (std.math.signbit(mu)) "-" else "+", dec(6, @abs(mu)) }));
+        try padLeft(w, 11, try std.mem.print(&buf, "{s}{f}", .{ if (std.math.signbit(mu)) "-" else "+", dec(6, @abs(mu)) }));
         try w.writeAll(" ");
-        try padLeft(w, 9, if (std.math.isNan(sd)) "nan" else try std.fmt.bufPrint(&buf, "{f}", .{dec(6, sd)}));
+        try padLeft(w, 9, if (std.math.isNan(sd)) "nan" else try std.mem.print(&buf, "{f}", .{dec(6, sd)}));
         try w.writeAll(" ");
-        try padLeft(w, 7, try std.fmt.bufPrint(&buf, "{f}", .{dec(2, if (sd > 0) @abs(mu) / sd else 0)}));
+        try padLeft(w, 7, try std.mem.print(&buf, "{f}", .{dec(2, if (sd > 0) @abs(mu) / sd else 0)}));
         try w.writeAll("  ");
-        try padLeft(w, 9, try std.fmt.bufPrint(&buf, "{f}", .{dec(2, nms / tms)}));
+        try padLeft(w, 9, try std.mem.print(&buf, "{f}", .{dec(2, nms / tms)}));
         try w.print("x  {s}  (n={d})\n", .{ v, seeds.items.len });
     }
 }
@@ -287,14 +287,14 @@ fn num(v: std.json.Value) f64 {
 
 /// make_figure.py's fmt_ms.
 fn fmtMs(buf: []u8, v: f64) ![]const u8 {
-    return if (v >= 1000) std.fmt.bufPrint(buf, "{f} s", .{dec(2, v / 1000)}) else std.fmt.bufPrint(buf, "{f} ms", .{dec(0, v)});
+    return if (v >= 1000) std.mem.print(buf, "{f} s", .{dec(2, v / 1000)}) else std.mem.print(buf, "{f} ms", .{dec(0, v)});
 }
 
 /// make_figure.py's fmt_score: `{:,.0f}` for an RMSE above 100, else `{:.6f}`.
 fn fmtScore(buf: []u8, v: f64, metric: []const u8) ![]const u8 {
-    if (!(std.mem.eql(u8, metric, "rmse") and v > 100)) return std.fmt.bufPrint(buf, "{f}", .{dec(6, v)});
+    if (!(std.mem.eql(u8, metric, "rmse") and v > 100)) return std.mem.print(buf, "{f}", .{dec(6, v)});
     var digits: [48]u8 = undefined;
-    const d = try std.fmt.bufPrint(&digits, "{f}", .{dec(0, v)});
+    const d = try std.mem.print(&digits, "{f}", .{dec(0, v)});
     var n: usize = 0;
     for (d, 0..) |c, i| {
         if (i > 0 and (d.len - i) % 3 == 0) {
@@ -310,10 +310,10 @@ fn fmtScore(buf: []u8, v: f64, metric: []const u8) ![]const u8 {
 /// Python's `{:.1e}`: one decimal, exponent signed and at least two digits.
 fn fmtE1(buf: []u8, v: f64) ![]const u8 {
     var raw: [48]u8 = undefined;
-    const s = try std.fmt.bufPrint(&raw, "{e:.1}", .{v});
+    const s = try std.mem.print(&raw, "{e:.1}", .{v});
     const e = std.mem.findScalar(u8, s, 'e').?;
     const exp = try std.fmt.parseInt(i32, s[e + 1 ..], 10);
-    return std.fmt.bufPrint(buf, "{s}e{s}{d:0>2}", .{ s[0..e], if (exp < 0) "-" else "+", @abs(exp) });
+    return std.mem.print(buf, "{s}e{s}{d:0>2}", .{ s[0..e], if (exp < 0) "-" else "+", @abs(exp) });
 }
 
 /// Python's `repr` of a float (json.dumps): shortest round-trip digits, `.0` on an
@@ -322,7 +322,7 @@ fn pyFloat(w: *std.Io.Writer, v: f64) !void {
     const a = @abs(v);
     if (a != 0 and (a < 1e-4 or a >= 1e16)) {
         var raw: [64]u8 = undefined;
-        const s = try std.fmt.bufPrint(&raw, "{e}", .{v});
+        const s = try std.mem.print(&raw, "{e}", .{v});
         const e = std.mem.findScalar(u8, s, 'e').?;
         const exp = try std.fmt.parseInt(i32, s[e + 1 ..], 10);
         return w.print("{s}e{s}{d:0>2}", .{ s[0..e], if (exp < 0) "-" else "+", @abs(exp) });
@@ -346,8 +346,8 @@ const Page = struct { height: i64, axis: []const u8, body: []const u8, tbody: []
 fn figure(init: std.process.Init, gpa: Allocator, args: []const []const u8) !void {
     // The data folder's results/trees/arena (router.zig): data and the figure made from it.
     const arena_dir = try arenaDir(init, gpa);
-    const in_path = if (args.len > 0) args[0] else try std.fs.path.join(gpa, &.{ arena_dir, "scoreboard.json" });
-    const out_path = if (args.len > 1) args[1] else try std.fs.path.join(gpa, &.{ arena_dir, "scoreboard.html" });
+    const in_path = if (args.len > 0) args[0] else try std.Io.Dir.path.join(gpa, &.{ arena_dir, "scoreboard.json" });
+    const out_path = if (args.len > 1) args[1] else try std.Io.Dir.path.join(gpa, &.{ arena_dir, "scoreboard.html" });
     const text = try Io.Dir.cwd().readFileAlloc(init.io, in_path, gpa, .unlimited);
     const parsed = try std.json.parseFromSliceLeaky(std.json.Value, gpa, text, .{});
     const rows = parsed.array.items;
@@ -390,7 +390,7 @@ fn figure(init: std.process.Init, gpa: Allocator, args: []const []const u8) !voi
         try body.print("<line class=\"conn\" x1=\"{f}\" y1=\"{f}\" x2=\"{f}\" y2=\"{f}\"/>", .{ dec(1, tx(@min(z, s))), dec(0, y), dec(1, tx(@max(z, s))), dec(0, y) });
         try body.print("<circle class=\"dot ref\" cx=\"{f}\" cy=\"{f}\" r=\"6\"/>", .{ dec(1, tx(s)), dec(0, y) });
         try body.print("<circle class=\"dot zar\" cx=\"{f}\" cy=\"{f}\" r=\"6\"/>", .{ dec(1, tx(z)), dec(0, y) });
-        const verdict = if (ratio >= 1) try std.fmt.bufPrint(&b1, "{f}× faster", .{dec(2, ratio)}) else try std.fmt.bufPrint(&b1, "{f}× slower", .{dec(2, 1 / ratio)});
+        const verdict = if (ratio >= 1) try std.mem.print(&b1, "{f}× faster", .{dec(2, ratio)}) else try std.mem.print(&b1, "{f}× slower", .{dec(2, 1 / ratio)});
         // The ratio label goes past the slower end unless it would run into the gap
         // panel; then left of the faster end. Width estimated per character, as in
         // make_figure.py (`×` is one character there).
@@ -406,9 +406,9 @@ fn figure(init: std.process.Init, gpa: Allocator, args: []const []const u8) !voi
         try body.print("<circle class=\"gdot {s}\" cx=\"{f}\" cy=\"{f}\" r=\"5\"/>", .{ if (better) "zar" else "ref", dec(1, gx(gap)), dec(0, y) });
         // make_figure.py's `.rstrip("0")` runs on a string ending in `%`, so it strips
         // nothing; kept that way so the page is unchanged.
-        const pct = if (gap >= 1e-6) try std.fmt.bufPrint(&b2, "{f}%", .{dec(4, gap * 100)}) else blk: {
+        const pct = if (gap >= 1e-6) try std.mem.print(&b2, "{f}%", .{dec(4, gap * 100)}) else blk: {
             const e = try fmtE1(&b3, gap * 100);
-            break :blk try std.fmt.bufPrint(&b2, "{s}%", .{e});
+            break :blk try std.mem.print(&b2, "{s}%", .{e});
         };
         const who = if (better) "zarbor ahead" else "reference ahead";
         try body.print("<text class=\"gl\" x=\"{f}\" y=\"{f}\">{s}</text>", .{ dec(1, gx(gap) + 12), dec(0, y + 1), pct });
@@ -670,7 +670,7 @@ fn grid(init: std.process.Init, gpa: Allocator, w: *std.Io.Writer, args: []const
         while (seeds.next()) |seed_s| {
             const seed = try std.fmt.parseInt(i64, seed_s, 10);
             var argv: std.ArrayList([]const u8) = .empty;
-            try argv.appendSlice(gpa, &.{ binary, "cv", try std.fmt.allocPrint(gpa, "{s}/{s}.csv", .{ data, ds.name }), try std.fmt.allocPrint(gpa, "--label={s}", .{ds.label}), "--folds=5", try std.fmt.allocPrint(gpa, "--fold-seed={d}", .{seed}), try std.fmt.allocPrint(gpa, "--objective={s}", .{ds.objective}) });
+            try argv.appendSlice(gpa, &.{ binary, "cv", try gpa.print("{s}/{s}.csv", .{ data, ds.name }), try gpa.print("--label={s}", .{ds.label}), "--folds=5", try gpa.print("--fold-seed={d}", .{seed}), try gpa.print("--objective={s}", .{ds.objective}) });
             try argv.appendSlice(gpa, &fixed_grid);
             try argv.appendSlice(gpa, ds.extra);
             try argv.appendSlice(gpa, args[2..]);
@@ -681,7 +681,7 @@ fn grid(init: std.process.Init, gpa: Allocator, w: *std.Io.Writer, args: []const
             const line = try std.mem.replaceOwned(u8, gpa, std.mem.trim(u8, r.text, " \t\r\n\x0b\x0c"), "\n", " | ");
             var buf: [32]u8 = undefined;
             try w.print("{s}\t{s}\t{d}\t", .{ tag, ds.name, seed });
-            try padLeft(w, 8, try std.fmt.bufPrint(&buf, "{f}", .{dec(2, dt)}));
+            try padLeft(w, 8, try std.mem.print(&buf, "{f}", .{dec(2, dt)}));
             try w.print("\t{s}\n", .{line});
             try w.flush();
         }
@@ -696,14 +696,14 @@ fn grid(init: std.process.Init, gpa: Allocator, w: *std.Io.Writer, args: []const
 /// zig-out/bin/zarbor; OLD is `$ZARBOR_OLD` (required); the data is `adult.csv` in the
 /// data directory, label `y`. Exit status 1 when any control fails.
 fn controls(init: std.process.Init, gpa: Allocator, w: *std.Io.Writer) !void {
-    const new = try std.fs.path.join(gpa, &.{ paths.root, "zig-out", "bin", "zarbor" });
+    const new = try std.Io.Dir.path.join(gpa, &.{ paths.root, "zig-out", "bin", "zarbor" });
     const old = init.environ_map.get("ZARBOR_OLD") orelse {
         print("error: controls needs $ZARBOR_OLD, a zarbor built from the previous version\n", .{});
         return error.MissingOld;
     };
     const t = try scratchDir(init.io, gpa);
     defer Io.Dir.cwd().deleteTree(init.io, t) catch |e| print("note: could not remove {s}: {s}\n", .{ t, @errorName(e) });
-    var c: Ctl = .{ .init = init, .gpa = gpa, .w = w, .t = t, .data = try std.fmt.allocPrint(gpa, "{s}/adult.csv", .{try dataDir(init, gpa)}) };
+    var c: Ctl = .{ .init = init, .gpa = gpa, .w = w, .t = t, .data = try gpa.print("{s}/adult.csv", .{try dataDir(init, gpa)}) };
 
     try w.writeAll("--- C3: save -> load -> predict twice from the saved file gives identical predictions\n");
     try c.train(new, "m.zm", &.{"--cat_split=optimal"});
@@ -757,10 +757,10 @@ const Ctl = struct {
     const fixed = [_][]const u8{ "--n_rounds=60", "--learning_rate=0.1", "--max_depth=6", "--objective=logistic", "--label=y" };
 
     fn path(c: *Ctl, name: []const u8) ![]const u8 {
-        return std.fs.path.join(c.gpa, &.{ c.t, name });
+        return std.Io.Dir.path.join(c.gpa, &.{ c.t, name });
     }
     fn flag(c: *Ctl, comptime prefix: []const u8, name: []const u8) ![]const u8 {
-        return std.fmt.allocPrint(c.gpa, prefix ++ "{s}", .{try c.path(name)});
+        return c.gpa.print(prefix ++ "{s}", .{try c.path(name)});
     }
     fn train(c: *Ctl, bin: []const u8, model: []const u8, extra: []const []const u8) !void {
         var argv: std.ArrayList([]const u8) = .empty;
@@ -787,7 +787,7 @@ const Ctl = struct {
             var argv: std.ArrayList([]const u8) = .empty;
             try argv.appendSlice(c.gpa, &.{ bin, "cv", c.data });
             try argv.appendSlice(c.gpa, &fixed);
-            try argv.appendSlice(c.gpa, &.{ "--folds=3", feature, try std.fmt.allocPrint(c.gpa, "--n_threads={s}", .{th}), "--quiet=1" });
+            try argv.appendSlice(c.gpa, &.{ "--folds=3", feature, try c.gpa.print("--n_threads={s}", .{th}), "--quiet=1" });
             outs[k] = try stripMs(c.gpa, (try run(c.init, c.gpa, argv.items)).text);
         }
         if (std.mem.eql(u8, outs[0], outs[1]) and std.mem.eql(u8, outs[0], outs[2])) {
@@ -835,8 +835,8 @@ const Solved = struct { auc: ?f64, state: []const u8, ratio: ?f64 };
 /// ev_small.csv / ev_small_valid.csv in bench/arena (label Will_Buy_EV, positive "Yes").
 fn solverStress(init: std.process.Init, gpa: Allocator, w: *std.Io.Writer) !void {
     const arena_dir = try arenaDir(init, gpa);
-    const train = try std.fs.path.join(gpa, &.{ arena_dir, "ev_small.csv" });
-    const valid = try std.fs.path.join(gpa, &.{ arena_dir, "ev_small_valid.csv" });
+    const train = try std.Io.Dir.path.join(gpa, &.{ arena_dir, "ev_small.csv" });
+    const valid = try std.Io.Dir.path.join(gpa, &.{ arena_dir, "ev_small_valid.csv" });
     const t = try scratchDir(init.io, gpa);
     defer Io.Dir.cwd().deleteTree(init.io, t) catch |e| print("note: could not remove {s}: {s}\n", .{ t, @errorName(e) });
 
@@ -849,7 +849,7 @@ fn solverStress(init: std.process.Init, gpa: Allocator, w: *std.Io.Writer) !void
         if (std.mem.eql(u8, l, "Yes")) break k;
     } else null;
     const y = try gpa.alloc(f32, vf.n_rows);
-    for (y, vf.values[lc]) |*o, v| o.* = if (yes_id != null and !std.math.isNan(v) and @as(usize, @intFromFloat(v)) == yes_id.?) 1 else 0;
+    for (y, vf.values[lc]) |*o, v| o.* = if (yes_id != null and !std.math.isNan(v) and @as(usize, @trunc(v)) == yes_id.?) 1 else 0;
 
     try w.print("{s:>5} {s:>7} {s:>7} | {s:>10} {s:>8} {s:>9} | {s:>10} {s:>8} {s:>9} | verdict\n", .{ "std", "alpha", "lambda", "lbfgs auc", "state", "g_ratio", "adam auc", "state", "g_ratio" });
     try w.splatByteAll('-', 108);
@@ -866,14 +866,14 @@ fn solverStress(init: std.process.Init, gpa: Allocator, w: *std.Io.Writer) !void
             verdict = "RUN FAILED";
         } else if (std.mem.eql(u8, l.state, "ok") and std.mem.eql(u8, a.state, "ok")) {
             const d = @abs(l.auc.? - a.auc.?);
-            verdict = if (d < agree) "meet" else try std.fmt.bufPrint(&vbuf, "DISAGREE {f}", .{dec(5, d)});
+            verdict = if (d < agree) "meet" else try std.mem.print(&vbuf, "DISAGREE {f}", .{dec(5, d)});
             if (d >= agree) bad += 1;
         } else if (std.mem.eql(u8, l.state, "ok")) {
             verdict = "adam flagged itself";
         } else if (std.mem.eql(u8, a.state, "STALLED")) {
             verdict = "both flagged";
         } else {
-            verdict = try std.fmt.bufPrint(&vbuf, "lbfgs {s}, adam {s}{s}", .{ l.state, a.state, if (std.mem.eql(u8, l.state, "STALLED") and std.mem.eql(u8, a.state, "ok")) "  <-- SILENT" else "" });
+            verdict = try std.mem.print(&vbuf, "lbfgs {s}, adam {s}{s}", .{ l.state, a.state, if (std.mem.eql(u8, l.state, "STALLED") and std.mem.eql(u8, a.state, "ok")) "  <-- SILENT" else "" });
             if (std.mem.eql(u8, l.state, "STALLED") and std.mem.eql(u8, a.state, "ok")) bad += 1;
         }
         // One buffer per printed value: they are all formatted before the print.
@@ -897,20 +897,20 @@ fn solverStress(init: std.process.Init, gpa: Allocator, w: *std.Io.Writer) !void
 }
 
 fn pyNum(buf: []u8, v: f64) ![]const u8 {
-    return if (@floor(v) == v) std.fmt.bufPrint(buf, "{f}", .{dec(1, v)}) else std.fmt.bufPrint(buf, "{d}", .{v});
+    return if (@floor(v) == v) std.mem.print(buf, "{f}", .{dec(1, v)}) else std.mem.print(buf, "{d}", .{v});
 }
 
 fn optF6(buf: []u8, v: ?f64) ![]const u8 {
-    return if (v) |x| std.fmt.bufPrint(buf, "{f}", .{dec(6, x)}) else "  --  ";
+    return if (v) |x| std.mem.print(buf, "{f}", .{dec(6, x)}) else "  --  ";
 }
 
 fn optE2(buf: []u8, v: ?f64) ![]const u8 {
     const x = v orelse return "  --  ";
     var raw: [48]u8 = undefined;
-    const s = try std.fmt.bufPrint(&raw, "{e:.2}", .{x});
+    const s = try std.mem.print(&raw, "{e:.2}", .{x});
     const e = std.mem.findScalar(u8, s, 'e').?;
     const exp = try std.fmt.parseInt(i32, s[e + 1 ..], 10);
-    return std.fmt.bufPrint(buf, "{s}e{s}{d:0>2}", .{ s[0..e], if (exp < 0) "-" else "+", @abs(exp) });
+    return std.mem.print(buf, "{s}e{s}{d:0>2}", .{ s[0..e], if (exp < 0) "-" else "+", @abs(exp) });
 }
 
 /// The two numbers of the first `<prefix><a> from <b>` in `text`, as a/b.
@@ -924,23 +924,23 @@ fn ratioAfter(text: []const u8, prefix: []const u8) ?f64 {
 }
 
 fn solve(init: std.process.Init, gpa: Allocator, pool: *zarbor.zstrata.Pool, train: []const u8, valid: []const u8, dir: []const u8, y: []const f32, solver: []const u8, std_on: bool, alpha: f64, lam: f64) !Solved {
-    const exe_path = try std.fs.path.join(gpa, &.{ paths.root, "zig-out", "bin", "zarbor" });
-    const model = try std.fmt.allocPrint(gpa, "{s}/ss_{s}.zm", .{ dir, solver });
-    const pred = try std.fmt.allocPrint(gpa, "{s}/ss.csv", .{dir});
+    const exe_path = try std.Io.Dir.path.join(gpa, &.{ paths.root, "zig-out", "bin", "zarbor" });
+    const model = try gpa.print("{s}/ss_{s}.zm", .{ dir, solver });
+    const pred = try gpa.print("{s}/ss.csv", .{dir});
     var argv: std.ArrayList([]const u8) = .empty;
     try argv.appendSlice(gpa, &.{ exe_path, train, "--label=Will_Buy_EV", "--valid-frac=0", "--algo=linear", "--verbose_eval=0", "--n_threads=16" });
-    try argv.append(gpa, try std.fmt.allocPrint(gpa, "--lin_solver={s}", .{solver}));
-    try argv.append(gpa, try std.fmt.allocPrint(gpa, "--lin_standardize={s}", .{if (std_on) "true" else "false"}));
+    try argv.append(gpa, try gpa.print("--lin_solver={s}", .{solver}));
+    try argv.append(gpa, try gpa.print("--lin_standardize={s}", .{if (std_on) "true" else "false"}));
     var b: [32]u8 = undefined;
-    try argv.append(gpa, try std.fmt.allocPrint(gpa, "--alpha={s}", .{try pyNum(&b, alpha)}));
-    try argv.append(gpa, try std.fmt.allocPrint(gpa, "--lambda={s}", .{try pyNum(&b, lam)}));
-    try argv.append(gpa, try std.fmt.allocPrint(gpa, "--save={s}", .{model}));
-    if (std.mem.eql(u8, solver, "adam")) try argv.append(gpa, try std.fmt.allocPrint(gpa, "--lin_epochs={d}", .{adam_epochs}));
+    try argv.append(gpa, try gpa.print("--alpha={s}", .{try pyNum(&b, alpha)}));
+    try argv.append(gpa, try gpa.print("--lambda={s}", .{try pyNum(&b, lam)}));
+    try argv.append(gpa, try gpa.print("--save={s}", .{model}));
+    if (std.mem.eql(u8, solver, "adam")) try argv.append(gpa, try gpa.print("--lin_epochs={d}", .{adam_epochs}));
     const r = try run(init, gpa, argv.items);
     if (r.code != 0) return .{ .auc = null, .state = "ERROR", .ratio = null };
     const stalled = std.mem.find(u8, r.text, "STALLED") != null;
     const ratio = ratioAfter(r.text, "|g|max ") orelse ratioAfter(r.text, "large (");
-    const p = try run(init, gpa, &.{ exe_path, "predict", valid, try std.fmt.allocPrint(gpa, "--model={s}", .{model}), try std.fmt.allocPrint(gpa, "--out={s}", .{pred}), "--n_threads=16" });
+    const p = try run(init, gpa, &.{ exe_path, "predict", valid, try gpa.print("--model={s}", .{model}), try gpa.print("--out={s}", .{pred}), "--n_threads=16" });
     if (p.code != 0) return .{ .auc = null, .state = "PREDFAIL", .ratio = ratio };
     var pf = try zarbor.csv.readCsv(gpa, init.io, pool, pred, 1 << 30);
     defer pf.deinit();

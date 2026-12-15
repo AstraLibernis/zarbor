@@ -139,7 +139,7 @@ test "every model kind's SHAP values and bias sum to its raw score" {
     try sumsToRaw(gpa, pool, &ds, config.Config.from(.{ .algo = .linear, .verbose_eval = 0 }));
     try sumsToRaw(gpa, pool, &ds, config.Config.from(.{ .objective = .squared_error, .n_rounds = 15, .verbose_eval = 0 }));
     var soft = config.Config.from(.{ .objective = .softmax, .n_rounds = 10, .max_depth = 4, .verbose_eval = 0 });
-    for (ds.labels, 0..) |*y, i| y.* = @floatFromInt(@as(u32, @intFromFloat(y.*)) + @as(u32, @intCast(i % 2)));
+    for (ds.labels, 0..) |*y, i| y.* = @floatFromInt(@as(u32, @trunc(y.*)) + @as(u32, @intCast(i % 2)));
     soft.setNumClass(3);
     try sumsToRaw(gpa, pool, &ds, soft);
     soft.algo = .linear;

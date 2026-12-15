@@ -51,7 +51,7 @@ inline fn sigmoid8(x: @Vector(8, f32)) @Vector(8, f32) {
     const c5: V = @splat(@as(f32, 0.0013333));
     const one: V = @splat(@as(f32, 1.0));
     const p = one + f * (c1 + f * (c2 + f * (c3 + f * (c4 + f * c5))));
-    const ei: @Vector(8, i32) = @intFromFloat(yr);
+    const ei: @Vector(8, i32) = @trunc(yr);
     const bits: @Vector(8, i32) = (ei + @as(@Vector(8, i32), @splat(127))) << @splat(@as(u5, 23));
     const scale: V = @bitCast(bits);
     return one / (one + p * scale);

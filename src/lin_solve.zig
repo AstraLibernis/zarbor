@@ -98,7 +98,7 @@ const EvalCtx = struct {
             const rs = self.rsum[c * k ..][0..k];
             @memset(rs, 0);
             for (lo..hi) |i| {
-                const y: usize = @intFromFloat(self.labels[i]);
+                const y: usize = @trunc(self.labels[i]);
                 const rw: f64 = if (self.weights.len != 0) self.weights[i] else 1;
                 var top: f64 = self.z[i];
                 for (1..k) |cls| top = @max(top, @as(f64, self.z[cls * n + i]));

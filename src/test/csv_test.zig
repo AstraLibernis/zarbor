@@ -49,7 +49,7 @@ test "NA is missing in a numeric column and a level in a categorical one" {
     });
 
     var path_buf: [128]u8 = undefined;
-    const path = try std.fmt.bufPrint(&path_buf, ".zig-cache/tmp/{s}/d.csv", .{tmp.sub_path});
+    const path = try std.mem.print(&path_buf, ".zig-cache/tmp/{s}/d.csv", .{tmp.sub_path});
 
     var pool = try Pool.init(gpa, 1);
     defer pool.deinit();
@@ -99,13 +99,13 @@ test "a non-numeric value past the sniff window is counted, not swallowed" {
             try text.appendSlice(gpa, "oops\n");
         } else {
             var nb: [24]u8 = undefined;
-            try text.appendSlice(gpa, try std.fmt.bufPrint(&nb, "{d}\n", .{i}));
+            try text.appendSlice(gpa, try std.mem.print(&nb, "{d}\n", .{i}));
         }
     }
     try tmp.dir.writeFile(io, .{ .sub_path = "d.csv", .data = text.items });
 
     var path_buf: [128]u8 = undefined;
-    const path = try std.fmt.bufPrint(&path_buf, ".zig-cache/tmp/{s}/d.csv", .{tmp.sub_path});
+    const path = try std.mem.print(&path_buf, ".zig-cache/tmp/{s}/d.csv", .{tmp.sub_path});
 
     var pool = try Pool.init(gpa, 1);
     defer pool.deinit();
@@ -126,11 +126,11 @@ test "a non-numeric value past the sniff window is counted, not swallowed" {
             try clean.appendSlice(gpa, "NA\n");
         } else {
             var nb: [24]u8 = undefined;
-            try clean.appendSlice(gpa, try std.fmt.bufPrint(&nb, "{d}\n", .{i}));
+            try clean.appendSlice(gpa, try std.mem.print(&nb, "{d}\n", .{i}));
         }
     }
     try tmp.dir.writeFile(io, .{ .sub_path = "c.csv", .data = clean.items });
-    const path2 = try std.fmt.bufPrint(&path_buf, ".zig-cache/tmp/{s}/c.csv", .{tmp.sub_path});
+    const path2 = try std.mem.print(&path_buf, ".zig-cache/tmp/{s}/c.csv", .{tmp.sub_path});
     var f2 = try readCsv(gpa, io, pool, path2, 1 << 20);
     defer f2.deinit();
     try testing.expectEqual(@as(u32, 0), f2.unparsed[0]);
@@ -220,7 +220,7 @@ test "a schema hint outranks the evidence in the file" {
     });
 
     var path_buf: [128]u8 = undefined;
-    const path = try std.fmt.bufPrint(&path_buf, ".zig-cache/tmp/{s}/hold.csv", .{tmp.sub_path});
+    const path = try std.mem.print(&path_buf, ".zig-cache/tmp/{s}/hold.csv", .{tmp.sub_path});
 
     var pool = try Pool.init(gpa, 1);
     defer pool.deinit();
@@ -266,7 +266,7 @@ fn readText(io: std.Io, gpa: std.mem.Allocator, pool: *Pool, text: []const u8) !
     defer tmp.cleanup();
     try tmp.dir.writeFile(io, .{ .sub_path = "t.csv", .data = text });
     var path_buf: [128]u8 = undefined;
-    const path = try std.fmt.bufPrint(&path_buf, ".zig-cache/tmp/{s}/t.csv", .{tmp.sub_path});
+    const path = try std.mem.print(&path_buf, ".zig-cache/tmp/{s}/t.csv", .{tmp.sub_path});
     return readCsv(gpa, io, pool, path, 1 << 28);
 }
 
@@ -302,7 +302,7 @@ test "more than 512 columns are all kept" {
     for (0..3) |r| {
         for (0..600) |c| {
             if (c > 0) try b.append(gpa, ',');
-            try b.appendSlice(gpa, if (r == 0) try std.fmt.bufPrint(&buf, "c{d}", .{c}) else try std.fmt.bufPrint(&buf, "{d}", .{c}));
+            try b.appendSlice(gpa, if (r == 0) try std.mem.print(&buf, "c{d}", .{c}) else try std.mem.print(&buf, "{d}", .{c}));
         }
         try b.append(gpa, '\n');
     }
@@ -338,14 +338,14 @@ test "a file large enough to parse on many workers loads exactly as on one" {
     var buf: [96]u8 = undefined;
     for (0..150_000) |i| {
         const cat = r.uintLessThan(u32, 40 + @as(u32, @intCast(i / 2000)));
-        const x = if (r.uintLessThan(u8, 20) == 0) "NA" else try std.fmt.bufPrint(buf[48..], "{d}", .{r.uintLessThan(u32, 1000)});
+        const x = if (r.uintLessThan(u8, 20) == 0) "NA" else try std.mem.print(buf[48..], "{d}", .{r.uintLessThan(u32, 1000)});
         // Two long records, both past the first range: the first must be found in file order.
         const line = if (i == 100_000 or i == 120_000)
-            try std.fmt.bufPrint(&buf, "{s},c{d},1,n,extra\n", .{ x, cat })
+            try std.mem.print(&buf, "{s},c{d},1,n,extra\n", .{ x, cat })
         else if (r.uintLessThan(u8, 50) == 0)
-            try std.fmt.bufPrint(&buf, "{s},c{d}\n", .{ x, cat })
+            try std.mem.print(&buf, "{s},c{d}\n", .{ x, cat })
         else
-            try std.fmt.bufPrint(&buf, "{s},c{d},{d},\"n\n{d}\"\n", .{ x, cat, r.uintLessThan(u32, 100), i % 7 });
+            try std.mem.print(&buf, "{s},c{d},{d},\"n\n{d}\"\n", .{ x, cat, r.uintLessThan(u32, 100), i % 7 });
         try b.appendSlice(gpa, line);
     }
     try testing.expect(b.items.len > 2 << 20);

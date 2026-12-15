@@ -106,7 +106,7 @@ pub const LabelEncoder = struct {
         for (src.values[col]) |v| {
             if (std.math.isNan(v)) return error.MissingLabelValue;
             if (v != @trunc(v) or @abs(v) > max_int_class) return error.NonIntegerClass;
-            try seen.put(gpa, @intFromFloat(v), {});
+            try seen.put(gpa, @trunc(v), {});
         }
         if (seen.count() == 0) return error.EmptyTarget;
         if (seen.count() == 1) return error.SingleClassTarget;
@@ -119,7 +119,7 @@ pub const LabelEncoder = struct {
             for (classes[0..made]) |c| gpa.free(c);
             gpa.free(classes);
         }
-        while (made < vals.len) : (made += 1) classes[made] = try std.fmt.allocPrint(gpa, "{d}", .{vals[made]});
+        while (made < vals.len) : (made += 1) classes[made] = try gpa.print("{d}", .{vals[made]});
         return .{ .gpa = gpa, .classes = classes };
     }
 
@@ -153,7 +153,7 @@ pub const LabelEncoder = struct {
                 if (std.math.isNan(v)) return error.MissingLabelValue;
                 if (v != @trunc(v) or @abs(v) > max_int_class) return error.NonIntegerClass;
                 var buf: [32]u8 = undefined;
-                const name = std.fmt.bufPrint(&buf, "{d}", .{@as(i64, @intFromFloat(v))}) catch unreachable; // zsnag:ok 32 bytes hold any i64
+                const name = std.mem.print(&buf, "{d}", .{@as(i64, @trunc(v))}) catch unreachable; // zsnag:ok 32 bytes hold any i64
                 o.* = @floatFromInt(indexOfStr(e.classes, name) orelse return error.UnseenLabelClass);
             }
             return out;
@@ -178,7 +178,7 @@ pub const LabelEncoder = struct {
         }
         for (raw, out) |v, *o| {
             if (std.math.isNan(v)) return error.MissingLabelValue;
-            const id: usize = @intFromFloat(v);
+            const id: usize = @trunc(v);
             if (id >= map.len) return error.BadLabelValue;
             o.* = map[id];
         }

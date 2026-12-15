@@ -616,7 +616,7 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
         var line: [256]u8 = undefined;
         for (order, 0..) |ti, rank| {
             const t = results.items[ti];
-            try buf.appendSlice(gpa, try std.fmt.bufPrint(&line, "{d},{d:.8},{d},{d},\"", .{
+            try buf.appendSlice(gpa, try std.mem.print(&line, "{d},{d:.8},{d},{d},\"", .{
                 rank + 1, t.score, t.folds, t.ms,
             }));
             try buf.appendSlice(gpa, t.text);

@@ -62,7 +62,7 @@ pub fn fromBins(gpa: std.mem.Allocator, cols: []const []const u8, n_bins: []cons
         const e = try gpa.alloc(f32, n_bins[f] - 2);
         errdefer gpa.free(e);
         for (e, 0..) |*v, i| v.* = @floatFromInt(i + 1);
-        names[f] = try std.fmt.allocPrint(gpa, "f{d}", .{f});
+        names[f] = try gpa.print("f{d}", .{f});
         edges[f] = e;
         built += 1;
     }

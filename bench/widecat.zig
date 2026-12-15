@@ -83,7 +83,7 @@ fn makeDs(gpa: std.mem.Allocator, n_rows: usize, cat_bins: u16, seed: u64) !data
         const e = try gpa.alloc(f32, @as(usize, nb[f]) - 2);
         for (e, 0..) |*v, i| v.* = @floatFromInt(i + 1);
         edges[f] = e;
-        names[f] = try std.fmt.allocPrint(gpa, "f{d}", .{f});
+        names[f] = try gpa.print("f{d}", .{f});
         means[f] = &.{};
         levels[f] = &.{};
     }

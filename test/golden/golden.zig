@@ -120,7 +120,7 @@ pub fn main(init: std.process.Init) !void {
     const cwd = Io.Dir.cwd();
     // The build passes a cwd-relative path; cases run inside `scratch`.
     const exe = try cwd.realPathFileAlloc(io, args[1], gpa);
-    const src_data = try std.fs.path.join(gpa, &.{ golden_dir, data_file });
+    const src_data = try std.Io.Dir.path.join(gpa, &.{ golden_dir, data_file });
     // The fixtures are not in git (router.zig, `golden_fixture`): refuse a missing or different
     // data file before running anything, so a wrong fixture never reads as a regression.
     const bytes = cwd.readFileAlloc(io, src_data, gpa, .limited(1 << 30)) catch |e| {
@@ -134,15 +134,15 @@ pub fn main(init: std.process.Init) !void {
         std.log.err("golden: {s} has sha256 {s}, router.zig expects {s}: not the golden fixture", .{ src_data, &hex, fixture.sha256 });
         return error.WrongFixture;
     }
-    const dst_data = try std.fs.path.join(gpa, &.{ scratch, data_file });
+    const dst_data = try std.Io.Dir.path.join(gpa, &.{ scratch, data_file });
     try cwd.copyFile(src_data, cwd, dst_data, io, .{});
-    const expected_dir = try std.fs.path.join(gpa, &.{ golden_dir, "expected" });
+    const expected_dir = try std.Io.Dir.path.join(gpa, &.{ golden_dir, "expected" });
     if (update) try cwd.createDirPath(io, expected_dir);
 
     var failed: usize = 0;
     for (cases) |case| {
         const got = try runCase(io, gpa, exe, scratch, case);
-        const path = try std.fmt.allocPrint(gpa, "{s}/{s}.txt", .{ expected_dir, case.name });
+        const path = try gpa.print("{s}/{s}.txt", .{ expected_dir, case.name });
         if (update) {
             try cwd.writeFile(io, .{ .sub_path = path, .data = got });
             continue;
@@ -196,7 +196,7 @@ fn runCase(io: Io, gpa: Allocator, exe: []const u8, scratch: []const u8, case: C
     try mask(w, r.stderr);
     try w.writeAll("--- files\n");
     for (case.files) |f| {
-        const p = try std.fs.path.join(gpa, &.{ scratch, f });
+        const p = try std.Io.Dir.path.join(gpa, &.{ scratch, f });
         const bytes = try Io.Dir.cwd().readFileAlloc(io, p, gpa, .unlimited);
         var digest: [std.crypto.hash.sha2.Sha256.digest_length]u8 = undefined;
         const masked = try maskMsColumn(gpa, bytes);

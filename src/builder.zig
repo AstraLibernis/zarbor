@@ -409,7 +409,7 @@ pub const Builder = struct {
             @memcpy(dst[0..n], src[0..n]);
             return n;
         }
-        var k: usize = @intFromFloat(@floor(@as(f32, @floatFromInt(n)) * rate));
+        var k: usize = @floor(@as(f32, @floatFromInt(n)) * rate);
         k = std.math.clamp(k, 1, n);
         const r = b.rng.random();
         var i: usize = 0;
@@ -549,7 +549,7 @@ pub const Builder = struct {
 
         var k: usize = n_all;
         if (b.cfg.subsample < 1.0) {
-            k = @intFromFloat(@round(@as(f32, @floatFromInt(n_all)) * b.cfg.subsample));
+            k = @round(@as(f32, @floatFromInt(n_all)) * b.cfg.subsample);
             k = std.math.clamp(k, 1, n_all);
         }
 

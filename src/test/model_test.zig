@@ -71,7 +71,7 @@ fn synth(gpa: std.mem.Allocator, n_rows: usize, seed: u64) !data.Dataset {
         const e = try gpa.alloc(f32, n_bin - 2);
         for (e, 0..) |*v, i| v.* = @floatFromInt(i + 1);
         edges[f] = e;
-        names[f] = try std.fmt.allocPrint(gpa, "f{d}", .{f});
+        names[f] = try gpa.print("f{d}", .{f});
     }
 
     const means = try gpa.alloc([]f32, n_features);
@@ -869,8 +869,8 @@ test "label encoding does not depend on row order" {
 
     // The two frames build opposite dictionaries...
     try testing.expect(a.values[0][0] == b.values[0][0]);
-    try testing.expectEqualStrings("No", a.levels[0][@intFromFloat(a.values[0][0])]);
-    try testing.expectEqualStrings("Yes", b.levels[0][@intFromFloat(b.values[0][0])]);
+    try testing.expectEqualStrings("No", a.levels[0][@trunc(a.values[0][0])]);
+    try testing.expectEqualStrings("Yes", b.levels[0][@trunc(b.values[0][0])]);
 
     // ...and the encoder makes them agree, because it orders by string.
     var enc_a = try data.LabelEncoder.fromColumn(gpa, &a, 0, null);
@@ -887,8 +887,8 @@ test "label encoding does not depend on row order" {
     try testing.expectEqualSlices(f32, &.{ 1, 0, 1, 0 }, yb);
     // Same row content, same number, whichever file it came from.
     for (0..4) |i| {
-        const sa = a.levels[0][@as(usize, @intFromFloat(a.values[0][i]))];
-        const sb = b.levels[0][@as(usize, @intFromFloat(b.values[0][i]))];
+        const sa = a.levels[0][@as(usize, @trunc(a.values[0][i]))];
+        const sb = b.levels[0][@as(usize, @trunc(b.values[0][i]))];
         if (std.mem.eql(u8, sa, sb)) try testing.expectEqual(ya[i], yb[i]);
     }
 }
@@ -1050,7 +1050,7 @@ test "the categorical width limit is a policy now, and still holds by default" {
     var names: [260][8]u8 = undefined;
     var levels: [260][]const u8 = undefined;
     for (&names, &levels, 0..) |*buf, *lvl, i| {
-        lvl.* = try std.fmt.bufPrint(buf, "c{d}", .{i});
+        lvl.* = try std.mem.print(buf, "c{d}", .{i});
     }
 
     {
@@ -1332,7 +1332,7 @@ test "a schema whose bin count cannot hold its edges or levels is refused" {
             },
             .categorical => {
                 m.schema.levels[0] = try gpa.alloc([]u8, 300);
-                for (m.schema.levels[0], 0..) |*l, i| l.* = try std.fmt.allocPrint(gpa, "l{d}", .{i});
+                for (m.schema.levels[0], 0..) |*l, i| l.* = try gpa.print("l{d}", .{i});
             },
         }
         const bad = try model_mod.serialise(gpa, &m);
@@ -1392,7 +1392,7 @@ test "the linear model reads wide columns, numeric and categorical" {
     // A 300-level categorical, each level its own target.
     var names: [n][]const u8 = undefined;
     var bufs: [300][8]u8 = undefined;
-    for (&bufs, 0..) |*b, l| _ = try std.fmt.bufPrint(b, "L{d:0>4}", .{l});
+    for (&bufs, 0..) |*b, l| _ = try std.mem.print(b, "L{d:0>4}", .{l});
     var nums: [n]f32 = undefined;
     for (&names, &nums, 0..) |*nm, *x, i| {
         nm.* = bufs[i % 300][0..5];
@@ -1469,7 +1469,7 @@ fn manyFrame(gpa: std.mem.Allocator, n_rows: usize, n_cols: usize) !data.Frame {
     const values = try gpa.alloc([]f32, n_cols + 1);
     const levels = try gpa.alloc([][]u8, n_cols + 1);
     for (0..n_cols + 1) |c| {
-        names[c] = if (c == n_cols) try gpa.dupe(u8, "y") else try std.fmt.allocPrint(gpa, "x{d}", .{c});
+        names[c] = if (c == n_cols) try gpa.dupe(u8, "y") else try gpa.print("x{d}", .{c});
         kinds[c] = .numeric;
         levels[c] = &.{};
         values[c] = try gpa.alloc(f32, n_rows);
@@ -1488,7 +1488,7 @@ fn manyNumeric(gpa: std.mem.Allocator, pool: *Pool, n_rows: usize, n_cols: usize
     const values = try gpa.alloc([]f32, n_cols + 1);
     const levels = try gpa.alloc([][]u8, n_cols + 1);
     for (0..n_cols + 1) |c| {
-        names[c] = if (c == n_cols) try gpa.dupe(u8, "y") else try std.fmt.allocPrint(gpa, "x{d}", .{c});
+        names[c] = if (c == n_cols) try gpa.dupe(u8, "y") else try gpa.print("x{d}", .{c});
         kinds[c] = .numeric;
         levels[c] = &.{};
         values[c] = try gpa.alloc(f32, n_rows);

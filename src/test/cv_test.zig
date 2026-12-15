@@ -114,7 +114,7 @@ test "grouped folds never split a group across folds" {
     var seen: std.AutoHashMapUnmanaged(u32, u32) = .empty;
     defer seen.deinit(gpa);
     for (groups, fold) |g, k| {
-        const id: u32 = @intFromFloat(g);
+        const id: u32 = @trunc(g);
         const e = try seen.getOrPut(gpa, id);
         if (e.found_existing) {
             try testing.expectEqual(e.value_ptr.*, k);
