@@ -9,6 +9,7 @@
 //!     compare records DIR...               compare run records made earlier
 
 const std = @import("std");
+const version = @import("version");
 const cli_args = @import("args");
 const router = @import("router");
 const record = @import("record");
@@ -22,6 +23,7 @@ const page = @import("page.zig");
 const usage =
     \\usage: compare TABLE.csv ANSWER [options]
     \\       compare records DIR...
+    \\       compare --version
     \\
     \\compare TABLE.csv ANSWER trains boosted trees, a random forest, the linear model and the
     \\default network on the table, each by its own program, on the same 5 folds under fold
@@ -66,6 +68,7 @@ fn usageExit(io: std.Io) noreturn {
 }
 
 pub fn main(init: std.process.Init) !void {
+    version.answer(init, "compare");
     const io = init.io;
     const arena = init.arena.allocator();
     const args = try init.minimal.args.toSlice(arena);

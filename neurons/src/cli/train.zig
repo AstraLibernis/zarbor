@@ -8,7 +8,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const zneuro = @import("zneuro");
-const build_info = @import("build_info");
+const version = @import("version");
 const shared = @import("shared.zig");
 const Table = shared.Table;
 const readCsv = shared.readCsv;
@@ -128,7 +128,7 @@ fn trainTable(init: std.process.Init, out: *std.Io.Writer, o: TrainOpts, args: [
     // The run record: begun before training, so a run that fails still says what it tried.
     const plain = try arena.alloc([]const u8, args.len);
     for (plain, args) |*d, s| d.* = s;
-    var rec = try zneuro.runrec.begin(gpa, io, arena, o.record, "zneuro-train", plain, o.data, o.out, build_info.version, build_info.commit);
+    var rec = try zneuro.runrec.begin(gpa, io, arena, o.record, "zneuro-train", plain, o.data, o.out, version.number, version.commit);
     defer if (rec) |*r| r.deinit();
     var ids: zneuro.runrec.Ids = if (rec != null) try .from(gpa, &frame, o.record.id_col) else .{ .gpa = gpa };
     defer ids.deinit();

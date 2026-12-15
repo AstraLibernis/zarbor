@@ -19,6 +19,7 @@
 //! `zpack score OUT.csv --details D.csv` (an independent check).
 
 const std = @import("std");
+const version = @import("version");
 const zn = @import("zneuro");
 const Allocator = std.mem.Allocator;
 
@@ -211,6 +212,7 @@ fn writeCsv(w: *std.Io.Writer, k: u32, parts: []const Part) !void {
 }
 
 pub fn main(init: std.process.Init) !void {
+    version.answer(init, "goebel");
     const gpa = std.heap.smp_allocator;
     const arena = init.arena.allocator();
     const io = init.io;

@@ -31,6 +31,7 @@
 //!        [--from=TABLE --label=COLUMN [--drop=COLUMN]... [--swap=0.3] [--mix=0.5]] > table.csv
 
 const std = @import("std");
+const version = @import("version");
 const cli_args = @import("args");
 const Pool = @import("zstrata").Pool;
 const csv = @import("csv");
@@ -46,6 +47,7 @@ const Options = struct {
 };
 
 pub fn main(init: std.process.Init) !void {
+    version.answer(init, "bench-gentable");
     const gpa = init.arena.allocator();
     const args = try init.minimal.args.toSlice(gpa);
     var o: Options = .{};

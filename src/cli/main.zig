@@ -10,6 +10,7 @@
 //! cannot drift apart.
 
 const std = @import("std");
+const version = @import("version");
 const train = @import("train.zig");
 const score = @import("score.zig");
 const info = @import("info.zig");
@@ -50,6 +51,7 @@ pub const usage =
     \\  zarbor cv      <train.csv> --label=<column> [--folds=5]
     \\  zarbor tune    <train.csv> --label=<column> [--search=random]
     \\  zarbor explain [data.csv] --model=M.zm   importance and SHAP values
+    \\  zarbor --version   the family's version and the build's commit
     \\
     \\predict and blend bin the new data with the schema stored in the model,
     \\so categorical levels map to the same bins they did in training. Pass
@@ -72,6 +74,7 @@ pub const usage =
 ++ @import("runrec.zig").usage;
 
 pub fn main(init: std.process.Init) !void {
+    version.answer(init, "zarbor");
     const gpa = init.gpa;
     const io = init.io;
 

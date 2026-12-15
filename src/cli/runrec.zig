@@ -7,7 +7,7 @@
 
 const std = @import("std");
 const zarbor = @import("zarbor");
-const build_info = @import("build_info");
+const version = @import("version");
 const record = zarbor.record;
 const data = zarbor.data;
 const explain = zarbor.explain;
@@ -53,8 +53,8 @@ pub fn begin(
         .tool = tool,
         .args = args,
         .data_path = data_path,
-        .version = build_info.version,
-        .commit = build_info.commit,
+        .version = version.number,
+        .commit = version.commit,
     });
 }
 

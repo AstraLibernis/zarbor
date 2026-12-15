@@ -22,7 +22,7 @@
 const std = @import("std");
 const zn = @import("zneuro");
 const cli_args = @import("args");
-const build_options = @import("build_options");
+const version = @import("version");
 const tb = zn.table;
 const history = @import("history.zig");
 // The harness lives in the library (src/table/table_cv.zig); these names keep this file's code as it was.
@@ -45,6 +45,7 @@ const setups = [_]Setup{
 };
 
 pub fn main(init: std.process.Init) !void {
+    version.answer(init, "tablecv");
     const gpa = std.heap.smp_allocator;
     const arena = init.arena.allocator();
     const io = init.io;
@@ -161,7 +162,7 @@ pub fn main(init: std.process.Init) !void {
                 "--fourier",                                               try arena.print("{d}", .{setup.fourier}),
             });
             for (drop.items) |d| try rec_args.appendSlice(arena, &.{ "--drop", d });
-            var rec = try zn.runrec.begin(gpa, io, arena, rec_flags, "zneuro-tablecv", rec_args.items, args[1], null, build_options.version, build_options.commit);
+            var rec = try zn.runrec.begin(gpa, io, arena, rec_flags, "zneuro-tablecv", rec_args.items, args[1], null, version.number, version.commit);
             defer if (rec) |*r| r.deinit();
             var col: ?zn.runrec.Collector = if (rec) |*r| try .init(gpa, r, rec_flags, &ids) else null;
             defer if (col) |*c| c.deinit();

@@ -18,7 +18,7 @@
 const std = @import("std");
 const zn = @import("zneuro");
 const cli_args = @import("args");
-const build_options = @import("build_options");
+const version = @import("version");
 const history = @import("history.zig");
 const tablecv = zn.table_cv; // the harness (src/table/table_cv.zig)
 const tb = zn.table;
@@ -50,6 +50,7 @@ pub const shapes = [_]Shape{
 };
 
 pub fn main(init: std.process.Init) !void {
+    version.answer(init, "shapes");
     const gpa = std.heap.smp_allocator;
     const arena = init.arena.allocator();
     const io = init.io;
@@ -115,7 +116,7 @@ pub fn main(init: std.process.Init) !void {
                 "255",      "--seed",  try arena.print("{d}", .{start + 1}),
                 "--steps",  try arena.print("{d}", .{recipe.steps}),
             };
-            var rec = try zn.runrec.begin(gpa, io, arena, flags, "zneuro-shapes", &rec_args, args[1], null, build_options.version, build_options.commit);
+            var rec = try zn.runrec.begin(gpa, io, arena, flags, "zneuro-shapes", &rec_args, args[1], null, version.number, version.commit);
             defer if (rec) |*r| r.deinit();
             var col: zn.runrec.Collector = try .init(gpa, &rec.?, flags, &ids);
             defer col.deinit();

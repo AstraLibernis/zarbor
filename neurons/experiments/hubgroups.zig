@@ -23,7 +23,7 @@
 const std = @import("std");
 const zn = @import("zneuro");
 const cli_args = @import("args");
-const build_options = @import("build_options");
+const version = @import("version");
 const history = @import("history.zig");
 const tablecv = zn.table_cv; // the harness (src/table/table_cv.zig)
 // Keys and groups live in the library (src/table/groups.zig); these names keep this file's code as it was.
@@ -444,6 +444,7 @@ fn submit(gpa: Allocator, io: std.Io, out: *std.Io.Writer, train_path: []const u
 }
 
 pub fn main(init: std.process.Init) !void {
+    version.answer(init, "hubgroups");
     const gpa = std.heap.smp_allocator;
     const arena = init.arena.allocator();
     const io = init.io;
@@ -577,7 +578,7 @@ pub fn main(init: std.process.Init) !void {
                     "--seed",  try arena.print("{d}", .{start + 1}), "--steps", try arena.print("{d}", .{recipe.steps}), "--fold-seed", try arena.print("{d}", .{fold_seed}),
                 });
                 for (drop.items) |d| try rec_args.appendSlice(arena, &.{ "--drop", d });
-                var rec = (try zn.runrec.begin(gpa, io, arena, flags, "zneuro-hubgroups", rec_args.items, args[1], null, build_options.version, build_options.commit)).?;
+                var rec = (try zn.runrec.begin(gpa, io, arena, flags, "zneuro-hubgroups", rec_args.items, args[1], null, version.number, version.commit)).?;
                 defer rec.deinit();
                 var preds = try rec.table("predictions.csv", record.headers.predictions);
                 var found: Found = .{};

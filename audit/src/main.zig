@@ -8,6 +8,7 @@
 //! copies. Exit 0: no errors; 1: errors found; 2: usage or I/O failure.
 
 const std = @import("std");
+const version = @import("version");
 const tbl = @import("table.zig");
 const an = @import("analyze.zig");
 const report = @import("report.zig");
@@ -33,6 +34,7 @@ const usage =
     \\                   or also punctuation and spaces ("New-York" = "new york")
     \\  --html=FILE      write the report as a self-contained HTML page with charts
     \\  --out=DIR        write cleaned train/test/extra, report.txt and report.html into DIR
+    \\  --version        print the family's version and the build's commit
     \\
 ;
 
@@ -112,6 +114,7 @@ fn fromDir(arena: std.mem.Allocator, io: std.Io, args: *Args, dir: []const u8) !
 }
 
 pub fn main(init: std.process.Init) !void {
+    version.answer(init, "zscour");
     const arena = init.arena.allocator();
     const io = init.io;
     const argv = try init.minimal.args.toSlice(arena);

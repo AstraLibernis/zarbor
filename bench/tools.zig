@@ -19,6 +19,7 @@
 //! Scratch files go under `<repo>/.zig-cache/tools/` and are removed afterwards.
 
 const std = @import("std");
+const version = @import("version");
 const zarbor = @import("zarbor");
 const paths = @import("tools_paths");
 const router = @import("router");
@@ -28,6 +29,7 @@ const Io = std.Io;
 const print = std.debug.print;
 
 pub fn main(init: std.process.Init) !void {
+    version.answer(init, "tools");
     const gpa = init.arena.allocator();
     const args = try init.minimal.args.toSlice(gpa);
     const cmd = if (args.len > 1) args[1] else "";

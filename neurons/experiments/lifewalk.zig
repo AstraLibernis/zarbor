@@ -18,6 +18,7 @@
 //!   zig build neurons-lifewalk && zig-out/bin/lifewalk [--detectors=N] [--decay=F] [--seed=N]
 
 const std = @import("std");
+const version = @import("version");
 const zn = @import("zneuro");
 const cli_args = @import("args");
 const ch = zn.challenges;
@@ -120,6 +121,7 @@ fn writeShape(gpa: std.mem.Allocator, io: std.Io, w: *std.Io.Writer, log: *std.I
 }
 
 pub fn main(init: std.process.Init) !void {
+    version.answer(init, "lifewalk");
     const gpa = std.heap.smp_allocator;
     const arena = init.arena.allocator();
     const io = init.io;

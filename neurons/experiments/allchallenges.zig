@@ -28,6 +28,7 @@
 //!   zig build neurons-allchallenges -Doptimize=ReleaseFast && zig-out/bin/allchallenges [--cpu]
 
 const std = @import("std");
+const version = @import("version");
 const zn = @import("zneuro");
 const ch = zn.challenges;
 const Recipe = zn.recipe.Recipe;
@@ -189,6 +190,7 @@ fn settingOf(it: Item, v: Variant) Setting {
 const Row = struct { score: f64, worst: f64, median: f64, whole: f64, secs: f64, ok: usize };
 
 pub fn main(init: std.process.Init) !void {
+    version.answer(init, "allchallenges");
     const gpa = std.heap.smp_allocator;
     const arena = init.arena.allocator();
     const io = init.io;

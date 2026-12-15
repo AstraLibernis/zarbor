@@ -23,6 +23,7 @@
 //!   zig build neurons-volwindow && zig-out/bin/volwindow [--dry]
 
 const std = @import("std");
+const version = @import("version");
 const zn = @import("zneuro");
 const ch = zn.challenges;
 const spec = zn.spec;
@@ -81,6 +82,7 @@ fn covers(win: Window, rule: zn.volumes.Rule) bool {
 }
 
 pub fn main(init: std.process.Init) !void {
+    version.answer(init, "volwindow");
     const gpa = std.heap.smp_allocator;
     const arena = init.arena.allocator();
     const io = init.io;

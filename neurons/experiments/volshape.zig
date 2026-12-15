@@ -32,6 +32,7 @@
 //!   zig build neurons-volshape && zig-out/bin/volshape [focus | transfer] [--dry]
 
 const std = @import("std");
+const version = @import("version");
 const zn = @import("zneuro");
 const ch = zn.challenges;
 const Recipe = zn.recipe.Recipe;
@@ -69,6 +70,7 @@ pub const cellsOf = vol_setup.cellsOf;
 pub const recipeFor = vol_setup.recipeFor;
 
 pub fn main(init: std.process.Init) !void {
+    version.answer(init, "volshape");
     const gpa = std.heap.smp_allocator;
     const arena = init.arena.allocator();
     const io = init.io;

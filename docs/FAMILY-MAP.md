@@ -34,7 +34,7 @@ commit.
 | Project | What it is | Zig files | Lines | Commits | Tags | Licence | Depends on |
 | --- | --- | ---: | ---: | ---: | --- | --- | --- |
 | zarbor | gradient-boosted trees, random forest, linear; CLI `zarbor` (train, predict, blend, cv, tune, explain, info, profile); run records, SHAP, permutation | 85 | 29,542 | 172 | v0.4.0-v0.6.1 | LGPL-3.0+ | nothing (zsift copied in) |
-| zneuro | neural networks, CPU and Vulkan; CLI `zneuro` (train, predict, challenge, errors); raw tables, hubs, the error map; 21 experiments | 55 | 20,058 | 102 | v0.1.0 | LGPL-3.0+ | zstrata (pool, sorts, gpu), zarbor 39366d5 |
+| zneuro | neural networks, CPU and Vulkan; CLI `zneuro` (train, predict, challenge, errors); raw tables, hubs, the error map; 17 experiments | 55 | 20,058 | 102 | v0.1.0 | LGPL-3.0+ | zstrata (pool, sorts, gpu), zarbor 39366d5 |
 | zscour | audits a dataset's CSV files before modelling (well-formed, signal, leaks, drift); CLI `zscour`; text and HTML report; cleaned copies | 28 | 8,979 | 18 | v0.1.0, v0.1.1 | **GPL-3.0+** | zarbor bd15c83 (trees for adversarial validation), zstrata (sorts); zsift copied in |
 
 Outside the family, depending on it: **zvklab** pins zarbor c05daaa (and zscour pins

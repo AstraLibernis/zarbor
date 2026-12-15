@@ -28,13 +28,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{.{ .name = "zarbor", .module = lib }},
     });
-    withBase(b, mod, target, optimize, false); // args: the family's one argument syntax
-
-    // Version and commit for run records (src/record.zig): which build trained a model.
-    const build_info = b.addOptions();
-    build_info.addOption([]const u8, "version", @import("build.zig.zon").version);
-    build_info.addOption([]const u8, "commit", gitDescribe(b));
-    mod.addOptions("build_info", build_info);
+    withBase(b, mod, target, optimize, false); // args, version: the family's syntax and number
 
     const exe = b.addExecutable(.{ .name = program("zarbor").binary, .root_module = mod });
     b.installArtifact(exe);
@@ -146,6 +140,7 @@ pub fn build(b: *std.Build) void {
         .imports = &.{ .{ .name = "zarbor", .module = lib }, .{ .name = "router", .module = router_mod } },
     });
     tools_mod.addOptions("tools_paths", tools_paths);
+    withBase(b, tools_mod, target, optimize, false); // version
     const tools = b.addExecutable(.{ .name = "tools", .root_module = tools_mod });
     check.dependOn(&tools.step);
     b.installArtifact(tools);
@@ -197,6 +192,15 @@ pub fn build(b: *std.Build) void {
         neurons(b, target, optimize, check, test_all, router_mod);
         audit(b, target, optimize, check, test_all);
         compare(b, target, optimize, check, test_all, router_mod);
+
+        // Every fence in one step (D8): every part's tests, the golden cases, the capability gate
+        // and the family's rules. test-tsan stays separate (its old false alarms).
+        const check_all = b.step("check-all", "Every fence: test-all, golden, neurons-capability, rules");
+        check_all.dependOn(test_all);
+        check_all.dependOn(&run_golden.step);
+        check_all.dependOn(&run_rules.step);
+        const cap = b.top_level_steps.get("neurons-capability") orelse @panic("build.zig: neurons-capability is missing");
+        check_all.dependOn(&cap.step);
     }
 }
 
@@ -251,6 +255,8 @@ fn baseSet(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.O
             .link_libc = if (tsan) true else null,
             .sanitize_thread = if (tsan) true else null,
         });
+        // The base module `version` reads the number and commit the build fills in (D8).
+        if (std.mem.eql(u8, m.name, "version")) mod.addImport("build_info", buildInfo(b));
         // A base module uses only base modules listed before it.
         for (m.uses) |u| {
             const j = for (router.base[0..i], 0..) |e, k| {
@@ -262,6 +268,18 @@ fn baseSet(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.O
     }
     base_sets.append(b.allocator, s) catch @panic("OOM");
     return s;
+}
+
+/// The family's version (build.zig.zon) and the commit it was built from, for the base module
+/// `version`; one options module for the whole build.
+var build_info_mod: ?*std.Build.Module = null;
+fn buildInfo(b: *std.Build) *std.Build.Module {
+    if (build_info_mod) |m| return m;
+    const o = b.addOptions();
+    o.addOption([]const u8, "version", @import("build.zig.zon").version);
+    o.addOption([]const u8, "commit", gitDescribe(b));
+    build_info_mod = o.createModule();
+    return build_info_mod.?;
 }
 
 /// One base module (router.zig `base`) by name, from the shared set (no sanitizer).
@@ -332,17 +350,12 @@ const experiments = [_]struct { name: []const u8, what: []const u8, args: []cons
 };
 
 fn neurons(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, check: *std.Build.Step, test_all: *std.Build.Step, router_mod: *std.Build.Module) void {
-    const n = part("neurons");
-    const dir = std.Io.Dir.path.dirname(std.Io.Dir.path.dirname(n.root).?).?; // neurons/src/root.zig -> neurons
+    const dir = std.Io.Dir.path.dirname(std.Io.Dir.path.dirname(part("neurons").root).?).?; // neurons/src/root.zig -> neurons
     // The library at the chosen mode, and at ReleaseFast for the experiments and the capability
     // gate (nothing is measured in Debug).
     const mod = neuronsModule(b, target, optimize, true);
     const fast = neuronsModule(b, target, .ReleaseFast, false);
 
-    // Version and commit for run records (zneuro.runrec): which build trained a model.
-    const build_info = b.addOptions();
-    build_info.addOption([]const u8, "version", n.version);
-    build_info.addOption([]const u8, "commit", gitDescribe(b));
     const prog = program("neurons");
     const exe_mod = b.createModule(.{
         .root_source_file = b.path(prog.root),
@@ -350,7 +363,6 @@ fn neurons(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.O
         .optimize = optimize,
         .imports = &.{
             .{ .name = "zneuro", .module = mod },
-            .{ .name = "build_info", .module = build_info.createModule() },
         },
     });
     withBase(b, exe_mod, target, optimize, false); // args: the family's one argument syntax
@@ -368,8 +380,6 @@ fn neurons(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.O
     const options = b.addOptions();
     const repo_root = b.root.root_dir.handle.realPathFileAlloc(b.graph.io, dir, b.graph.arena) catch @panic("neurons: cannot resolve its folder");
     options.addOption([]const u8, "repo_root", repo_root);
-    options.addOption([]const u8, "version", n.version);
-    options.addOption([]const u8, "commit", gitDescribe(b));
     // The router: histories and page data go to the data folder's results, found when a tool runs.
     const exp_imports: []const std.Build.Module.Import = &.{
         .{ .name = "zneuro", .module = fast },

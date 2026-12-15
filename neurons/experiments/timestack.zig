@@ -22,6 +22,7 @@
 //!   zig build neurons-timestack && zig-out/bin/timestack [--dry]
 
 const std = @import("std");
+const version = @import("version");
 const zn = @import("zneuro");
 const ch = zn.challenges;
 const ts = zn.timestack;
@@ -62,6 +63,7 @@ fn covers(arm: Arm, rule: ts.Rule) bool {
 }
 
 pub fn main(init: std.process.Init) !void {
+    version.answer(init, "timestack");
     const gpa = std.heap.smp_allocator;
     const arena = init.arena.allocator();
     const io = init.io;

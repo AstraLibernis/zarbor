@@ -34,7 +34,7 @@ run record and one way to type options.
 | Part | Folder | Programs | Read more |
 | --- | --- | --- | --- |
 | trees | `src/` | `zarbor` | [src/README.md](src/README.md), [docs/guide.md](docs/guide.md) |
-| neurons | `neurons/` | `zneuro`, 21 experiment programs | [neurons/README.md](neurons/README.md) |
+| neurons | `neurons/` | `zneuro`, 17 experiment programs | [neurons/README.md](neurons/README.md) |
 | audit | `audit/` | `zscour` | [audit/README.md](audit/README.md) |
 | compare | `compare/` | `compare` | [compare/README.md](compare/README.md) |
 | base | `src/base/` | (modules every part imports by name) | [docs/FAMILY-MAP.md](docs/FAMILY-MAP.md) |
@@ -82,10 +82,12 @@ Each program prints its usage when run without arguments.
 
 ## Build and test
 
-Requires Zig 0.17.0.
+Requires Zig 0.17.0. The family has one version, in `build.zig.zon` (0.7.0); every program prints
+it, with the commit it was built from, for `--version`, and every run record stores both.
 
     zig build -Doptimize=ReleaseFast    # every program; plain `zig build` is Debug, several times slower
     zig build check                     # compile everything; the family's rules
+    zig build check-all                 # every fence: test-all, golden, neurons-capability, rules
     zig build test-all                  # every part's unit tests
     zig build golden                    # zarbor end to end against expected outputs
     zig build neurons-capability        # what the networks are measured to do (ReleaseFast)

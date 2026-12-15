@@ -35,6 +35,7 @@
 //!   zig build neurons-selfplay && zig-out/bin/selfplay [--window=N] [--games=N] [--explore=F] [--lambda=F] [--seeds=N] [--ratchet] [--dry]
 
 const std = @import("std");
+const version = @import("version");
 const zn = @import("zneuro");
 const cli_args = @import("args");
 const ck = zn.checkable;
@@ -210,6 +211,7 @@ fn grade(n: *Net, tree: *const ck.Tree, r: std.Random, match: usize) Grade {
 const Round = struct { round: usize, g: Grade, kept: bool };
 
 pub fn main(init: std.process.Init) !void {
+    version.answer(init, "selfplay");
     const gpa = std.heap.smp_allocator;
     const arena = init.arena.allocator();
     const io = init.io;

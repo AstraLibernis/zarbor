@@ -18,6 +18,7 @@
 //!   zig-out/bin/placecost fit
 
 const std = @import("std");
+const version = @import("version");
 const zn = @import("zneuro");
 const Recipe = zn.recipe.Recipe;
 const history = @import("history.zig");
@@ -371,6 +372,7 @@ fn fit(gpa: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, out: *std.I
 }
 
 pub fn main(init: std.process.Init) !void {
+    version.answer(init, "placecost");
     const gpa = std.heap.smp_allocator;
     const arena = init.arena.allocator();
     const io = init.io;

@@ -21,6 +21,7 @@
 //!   zig build neurons-blockspeed -Doptimize=ReleaseFast && zig-out/bin/blockspeed [fill | profile | volume]
 
 const std = @import("std");
+const version = @import("version");
 const zn = @import("zneuro");
 const spec = zn.spec;
 
@@ -43,6 +44,7 @@ const cases = [_]Case{
 const min_ns: f64 = 200e6;
 
 pub fn main(init: std.process.Init) !void {
+    version.answer(init, "blockspeed");
     const gpa = std.heap.smp_allocator;
     const io = init.io;
     var out_buf: [4096]u8 = undefined;

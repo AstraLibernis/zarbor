@@ -11,6 +11,7 @@
 //!   bench [options]      train a synthetic network, for timing with hyperfine
 
 const std = @import("std");
+const version = @import("version");
 const zneuro = @import("zneuro");
 const cli_args = @import("args");
 const Pool = zneuro.cpu.Pool;
@@ -22,6 +23,7 @@ const usage =
     \\       zneuro challenge KIND LEVEL [train options]   (zneuro challenge lists the kinds)
     \\                                   a known answer, scored (zneuro challenge for details)
     \\       zneuro info
+    \\       zneuro --version
     \\       zneuro place [--out=FILE]   short trials vs long measurements of CPU and
     \\                                   card on a grid of shapes; optionally save the trials
     \\       zneuro bench [--backend=ref|cpu|vk] [--threads=T] [--inputs=I] [--hidden=H]
@@ -44,6 +46,7 @@ const Bench = struct {
 };
 
 pub fn main(init: std.process.Init) !void {
+    version.answer(init, "zneuro");
     const arena = init.arena.allocator();
     const argv = try init.minimal.args.toSlice(arena);
     var out_buf: [4096]u8 = undefined;

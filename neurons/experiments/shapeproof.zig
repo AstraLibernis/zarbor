@@ -28,6 +28,7 @@
 //!   zig build neurons-shapeproof -Doptimize=ReleaseFast && zig-out/bin/shapeproof [--dropout] [--dry]
 
 const std = @import("std");
+const version = @import("version");
 const zn = @import("zneuro");
 const ch = zn.challenges;
 const Recipe = zn.recipe.Recipe;
@@ -167,6 +168,7 @@ fn has(m: Mode, a: Arm) bool {
 }
 
 pub fn main(init: std.process.Init) !void {
+    version.answer(init, "shapeproof");
     const gpa = std.heap.smp_allocator;
     const arena = init.arena.allocator();
     const io = init.io;

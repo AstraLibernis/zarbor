@@ -17,6 +17,7 @@
 //!                                       saved to docs/history (combo.zig)
 
 const std = @import("std");
+const version = @import("version");
 const zn = @import("zneuro");
 const combo = @import("combo.zig");
 const matrix = @import("matrix.zig");
@@ -135,6 +136,7 @@ const Run = struct { knob: usize, value: usize, problem: usize, seed: usize };
 const Result = struct { value: f64 = std.math.nan(f64), secs: f64 = 0 };
 
 pub fn main(init: std.process.Init) !void {
+    version.answer(init, "gradients");
     const gpa = std.heap.smp_allocator;
     const arena = init.arena.allocator();
     var out_buf: [8192]u8 = undefined;

@@ -21,6 +21,7 @@
 //!   zig build neurons-volhub && zig-out/bin/volhub [--dry]
 
 const std = @import("std");
+const version = @import("version");
 const zn = @import("zneuro");
 const ch = zn.challenges;
 const Recipe = zn.recipe.Recipe;
@@ -67,6 +68,7 @@ fn unchanged(s: *const ch.Set) f64 {
 }
 
 pub fn main(init: std.process.Init) !void {
+    version.answer(init, "volhub");
     const gpa = std.heap.smp_allocator;
     const arena = init.arena.allocator();
     const io = init.io;

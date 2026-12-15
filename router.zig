@@ -16,9 +16,9 @@
 
 const std = @import("std");
 
-/// One of our modules: its import name, its root file (relative to the repository root), the
-/// modules of ours and of third parties it may import, and the version recorded in its run
-/// records.
+/// One of our modules: its import name, its root file (relative to the repository root), and the
+/// modules of ours and of third parties it may import. The family has one version, in
+/// build.zig.zon (base module `version`).
 pub const Module = struct {
     name: []const u8,
     root: []const u8,
@@ -28,7 +28,6 @@ pub const Module = struct {
     third_party: []const []const u8 = &.{},
     /// Links libc (the GPU loader needs it).
     libc: bool = false,
-    version: []const u8 = "",
     what: []const u8,
 };
 
@@ -47,6 +46,7 @@ pub const base = [_]Module{
     .{ .name = "folds", .root = "src/base/folds.zig", .what = "dealing rows into folds: stratified, plain, or by group; one dealer, so every engine gets the same folds" },
     .{ .name = "record", .root = "src/base/record.zig", .uses = &.{"csv"}, .what = "run records: the format, the writer, the index, and reading a record back (docs/runs.md)" },
     .{ .name = "args", .root = "src/base/args.zig", .what = "the family's one argument syntax (F5): positionals and `--key=value`, a flag is `--key`; every program parses with it" },
+    .{ .name = "version", .root = "src/base/version.zig", .what = "the family's one version (D8, build.zig.zon) and build commit: every program's `--version`, every run record's version" },
     .{ .name = "errmap", .root = "src/base/errmap.zig", .uses = &.{ "zstrata", "csv", "errors", "record" }, .what = "the error map from run records: the report, errors.csv and the heatmap page (errors_page.html beside it)" },
 };
 
@@ -55,7 +55,6 @@ pub const modules = [_]Module{
     .{
         .name = "zarbor",
         .root = "src/root.zig",
-        .version = "0.6.1",
         .what = "trees: gradient-boosted trees, random forest, linear; for now also the shared parts (csv, folds, records, inspection) until F2 moves them to base",
     },
     .{
@@ -64,20 +63,17 @@ pub const modules = [_]Module{
         .uses = &.{"zarbor"},
         .third_party = &.{"gpu"},
         .libc = true,
-        .version = "0.1.0",
         .what = "neural networks on the CPU and the card; raw tables, hubs, the error map (moves to base in F2)",
     },
     .{
         .name = "audit",
         .root = "audit/src/main.zig",
         .uses = &.{"zarbor"},
-        .version = "0.1.1",
         .what = "audits a dataset's CSV files before modelling: well-formed, signal, leaks, drift",
     },
     .{
         .name = "compare",
         .root = "compare/src/main.zig",
-        .version = "0.1.0",
         .what = "every engine on the same table and folds, side by side, through run records: scores with a noise floor (F3; base modules only, no engine linked)",
     },
 };

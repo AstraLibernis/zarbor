@@ -22,6 +22,7 @@
 //!   zig build neurons-blocksweep -Doptimize=ReleaseFast && zig-out/bin/blocksweep [size|batch] [--plain|--cpu]
 
 const std = @import("std");
+const version = @import("version");
 const zn = @import("zneuro");
 const ch = zn.challenges;
 const Recipe = zn.recipe.Recipe;
@@ -95,6 +96,7 @@ const Scorer = struct {
 };
 
 pub fn main(init: std.process.Init) !void {
+    version.answer(init, "blocksweep");
     const gpa = std.heap.smp_allocator;
     const arena = init.arena.allocator();
     var out_buf: [8192]u8 = undefined;
