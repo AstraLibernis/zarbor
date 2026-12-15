@@ -101,7 +101,7 @@ pub fn build(b: *std.Build) void {
         .dependOn(&run_golden.step);
 
     // Compile everything without running it, so no file escapes the compiler; and check the
-    // family's three rules (tools/rules.zig: imports by name across parts, no secrets in
+    // family's four rules (tools/rules.zig: imports by name across parts, no secrets in
     // router.zig, no data in git).
     const check = b.step("check", "Compile every artifact, test and benchmark; check the family's rules");
     const rules_mod = b.createModule(.{ .root_source_file = b.path(router.family_tools.rules), .target = b.graph.host, .optimize = .Debug });

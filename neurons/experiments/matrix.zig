@@ -16,13 +16,13 @@
 //!
 //!   zig build experiments && zig-out/bin/gradients matrix
 //!
-//! The problems and the baseline are gradients.zig's (patience pinned at
+//! The problems and the baseline are gradients' (gradient_problems.zig) (patience pinned at
 //! 20, as the recorded table was measured; the default is now 50).
 
 const std = @import("std");
 const zn = @import("zneuro");
 const ch = zn.challenges;
-const gradients = @import("gradients.zig");
+const gradients = @import("gradient_problems.zig");
 
 const problems = gradients.problems;
 const base = gradients.base;

@@ -35,11 +35,11 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const spec_mod = @import("spec.zig");
-const challenges = @import("challenges.zig");
-const Challenge = challenges.Challenge;
-const Set = challenges.Set;
-const Score = challenges.Score;
-const Kind = challenges.Kind;
+const types = @import("challenge_types.zig");
+const Challenge = types.Challenge;
+const Set = types.Set;
+const Score = types.Score;
+const Kind = types.Kind;
 
 pub fn handles(k: Kind) bool {
     return switch (k) {

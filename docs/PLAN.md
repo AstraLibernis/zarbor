@@ -403,6 +403,38 @@ original records in the archive of `zarbor-data`).
 Not in F3: a library route (compare calling the engines in one process: after F4, if wanted),
 tuning, any change to what an engine prints or records.
 
+### F4: neurons inside (planned 2026-12-14)
+
+The audit of 2026-12-01 named five things; read in the code on 2026-12-14:
+
+- **Cycles.** `challenges.zig` imports `checkable`, `volumes` and `timestack`, and each imports
+  `challenges` back for the `Challenge` and `Set` types; `fit.zig`'s tests import `root.zig`,
+  which imports `fit`.
+- **Harness.** The table cross-validation loop (`crossValidate`, `classNumbers`, `Score`,
+  `n_folds`) lives in the experiment `experiments/tablecv.zig`; `shapes` and `hubgroups` import
+  that file, and `hubgroups` has its own second fold loop.
+- **Keys.** Key specs moved to base `errors` in F2 (#7); `groupsOf` and `membersOf` (which rows
+  share a key, and their member lists) are still inside the `hubgroups` experiment.
+- **Folders.** `neurons/src` is 30 files in one folder: engine, table side, grid challenges and
+  command line together.
+- **CLI per command.** `cli_train.zig` (659 lines) holds `train`, `predict` and `challenge`.
+
+Owner 2026-12-14: go through all phases without stopping; the choices proposed were taken
+(hubgroups uses the shared loop through a hook if identical, else keeps its loop; a cycle rule
+in `tools/rules.zig`; folders `engine/ table/ challenges/ cli/`). No behaviour changes: every
+phase ends with check, test, golden 72/72, test-all, neurons-capability, neurons-experiments,
+verify.sh IDENTICAL, `compare` on Spaceship v0-raw printing the same report, and the zneuro
+commands (train, predict, challenge, errors, usage) printing and saving the same (times and run
+ids aside). LATER-NAME stays later (it changes the record).
+
+| # | What | Done when | Status |
+| --- | --- | --- | --- |
+| N0 | This map; baselines: compare report, zneuro command outputs | baselines saved outside git | done 2026-12-14: compare on Spaceship v0-raw (`--drop=PassengerId --drop=Name`) and a zneuro command script (usage texts, `challenge spirals 4`, `challenge brackets 8`, `train` and `predict` on 1,499 rows with the model file's hash and the record's files, errors usage, an unknown command), run twice: identical but for times and run ids |
+| N1 | Cycles: the shared challenge types in one file the four import; `fit`'s tests import the modules they use; rule 4 in `tools/rules.zig`: no import cycle inside a part | a planted cycle caught with its files named; none left | done 2026-12-14: `neurons/src/challenge_types.zig` holds `Kind`, `Challenge`, `max_rows`, `Set`, `Score` (moved unchanged; challenges.zig re-exports them, so no caller changed); checkable, volumes, timestack import it. `fit.zig`'s tests take `spec`, `Spec`, `trainer` from a local `test_imports` instead of root.zig. Rule 4 found one more in neurons: the experiments `gradients` and `matrix` imported each other; their shared problems and baseline went to `experiments/gradient_problems.zig`. Rule 4 holds for neurons and compare (`cycle_free_parts`); trees and audit have 19 cycles older than the rule (LATER-CYCLES). A planted import of challenges.zig in volumes.zig was caught with both files named; a unit test covers a loop, a self-import and a diamond. All checks pass, verify.sh IDENTICAL, zneuro commands the same |
+| N2 | Harness and keys into the neurons library: the fold loop, `Score`, `classNumbers`, `n_folds`, `groupsOf`, `membersOf`; `tablecv`, `shapes`, `hubgroups` import the library | no experiment imports another experiment's file; same outputs | |
+| N3 | Folders in `neurons/src`: `engine/`, `table/`, `challenges/`, `cli/` | same outputs; FAMILY-MAP and router updated | |
+| N4 | One file per command: `cli/train.zig`, `cli/predict.zig`, `cli/challenge.zig`, `cli/errors.zig`; arguments unchanged (one argument style is F5) | the commands print and save the same | |
+
 Not in this section: behaviour changes of any kind; `zarbor runs` (R5,
 which F2's reader makes easier).
 
@@ -417,6 +449,7 @@ none is done while the family must stay identical to the old projects):
 | LATER-PROFILE | one set of column statistics: base `profile` (`zarbor profile`, the train and cv summary) and audit's `stats`/`analyze` agree on quartile rule, missing values and table reader; changes printed numbers on one side | owner 2026-12-04: merge later |
 | LATER-COMPARE | compare beyond two-class answers: several classes (one prediction per output in the records) and number answers (RMSE instead of share right); today such records are refused with the reason | after F4 (the network's table tool is two-class today) |
 | LATER-NAME | the network's run record gets a `model` line (as the trees' has), so compare's tables can name it shortly; today its row reads `zneuro-tablecv, <setup>` | with F4 (it changes what is recorded) |
+| LATER-CYCLES | trees and audit out of their import cycles, then into rule 4's `cycle_free_parts`. Found 2026-12-14: trees 11 (data/schema, bin_edges/data, tree/builder/partition/leaf_linear/symmetric, booster/goss, cli main/train, linear/lin_solve), audit 8 (all through `analyze.zig`: target_rate, strings, signal, discrete, adversarial, assoc, stats, missingness). `zig build rules` with the list emptied prints them | found in F4 N1; not done in F4 (trees and audit are not its scope; trees' benchmarks would need rechecking) |
 | LATER-PATH | hubgroups prints the old path `src/errors_records.zig` in its output; becomes `src/base/errmap.zig` | text only |
 
 ---

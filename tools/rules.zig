@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! The family's three rules (docs/FAMILY-MAP.md "The router, one build, and no data in git"),
+//! The family's four rules (docs/FAMILY-MAP.md "The router, one build, and no data in git"),
 //! checked on every `zig build check`:
 //!
 //! 1. **Imports by name across parts.** A part (trees: everything outside `neurons/` and
@@ -11,6 +11,10 @@
 //!    no password words, and no long key-shaped string (other than a declared `sha256`).
 //! 3. **No data in git.** Every tracked file is code or a document: Zig, `build.zig.zon`,
 //!    Markdown, shaders, HTML pages and templates, licence texts, ignore and hook files.
+//! 4. **No import cycles.** No file of a part in `cycle_free_parts` reaches itself through path
+//!    imports (`@import("x.zig")`); each cycle is printed file by file. A folded copy (a folder
+//!    with a STAMP) is not ours and is left out. Trees and audit still have cycles older than
+//!    the rule (docs/PLAN.md LATER-CYCLES); they join the list when theirs are gone.
 //!
 //! Run from the repository root (the build sets the working directory). Prints every break and
 //! exits 1 if there is any.
@@ -22,6 +26,9 @@ const Allocator = std.mem.Allocator;
 
 /// The parts that live in their own folder; everything else is trees (the root part).
 const part_dirs = [_][]const u8{ "neurons", "audit", "compare" };
+
+/// The parts rule 4 holds for (PLAN.md F4 N1; trees and audit: LATER-CYCLES).
+const cycle_free_parts = [_][]const u8{ "neurons", "compare" };
 
 /// What a tracked file may be (rule 3): by extension, or by exact name.
 const code_or_document_ext = [_][]const u8{ ".zig", ".zon", ".md", ".comp", ".glsl", ".html" };
@@ -59,12 +66,15 @@ pub fn main(init: std.process.Init) !void {
         }
     };
 
+    // Rule 4: no file reaches itself through path imports.
+    breaks += try cycles(gpa, io, out, tracked, folded);
+
     // Rule 2: the router holds no secrets.
     const router = try std.Io.Dir.cwd().readFileAlloc(io, "router.zig", gpa, .limited(1 << 20));
     breaks += try secrets(out, router);
 
     if (breaks == 0) {
-        try out.print("rules: {d} tracked files: imports by name across parts, router free of secrets, no data in git\n", .{tracked.len});
+        try out.print("rules: {d} tracked files: imports by name across parts, no import cycles, router free of secrets, no data in git\n", .{tracked.len});
         try out.flush();
         return;
     }
@@ -167,6 +177,65 @@ const ImportIter = struct {
     }
 };
 
+/// Rule 4: reads every tracked Zig file of the cycle-free parts outside folded copies, follows its path imports and
+/// prints each cycle found; returns how many.
+fn cycles(gpa: Allocator, io: std.Io, out: *std.Io.Writer, tracked: []const []const u8, folded: []const []const u8) !usize {
+    var files: std.ArrayList([]const u8) = .empty;
+    for (tracked) |f| if (std.mem.endsWith(u8, f, ".zig") and !contains(folded, f) and contains(&cycle_free_parts, partOf(f))) try files.append(gpa, f);
+    const edges = try gpa.alloc([]const usize, files.items.len);
+    for (files.items, edges) |f, *e| {
+        var to: std.ArrayList(usize) = .empty;
+        const text = std.Io.Dir.cwd().readFileAlloc(io, f, gpa, .limited(16 << 20)) catch {
+            e.* = &.{};
+            continue;
+        };
+        var it = ImportIter{ .text = text };
+        while (it.next()) |imp| {
+            if (!std.mem.endsWith(u8, imp.target, ".zig")) continue;
+            const resolved = try resolve(gpa, f, imp.target);
+            for (files.items, 0..) |g, j| if (std.mem.eql(u8, g, resolved)) try to.append(gpa, j);
+        }
+        e.* = to.items;
+    }
+    const found = try findCycles(gpa, edges);
+    for (found) |cyc| {
+        try out.print("rule 4 (no import cycles): ", .{});
+        for (cyc) |i| try out.print("{s} -> ", .{files.items[i]});
+        try out.print("{s}\n", .{files.items[cyc[0]]});
+    }
+    return found.len;
+}
+
+/// The cycles of a graph given as edge lists: one per edge that closes a loop in a depth-first
+/// walk (every graph with a cycle has at least one), each as the nodes in import order.
+fn findCycles(gpa: Allocator, edges: []const []const usize) ![]const []const usize {
+    const State = enum { new, open, done };
+    const state = try gpa.alloc(State, edges.len);
+    defer gpa.free(state);
+    @memset(state, .new);
+    var path: std.ArrayList(usize) = .empty;
+    defer path.deinit(gpa);
+    var found: std.ArrayList([]const usize) = .empty;
+    const Walk = struct {
+        fn go(a: Allocator, es: []const []const usize, st: []State, p: *std.ArrayList(usize), fo: *std.ArrayList([]const usize), n: usize) !void {
+            st[n] = .open;
+            try p.append(a, n);
+            for (es[n]) |m| switch (st[m]) {
+                .new => try go(a, es, st, p, fo, m),
+                .open => {
+                    const at = std.mem.findScalar(usize, p.items, m).?;
+                    try fo.append(a, try a.dupe(usize, p.items[at..]));
+                },
+                .done => {},
+            };
+            _ = p.pop();
+            st[n] = .done;
+        }
+    };
+    for (0..edges.len) |n| if (state[n] == .new) try Walk.go(gpa, edges, state, &path, &found, n);
+    return found.items;
+}
+
 /// Rule 2 on the router's text: returns how many breaks it printed.
 fn secrets(out: *std.Io.Writer, text: []const u8) !usize {
     var breaks: usize = 0;
@@ -255,6 +324,21 @@ test "secrets: home paths, emails, key words and key-shaped strings are caught; 
     try std.testing.expectEqual(@as(usize, 0), try secrets(&w, ".{ .name = \"kaggle token\", .env = \"ZKAGGLE_TOKEN_FILE\" },"));
     try std.testing.expectEqual(@as(usize, 0), try secrets(&w, "pub const data_root = \"~/workspace/zarbor-data\";"));
     try std.testing.expectEqual(@as(usize, 0), try secrets(&w, "//! Never in this file: passwords, tokens, keys."));
+}
+
+test "findCycles: loops are found with their members, a graph without one passes" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // 0 -> 1 -> 2 -> 0, and 3 -> 1 (into the loop, not part of it); 4 imports itself.
+    const looped = [_][]const usize{ &.{1}, &.{2}, &.{0}, &.{1}, &.{4} };
+    const found = try findCycles(a, &looped);
+    try std.testing.expectEqual(@as(usize, 2), found.len);
+    try std.testing.expectEqualSlices(usize, &.{ 0, 1, 2 }, found[0]);
+    try std.testing.expectEqualSlices(usize, &.{4}, found[1]);
+    // A diamond (two ways to one file) is no cycle.
+    const diamond = [_][]const usize{ &.{ 1, 2 }, &.{3}, &.{3}, &.{} };
+    try std.testing.expectEqual(@as(usize, 0), (try findCycles(a, &diamond)).len);
 }
 
 test "stampPaths: a folded copy's listed files, below the STAMP's folder" {

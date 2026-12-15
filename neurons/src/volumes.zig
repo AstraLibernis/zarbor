@@ -19,9 +19,9 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const spec_mod = @import("spec.zig");
-const challenges = @import("challenges.zig");
-const Challenge = challenges.Challenge;
-const Set = challenges.Set;
+const types = @import("challenge_types.zig");
+const Challenge = types.Challenge;
+const Set = types.Set;
 
 pub const Rule = struct {
     name: []const u8,

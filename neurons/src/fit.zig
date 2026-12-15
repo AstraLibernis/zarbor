@@ -17,6 +17,14 @@ const Trainer = @import("trainer.zig").Trainer;
 const data = @import("data.zig");
 const eval = @import("eval.zig");
 
+/// What the tests below use, imported directly (not through root.zig, which
+/// imports this file: no import cycle).
+const test_imports = struct {
+    const spec = @import("spec.zig");
+    const Spec = spec.Spec;
+    const trainer = @import("trainer.zig");
+};
+
 pub const Options = struct {
     /// The most training steps (nudges).
     steps: usize,
@@ -266,7 +274,7 @@ fn fitIndependent(gpa: Allocator, t: *Trainer, opts: Options, rep: *Report, sp: 
 
 test "early stopping stops when held-back error turns up, and keep_best ends at the best point" {
     const a = std.testing.allocator;
-    const zn = @import("root.zig");
+    const zn = test_imports;
     // Few noisy rows and a big network: it over-learns quickly.
     const s: zn.Spec = .{ .inputs = 4, .layers = &.{ .{ .width = 64, .act = .relu }, .{ .width = 64, .act = .relu }, .{ .width = 1, .act = .identity } }, .loss = .mse };
     const rows = 60;
@@ -296,7 +304,7 @@ test "early stopping stops when held-back error turns up, and keep_best ends at 
 
 test "settings that would train nothing or never stop are refused" {
     const a = std.testing.allocator;
-    const zn = @import("root.zig");
+    const zn = test_imports;
     const s: zn.Spec = .{ .inputs = 2, .layers = &.{ .{ .width = 4, .act = .relu }, .{ .width = 1, .act = .identity } }, .loss = .mse };
     var x: [20 * 2]f32 = @splat(0.5);
     var y: [20]f32 = @splat(0.25);
@@ -326,7 +334,7 @@ test "schedules: step halves on time, cosine goes from full to the floor" {
 
 test "fit applies the schedule to the trainer's rates" {
     const a = std.testing.allocator;
-    const zn = @import("root.zig");
+    const zn = test_imports;
     const s: zn.Spec = .{ .inputs = 2, .layers = &.{ .{ .width = 6, .act = .relu }, .{ .width = 1, .act = .identity } }, .loss = .mse };
     var x = [_]f32{ 0, 0, 0, 1, 1, 0, 1, 1 };
     var y = [_]f32{ 0, 1, 1, 0 };
@@ -344,7 +352,7 @@ test "fit applies the schedule to the trainer's rates" {
 
 test "without a holdout, fit trains every step" {
     const a = std.testing.allocator;
-    const zn = @import("root.zig");
+    const zn = test_imports;
     const s: zn.Spec = .{ .inputs = 2, .layers = &.{ .{ .width = 8, .act = .tanh }, .{ .width = 1, .act = .identity } }, .loss = .mse };
     var x = [_]f32{ 0, 0, 0, 1, 1, 0, 1, 1 };
     var y = [_]f32{ 0, 1, 1, 0 };
@@ -357,7 +365,7 @@ test "without a holdout, fit trains every step" {
 
 test "independent: each network of a population ends exactly where it would alone (CPU and card)" {
     const a = std.testing.allocator;
-    const zn = @import("root.zig");
+    const zn = test_imports;
     const vulkan = @import("vulkan.zig");
     // Few noisy rows: networks over-learn and stop at different checks.
     const s: zn.Spec = .{ .inputs = 4, .layers = &.{ .{ .width = 32, .act = .relu }, .{ .width = 32, .act = .relu }, .{ .width = 1, .act = .identity } }, .loss = .mse };
@@ -417,7 +425,7 @@ test "independent: each network of a population ends exactly where it would alon
 
 test "evalLoss equals eval.loss: CPU at 1, 3 and 16 threads and the card, walls and blocks" {
     const a = std.testing.allocator;
-    const zn = @import("root.zig");
+    const zn = test_imports;
     const vulkan = @import("vulkan.zig");
     const cpu = @import("cpu.zig");
     const g: zn.spec.Grid = .{ .h = 5, .w = 6, .c = 2 };
