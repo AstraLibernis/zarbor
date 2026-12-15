@@ -4,9 +4,9 @@ Audit a tabular dataset's CSV files before you model them, and optionally write
 cleaned copies. Single static binary, no Python.
 
     zscour data/                                   # train.csv, test.csv, sample_submission.csv
-    zscour data/ --extra original.csv --out clean/ # also check the source data; write cleaned files
-    zscour --train a.csv --test b.csv --target y --id row_id
-    zscour data/ --html report.html                # the report as a page with charts
+    zscour data/ --extra=original.csv --out=clean/   # also check the source data; write cleaned files
+    zscour --train=a.csv --test=b.csv --target=y --id=row_id
+    zscour data/ --html=report.html                  # the report as a page with charts
 
 Exit status: **0** no errors · **1** errors found · **2** usage or I/O failure,
 so it can gate a pipeline.
@@ -19,7 +19,7 @@ so it can gate a pipeline.
 | records | CSV quoting errors (with record number), blank lines, records with the wrong field count |
 | header | empty, duplicate and whitespace-padded column names |
 | schema | test missing a train feature (or having an extra one), extra data's columns, column order |
-| values | missing counts by kind (a warning past 5% of a file) (empty, `NA`/`N/A`/`null`/`#N/A`/… markers matched on base form, junk text in a numeric column, ±inf), two or more missing spellings in one column, whitespace padding, a few fractions in a whole-number column, case variants of one level (`Eco`/`eco`), spelling variants beyond case (`New-York`/`new york`; reported, merged only with `--fold spelling`), punctuation-only placeholders (`-`, `***`), invisible characters shown as `<U+00A0>`, mixed numeric/text columns, constant and very high-cardinality columns, missing markers used as categorical levels |
+| values | missing counts by kind (a warning past 5% of a file) (empty, `NA`/`N/A`/`null`/`#N/A`/… markers matched on base form, junk text in a numeric column, ±inf), two or more missing spellings in one column, whitespace padding, a few fractions in a whole-number column, case variants of one level (`Eco`/`eco`), spelling variants beyond case (`New-York`/`new york`; reported, merged only with `--fold=spelling`), punctuation-only placeholders (`-`, `***`), invisible characters shown as `<U+00A0>`, mixed numeric/text columns, constant and very high-cardinality columns, missing markers used as categorical levels |
 | across files | test levels never seen in train, test values outside train's range, train-vs-test shift (KS for numeric, total variation for categorical) — also for `--extra` |
 | id | missing, duplicated, shared between train and test, unsorted, non-contiguous |
 | target | inferred as the one train column test lacks; class balance; boolean spellings; extra-data levels absent from train; target rate per level / bin (M1); whether a feature being missing predicts the target |

@@ -165,7 +165,7 @@ pub fn build(b: *std.Build) void {
     b.installArtifact(gen);
     const run_gen = b.addRunArtifact(gen);
     run_gen.addPassthruArgs();
-    b.step("bench-gentable", "Write a seeded table to stdout: -- [rows=N] [seed=N] [from=TABLE label=COLUMN [drop=COLUMN]... [swap=F] [mix=F]]").dependOn(&run_gen.step);
+    b.step("bench-gentable", "Write a seeded table to stdout: -- [--rows=N] [--seed=N] [--from=TABLE --label=COLUMN [--drop=COLUMN]... [--swap=F] [--mix=F]]").dependOn(&run_gen.step);
 
     // Standalone microbenchmarks, each answering one recorded question (see its header).
     const zstrata_mod = baseModule(b, "zstrata", target, optimize);

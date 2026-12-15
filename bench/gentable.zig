@@ -7,30 +7,31 @@
 //! columns of 5, 40 and 200 values (under the trees' 255-level default), and a two-class answer
 //! from a non-linear rule of six of them plus noise.
 //!
-//! Pure mode (no `from=`): `id`, the synthetic columns, `y` (that rule's answer). 500k rows, seed
+//! Pure mode (no `--from=`): `id`, the synthetic columns, `y` (that rule's answer). 500k rows, seed
 //! 42: sha256 7cff520a650dd58b6f15fe896482a9132586acaa49f8a2e6be2ff030bc5ccae2 (decision D3's
 //! bench table, docs/measurements.md).
 //!
-//! Real-based mode (`from=TABLE label=COLUMN`): a hint of real data. Each new row starts from a
+//! Real-based mode (`--from=TABLE --label=COLUMN`): a hint of real data. Each new row starts from a
 //! real row chosen at random and takes its answer. Every other real column keeps that row's value,
 //! or with chance `swap` takes the value of another real row with the same answer; a number that
 //! is not zero gets a nudge of a few percent (zeros stay zero, so spikes such as "spent nothing"
 //! survive); missing stays missing. Then the synthetic columns, and the answer: the real row's, or
 //! with chance `mix` the synthetic rule's (two-valued answers only; the rule's 0 and 1 are the
 //! answer's first and second value in file order). So real and synthetic columns both carry
-//! signal. Columns: `id`, the real ones (without `drop=` ones and the answer), the synthetic ones,
+//! signal. Columns: `id`, the real ones (without `--drop=` ones and the answer), the synthetic ones,
 //! the answer under its own name. Rows of the source whose answer is missing are not used.
 //! Counts go to stderr: rows identical to their source row in the real columns, answers mixed.
-//! Spaceship Titanic (the family fixture's v0-raw train.csv, sha256 cdfafc88...efff), `label=Transported
-//! drop=PassengerId drop=Name`, 500k rows, seed 42: sha256
+//! Spaceship Titanic (the family fixture's v0-raw train.csv, sha256 cdfafc88...efff), `--label=Transported
+//! --drop=PassengerId --drop=Name`, 500k rows, seed 42: sha256
 //! 38e435510f1959a28cc31843dee90542434a73594ed5beb8fd6489b877a0163e; 37 rows identical to their
 //! source, 124,748 answers changed. Why mix 0.5: at 0.25 the synthetic columns added nothing to
 //! the real ones (docs/measurements.md, D3).
 //!
-//! Run: zig build bench-gentable -Doptimize=ReleaseFast -- [rows=N] [seed=N]
-//!        [from=TABLE label=COLUMN [drop=COLUMN]... [swap=0.3] [mix=0.5]] > table.csv
+//! Run: zig build bench-gentable -Doptimize=ReleaseFast -- [--rows=N] [--seed=N]
+//!        [--from=TABLE --label=COLUMN [--drop=COLUMN]... [--swap=0.3] [--mix=0.5]] > table.csv
 
 const std = @import("std");
+const cli_args = @import("args");
 const Pool = @import("zstrata").Pool;
 const csv = @import("csv");
 
@@ -49,9 +50,10 @@ pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(gpa);
     var o: Options = .{};
     for (args[1..]) |a| {
-        const eq = std.mem.findScalar(u8, a, '=') orelse return usage(a);
-        const k = a[0..eq];
-        const v = a[eq + 1 ..];
+        const k, const v = switch (cli_args.parse(a)) {
+            .flag => |f| .{ f.key, f.val },
+            .bare, .positional => return usage(a),
+        };
         if (std.mem.eql(u8, k, "rows")) {
             o.rows = try std.fmt.parseInt(usize, v, 10);
         } else if (std.mem.eql(u8, k, "seed")) {
@@ -68,7 +70,7 @@ pub fn main(init: std.process.Init) !void {
             o.mix = try std.fmt.parseFloat(f64, v);
         } else return usage(a);
     }
-    if ((o.from == null) != (o.label == null)) return usage("from= and label= go together");
+    if ((o.from == null) != (o.label == null)) return usage("--from= and --label= go together");
 
     var buf: [1 << 16]u8 = undefined;
     var fw = std.Io.File.stdout().writerStreaming(init.io, &buf);
@@ -90,7 +92,7 @@ pub fn main(init: std.process.Init) !void {
 }
 
 fn usage(what: []const u8) error{BadArgs} {
-    std.debug.print("gentable: cannot use '{s}'\nusage: gentable [rows=N] [seed=N] [from=TABLE label=COLUMN [drop=COLUMN]... [swap=F] [mix=F]]\n", .{what});
+    std.debug.print("gentable: cannot use '{s}'\nusage: gentable [--rows=N] [--seed=N] [--from=TABLE --label=COLUMN [--drop=COLUMN]... [--swap=F] [--mix=F]]\n", .{what});
     return error.BadArgs;
 }
 
