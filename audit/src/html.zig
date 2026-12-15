@@ -39,7 +39,7 @@ fn esc(w: *Writer, s: []const u8) Writer.Error!void {
 /// 1234567 → "1,234,567".
 fn count(w: *Writer, n: usize) Writer.Error!void {
     var buf: [32]u8 = undefined;
-    const digits = std.fmt.bufPrint(&buf, "{d}", .{n}) catch unreachable; // zsnag:ok a usize fits in 32 bytes
+    const digits = std.mem.print(&buf, "{d}", .{n}) catch unreachable; // zsnag:ok a usize fits in 32 bytes
     for (digits, 0..) |d, i| {
         if (i > 0 and (digits.len - i) % 3 == 0) try w.writeByte(',');
         try w.writeByte(d);
@@ -279,12 +279,12 @@ fn niceCeil(x: f64) f64 {
 /// dropped.
 fn numText(buf: []u8, x: f64) []const u8 {
     if (@floor(x) == x and @abs(x) < 1e15)
-        return std.fmt.bufPrint(buf, "{d}", .{@as(i64, @intFromFloat(x))}) catch "?";
+        return std.mem.print(buf, "{d}", .{@as(i64, @trunc(x))}) catch "?";
     const mag = @abs(x);
     const s = if (mag != 0 and mag < 0.001)
-        std.fmt.bufPrint(buf, "{e:.3}", .{x}) catch "?"
+        std.mem.print(buf, "{e:.3}", .{x}) catch "?"
     else
-        std.fmt.bufPrint(buf, "{d:.4}", .{x}) catch "?";
+        std.mem.print(buf, "{d:.4}", .{x}) catch "?";
     if (std.mem.findScalar(u8, s, 'e') != null) return s;
     return std.mem.trimEnd(u8, std.mem.trimEnd(u8, s, "0"), ".");
 }
@@ -296,7 +296,7 @@ fn anchor(q: f64) []const u8 {
 }
 
 fn pctText(buf: []u8, x: f64) []const u8 {
-    return std.fmt.bufPrint(buf, "{d:.1}%", .{100 * x}) catch "?";
+    return std.mem.print(buf, "{d:.1}%", .{100 * x}) catch "?";
 }
 
 fn truncLabel(w: *Writer, s: []const u8, max: usize) Writer.Error!void {
@@ -936,7 +936,7 @@ fn rowChart(w: *Writer, a: *const Analysis, c: *const Column, f: *const target_r
             const v = lo + q * (hi - lo);
             try w.print("<line class=\"grid\" x1=\"{d:.1}\" x2=\"{d:.1}\" y1=\"{d}\" y2=\"{d:.1}\"/>", .{ x, x, top_pad - 4, h - bottom_pad });
             var buf: [24]u8 = undefined;
-            const label = if (a.target_mode == .mean) std.fmt.bufPrint(&buf, "{d:.3}", .{v}) catch "?" else pctText(&buf, v);
+            const label = if (a.target_mode == .mean) std.mem.print(&buf, "{d:.3}", .{v}) catch "?" else pctText(&buf, v);
             try w.print("<text class=\"tick\" x=\"{d:.1}\" y=\"{d:.1}\" text-anchor=\"{s}\">{s}</text>", .{ x, h - 8, anchor(q), label });
         }
     }

@@ -260,12 +260,12 @@ fn writePredictions(
 
     const idx: ?usize = if (id_col) |name| frame.columnIndex(name) orelse return error.IdColumnNotFound else null;
 
-    if (idx) |i| try buf.appendSlice(gpa, try std.fmt.bufPrint(&line, "{s},", .{frame.names[i]}));
+    if (idx) |i| try buf.appendSlice(gpa, try std.mem.print(&line, "{s},", .{frame.names[i]}));
     if (width == 1) {
-        try buf.appendSlice(gpa, try std.fmt.bufPrint(&line, "{s}\n", .{pred_col}));
+        try buf.appendSlice(gpa, try std.mem.print(&line, "{s}\n", .{pred_col}));
     } else for (0..width) |c| {
         const name = if (c < classes.len) classes[c] else "";
-        try buf.appendSlice(gpa, try std.fmt.bufPrint(&line, "{s}_{s}{s}", .{ pred_col, name, if (c + 1 == width) "\n" else "," }));
+        try buf.appendSlice(gpa, try std.mem.print(&line, "{s}_{s}{s}", .{ pred_col, name, if (c + 1 == width) "\n" else "," }));
     }
 
     for (0..preds.len / width) |row| {
@@ -273,21 +273,21 @@ fn writePredictions(
             const v = frame.values[i][row];
             const txt = if (std.math.isNan(v))
                 // Missing id: an empty field, as it was in the input.
-                try std.fmt.bufPrint(&line, ",", .{})
+                try std.mem.print(&line, ",", .{})
             else if (frame.kinds[i] == .categorical) blk: {
                 // Ids read as text keep their original spelling.
-                const lid: usize = @intFromFloat(v);
-                break :blk try std.fmt.bufPrint(&line, "{s},", .{frame.levels[i][lid]});
+                const lid: usize = @trunc(v);
+                break :blk try std.mem.print(&line, "{s},", .{frame.levels[i][lid]});
             } else if (v == @trunc(v) and @abs(v) < 16_777_216)
                 // Integral and exactly representable: print without a decimal
                 // point, which is what an id column almost always wants.
-                try std.fmt.bufPrint(&line, "{d},", .{@as(i64, @intFromFloat(v))})
+                try std.mem.print(&line, "{d},", .{@as(i64, @trunc(v))})
             else
-                try std.fmt.bufPrint(&line, "{d},", .{v});
+                try std.mem.print(&line, "{d},", .{v});
             try buf.appendSlice(gpa, txt);
         }
         for (preds[row * width ..][0..width], 0..) |p, c| {
-            try buf.appendSlice(gpa, try std.fmt.bufPrint(&line, "{d:.6}{s}", .{ p, if (c + 1 == width) "\n" else "," }));
+            try buf.appendSlice(gpa, try std.mem.print(&line, "{d:.6}{s}", .{ p, if (c + 1 == width) "\n" else "," }));
         }
     }
     try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = buf.items });

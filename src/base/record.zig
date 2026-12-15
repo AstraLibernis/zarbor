@@ -106,7 +106,7 @@ pub const Ids = struct {
             v.* = if (std.math.isNan(x))
                 try gpa.dupe(u8, "")
             else if (frame.kinds[c] == .categorical)
-                try gpa.dupe(u8, frame.levels[c][@intFromFloat(x)]) // zsnag:ok: a categorical value is its level's index
+                try gpa.dupe(u8, frame.levels[c][@trunc(x)]) // zsnag:ok: a categorical value is its level's index
             else
                 try gpa.print("{d}", .{x});
             made += 1;

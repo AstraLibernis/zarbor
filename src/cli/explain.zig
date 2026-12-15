@@ -240,7 +240,7 @@ fn writeShap(
         const prefix = if (k > 1) (if (c < classes.len) classes[c] else "") else "";
         for (0..per) |f| {
             const name = if (f < nf) sch.names[f] else "bias";
-            try buf.appendSlice(gpa, try std.fmt.bufPrint(&line, "{s}{s}{s}shap_{s}", .{ if (first) "" else ",", prefix, if (k > 1) "_" else "", name }));
+            try buf.appendSlice(gpa, try std.mem.print(&line, "{s}{s}{s}shap_{s}", .{ if (first) "" else ",", prefix, if (k > 1) "_" else "", name }));
             first = false;
         }
     }
@@ -253,14 +253,14 @@ fn writeShap(
             const txt = if (std.math.isNan(v))
                 ""
             else if (frame.kinds[i] == .categorical)
-                frame.levels[i][@intFromFloat(v)]
+                frame.levels[i][@trunc(v)]
             else
-                try std.fmt.bufPrint(&line, "{d}", .{v});
+                try std.mem.print(&line, "{d}", .{v});
             try buf.appendSlice(gpa, txt);
             first = false;
         }
         for (phi[r * k * per ..][0 .. k * per]) |v| {
-            try buf.appendSlice(gpa, try std.fmt.bufPrint(&line, "{s}{d:.8}", .{ if (first) "" else ",", v }));
+            try buf.appendSlice(gpa, try std.mem.print(&line, "{s}{d:.8}", .{ if (first) "" else ",", v }));
             first = false;
         }
         try buf.append(gpa, '\n');

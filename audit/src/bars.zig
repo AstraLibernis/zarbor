@@ -18,7 +18,7 @@ const levels = [_][]const u8{ "▁", "▂", "▃", "▄", "▅", "▆", "▇", "
 /// "small" is never drawn as "none".
 pub fn bar(w: *std.Io.Writer, share: f64, width: usize) std.Io.Writer.Error!void {
     const s = if (std.math.isNan(share)) 0 else std.math.clamp(share, 0, 1);
-    const total_eighths: usize = @intFromFloat(@round(s * @as(f64, @floatFromInt(width * 8))));
+    const total_eighths: usize = @round(s * @as(f64, @floatFromInt(width * 8)));
     const shown = if (s > 0 and total_eighths == 0) 1 else total_eighths;
     const cells = shown / 8;
     const rest = shown % 8;

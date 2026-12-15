@@ -115,7 +115,7 @@ const ApplyCtx = struct {
                             b.* = 0;
                             continue;
                         }
-                        const id: usize = @intFromFloat(v);
+                        const id: usize = @trunc(v);
                         b.* = if (id < map.len) map[id] else 0;
                     }
                 },

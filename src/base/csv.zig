@@ -437,7 +437,7 @@ pub fn appendFrame(gpa: std.mem.Allocator, main: *Frame, extra: *const Frame, ma
                 m.* = @floatFromInt(levels.items.len - 1);
             }
         }
-        for (tail, extra.values[e]) |*t, x| t.* = if (std.math.isNan(x)) x else map[@intFromFloat(x)];
+        for (tail, extra.values[e]) |*t, x| t.* = if (std.math.isNan(x)) x else map[@trunc(x)];
         new_levels[c] = try levels.toOwnedSlice(gpa);
     }
 
@@ -486,7 +486,7 @@ fn mergeColumn(gpa: std.mem.Allocator, sinks: []RangeSink, c: usize, out: []f32)
             try remap.append(gpa, gop.value_ptr.*);
         }
         for (s.cols[c].items) |v| {
-            out[at] = if (std.math.isNan(v)) v else @floatFromInt(remap.items[@intFromFloat(v)]);
+            out[at] = if (std.math.isNan(v)) v else @floatFromInt(remap.items[@trunc(v)]);
             at += 1;
         }
     }

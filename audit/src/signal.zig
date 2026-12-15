@@ -556,8 +556,8 @@ test "multiclass: accuracy gain over the majority class" {
     // two rows, which scored in-fold would look predictive.
     const classes = [_][]const u8{ "lo", "mid", "hi" };
     for (0..3000) |i| {
-        const k: usize = @intFromFloat(noise(i, 7) * 3);
-        try csv.print(arena, "{d},f{d},j{d},p{d},{s}\n", .{ i, k, @as(usize, @intFromFloat(noise(i, 8) * 5)), i / 2, classes[k] });
+        const k: usize = @trunc(noise(i, 7) * 3);
+        try csv.print(arena, "{d},f{d},j{d},p{d},{s}\n", .{ i, k, @as(usize, @trunc(noise(i, 8) * 5)), i / 2, classes[k] });
     }
     const a = try analyzed(arena, csv.items);
     try testing.expectEqual(Task.multiclass, a.signal_task);

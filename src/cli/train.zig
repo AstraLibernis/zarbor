@@ -223,7 +223,7 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
         if (n_train == 0) return error.SplitColumnLeftNoTrainingRows;
     } else {
         for (perm[0..n_main], 0..) |*p, i| p.* = @intCast(i);
-        n_valid = @intFromFloat(@round(@as(f32, @floatFromInt(n_main)) * valid_frac));
+        n_valid = @round(@as(f32, @floatFromInt(n_main)) * valid_frac);
         n_train = n_main - n_valid;
         // With nothing to hold out, the shuffle and the sort back to file order cancel out.
         if (n_valid != 0) {

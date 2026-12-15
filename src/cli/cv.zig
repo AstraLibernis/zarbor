@@ -376,13 +376,13 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
         } else {
             // Softmax: one probability column per class, named by the class.
             try buf.appendSlice(gpa, "fold,label");
-            for (enc.classes) |c| try buf.appendSlice(gpa, try std.fmt.bufPrint(&line, ",prediction_{s}", .{c}));
+            for (enc.classes) |c| try buf.appendSlice(gpa, try std.mem.print(&line, ",prediction_{s}", .{c}));
             try buf.appendSlice(gpa, "\n");
         }
         if (repeats > 1) try out.writeAll("note    --oof is the first repeat only\n");
         for (full.labels[0..fold_of.len], fold_of, 0..) |y, k, row| {
-            try buf.appendSlice(gpa, try std.fmt.bufPrint(&line, "{d},{d}", .{ k, y }));
-            for (oof_w[row * width ..][0..width]) |p| try buf.appendSlice(gpa, try std.fmt.bufPrint(&line, ",{d:.8}", .{p}));
+            try buf.appendSlice(gpa, try std.mem.print(&line, "{d},{d}", .{ k, y }));
+            for (oof_w[row * width ..][0..width]) |p| try buf.appendSlice(gpa, try std.mem.print(&line, ",{d:.8}", .{p}));
             try buf.appendSlice(gpa, "\n");
         }
         try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = op, .data = buf.items });

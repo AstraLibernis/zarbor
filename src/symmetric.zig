@@ -1687,7 +1687,7 @@ pub fn candidates(gpa: std.mem.Allocator, ds: *const Dataset, s: Settings) ![]Ca
 
 /// `trunc(value * 15)` in f32, as CatBoost buckets a CTR value in [0, 1].
 inline fn bucketOf(value: f32) u8 {
-    return @intFromFloat(@min(@trunc(value * 15), 15));
+    return @trunc(@min(@trunc(value * 15), 15));
 }
 
 /// One CTR's training buckets (`col`, by row, online: each row sees only the rows before it in

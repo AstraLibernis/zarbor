@@ -135,7 +135,7 @@ fn gossSelectSerial(
     rng: std.Random,
 ) []u32 {
     const n = grads.len;
-    var top: usize = @intFromFloat(@round(@as(f32, @floatFromInt(n)) * top_rate));
+    var top: usize = @round(@as(f32, @floatFromInt(n)) * top_rate);
     top = std.math.clamp(top, 1, n);
     const cut = gossCut(grads, counts, top, .gradient);
     @memset(mask[0 .. (n + 63) / 64], 0);
@@ -152,7 +152,7 @@ fn gossSelectSerial(
             n_other += 1;
         }
     }
-    var rand_n: usize = @intFromFloat(@round(@as(f32, @floatFromInt(n)) * other_rate));
+    var rand_n: usize = @round(@as(f32, @floatFromInt(n)) * other_rate);
     rand_n = @min(rand_n, @min(n - top, n_other));
     var i: usize = 0;
     while (i < rand_n) : (i += 1) {

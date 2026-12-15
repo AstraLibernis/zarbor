@@ -260,7 +260,7 @@ pub inline fn sigmoid8(x: F8) F8 {
             f * (@as(F8, @splat(0.0555041)) +
                 f * (@as(F8, @splat(0.0096181)) +
                     f * @as(F8, @splat(0.0013333))))));
-    const ei: @Vector(lanes, i32) = @intFromFloat(yr);
+    const ei: @Vector(lanes, i32) = @trunc(yr);
     const bits: @Vector(lanes, i32) = (ei + @as(@Vector(lanes, i32), @splat(127))) <<
         @as(@Vector(lanes, u5), @splat(23));
     return one / (one + p * @as(F8, @bitCast(bits)));
@@ -374,7 +374,7 @@ const GradCtx = struct {
         const n = self.labels.len;
         for (begin..end) |r| {
             const row = self.raw[r * k ..][0..k];
-            const y: usize = @intFromFloat(self.labels[r]);
+            const y: usize = @trunc(self.labels[r]);
             const wt: f32 = if (self.weights.len != 0) self.weights[r] else 1;
             switch (self.softmax_hessian) {
                 .xgboost => {
@@ -546,7 +546,7 @@ pub fn softmaxBaseW(labels: []const f32, weights: []const f32, out: []f32) void 
     var n: f32 = 0;
     for (labels, 0..) |y, r| {
         const w: f32 = if (weights.len != 0) weights[r] else 1;
-        out[@intFromFloat(y)] += w;
+        out[@trunc(y)] += w;
         n += w;
     }
     var mean: f32 = 0;
@@ -576,7 +576,7 @@ pub fn percentile(gpa: std.mem.Allocator, values: []f64, weights: []const f32, a
     if (weights.len == 0) {
         std.sort.pdq(f64, values, {}, std.sort.desc(f64));
         const float_pos = @as(f64, @floatFromInt(n - 1)) * (1.0 - alpha);
-        const pos: usize = @as(usize, @intFromFloat(float_pos)) + 1;
+        const pos: usize = @as(usize, @trunc(float_pos)) + 1;
         if (pos >= n) return values[n - 1];
         const bias = float_pos - @as(f64, @floatFromInt(pos - 1));
         const v1 = values[pos - 1];
@@ -645,7 +645,7 @@ fn renewLeaves(
 /// 0.1, 3 at 0.3.
 pub fn gossWarmupRounds(learning_rate: f32) u32 {
     const r: f32 = 1.0 / learning_rate;
-    return if (r >= 4.0e9) std.math.maxInt(u32) else @intFromFloat(@trunc(r));
+    return if (r >= 4.0e9) std.math.maxInt(u32) else @trunc(r);
 }
 
 pub fn train(

@@ -215,7 +215,7 @@ fn greedy(gpa: std.mem.Allocator, r: Runs, budget: usize, min_data_in_bin: u32, 
     var left_bins: usize = 0;
     if (neg_end > 0 and budget > 1) {
         const share = @as(f64, @floatFromInt(r.rows(0, neg_end))) / @as(f64, @floatFromInt(total - zeros));
-        const left_budget: usize = @max(1, @as(usize, @intFromFloat(share * @as(f64, @floatFromInt(budget - 1)))));
+        const left_budget: usize = @max(1, @as(usize, @trunc(share * @as(f64, @floatFromInt(budget - 1)))));
         const before = out.items.len;
         try greedyRange(gpa, r, 0, neg_end, left_budget, min_data_in_bin, out);
         left_bins = out.items.len - before + 1;
@@ -446,7 +446,7 @@ pub const BinCtx = struct {
             // categorical's width is its cardinality alone.
             if (card >= max_bins or card > self.max_cat_levels) return error.CategoricalTooWide;
             for (vals, out) |v, *b| {
-                b.* = if (std.math.isNan(v)) 0 else @intCast(@as(usize, @intFromFloat(v)) + 1);
+                b.* = if (std.math.isNan(v)) 0 else @intCast(@as(usize, @trunc(v)) + 1);
             }
             self.edges[f] = &.{};
             self.n_bins[f] = @intCast(card + 1);

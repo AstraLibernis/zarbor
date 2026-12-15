@@ -17,7 +17,7 @@ const testing = std.testing;
 
 fn read(gpa: std.mem.Allocator, pool: *Pool, dir: []const u8, name: []const u8, hint: ?csv.KindHint) !csv.Frame {
     var buf: [160]u8 = undefined;
-    const path = try std.fmt.bufPrint(&buf, ".zig-cache/tmp/{s}/{s}", .{ dir, name });
+    const path = try std.mem.print(&buf, ".zig-cache/tmp/{s}/{s}", .{ dir, name });
     return csv.readCsvHinted(gpa, testing.io, pool, path, 1 << 20, hint);
 }
 
