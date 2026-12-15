@@ -14,7 +14,7 @@
 //!               it on shapes it never saw against a straight line in the
 //!               work per step (the kind of formula that failed in 2026-11-24)
 //!
-//!   zig build placecost -Doptimize=ReleaseFast && zig-out/bin/placecost collect 1500
+//!   zig build neurons-placecost -Doptimize=ReleaseFast && zig-out/bin/placecost collect 1500
 //!   zig-out/bin/placecost fit
 
 const std = @import("std");

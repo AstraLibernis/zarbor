@@ -15,7 +15,7 @@
 //! than `time_change`. Speed work should move only times; a moved score is
 //! news. The trend table shows each problem's best over the runs.
 //!
-//! `combo dry`: 1 seed, 1/20 of the steps, no history (checks the grid and
+//! `combo --dry`: 1 seed, 1/20 of the steps, no history (checks the grid and
 //! measures how long the real run will take).
 
 const std = @import("std");
@@ -331,7 +331,7 @@ pub fn run(init: std.process.Init, out: *std.Io.Writer, dry: bool) !void {
     }
     markFronts(rows);
 
-    try out.print("# Speed x accuracy: settings combined (gradients combo{s})\n\nScore: higher is better everywhere (share right; maze: pixel centres right; galaxy, noisy, smooth: share of the variance explained; boards: cells right). Time: seconds per run, mean of {d} seed(s), on one device per problem so settings and runs compare: dense problems on CPU threads all busy at once (the runner, CPU only), boards on the card (a setting's seeds as one population, so a run's time is the population's). Front: no other setting is both at least as good and at least as fast.\n", .{ if (dry) " dry" else "", n_seeds });
+    try out.print("# Speed x accuracy: settings combined (gradients combo{s})\n\nScore: higher is better everywhere (share right; maze: pixel centres right; galaxy, noisy, smooth: share of the variance explained; boards: cells right). Time: seconds per run, mean of {d} seed(s), on one device per problem so settings and runs compare: dense problems on CPU threads all busy at once (the runner, CPU only), boards on the card (a setting's seeds as one population, so a run's time is the population's). Front: no other setting is both at least as good and at least as fast.\n", .{ if (dry) " --dry" else "", n_seeds });
     for (problems) |p| {
         try out.print("\n## {s}\n\n| | setting | score | median | worst seed | s per run | card |\n| --- | --- | ---: | ---: | ---: | ---: | ---: |\n", .{p.name});
         // Front first, by time; then the rest by score.

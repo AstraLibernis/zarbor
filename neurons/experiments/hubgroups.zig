@@ -18,10 +18,11 @@
 //! no board of its fold (tests below). Random groups of the same sizes as tickets are the
 //! control: with no leakage they gain nothing.
 //!
-//!   zig build hubgroups && zig-out/bin/hubgroups TABLE.csv LABEL runs=DIR [dry]
+//!   zig build neurons-hubgroups && zig-out/bin/hubgroups TABLE.csv LABEL --runs=DIR [--dry]
 
 const std = @import("std");
 const zn = @import("zneuro");
+const cli_args = @import("args");
 const build_options = @import("build_options");
 const history = @import("history.zig");
 const tablecv = zn.table_cv; // the harness (src/table/table_cv.zig)
@@ -463,7 +464,12 @@ pub fn main(init: std.process.Init) !void {
     var errors_on = true;
     var wrong_lines: std.Io.Writer.Allocating = .init(arena);
     var bad = args.len < 4;
-    if (!bad) for (args[3..]) |a| {
+    if (!bad) for (args[3..]) |raw| {
+        // --key=value and --flag (base args); the words below are the option without its dashes.
+        const a = cli_args.option(raw) orelse {
+            bad = true;
+            continue;
+        };
         if (std.mem.eql(u8, a, "dry")) {
             dry = true;
         } else if (std.mem.startsWith(u8, a, "fold_seed=")) {
@@ -501,13 +507,13 @@ pub fn main(init: std.process.Init) !void {
     };
     if (bad or (runs == null and test_path == null) or (test_path != null and out_path == null)) {
         try out.print(
-            \\usage: hubgroups TABLE.csv LABEL runs=DIR [arch=one|deep_first|deep_all] [dry]
-            \\         [key=COLUMN[/STOP]]... [only=features|fates] [fold_seed=N] [drop=COLUMN]...
-            \\         [errors=off]   (after each record: where it is wrong, one line + errors.csv)
+            \\usage: hubgroups TABLE.csv LABEL --runs=DIR [--arch=one|deep_first|deep_all] [--dry]
+            \\         [--key=COLUMN[/STOP]]... [--only=features|fates] [--fold_seed=N] [--drop=COLUMN]...
+            \\         [--errors=off]   (after each record: where it is wrong, one line + errors.csv)
             \\         (keys: rows with the same COLUMN text, cut at STOP, form a group; none named:
             \\          Titanic's Ticket, Name/, and Cabin. Always also no group, and random groups
             \\          with the first key's sizes)
-            \\       hubgroups TRAIN.csv LABEL submit=TEST.csv out=SUBMISSION.csv [arch=...]
+            \\       hubgroups TRAIN.csv LABEL --submit=TEST.csv --out=SUBMISSION.csv [--arch=...]
             \\         (ticket groups, members' features and fates, three starts averaged)
             \\
         , .{});

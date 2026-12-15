@@ -15,10 +15,11 @@
 //! Writes docs/view/lifewalk.json: the settings, the saved moments (step,
 //! every weight, test score and loss), and test boards.
 //!
-//!   zig build lifewalk && zig-out/bin/lifewalk [DETECTORS [DECAY [SEED]]]
+//!   zig build neurons-lifewalk && zig-out/bin/lifewalk [--detectors=N] [--decay=F] [--seed=N]
 
 const std = @import("std");
 const zn = @import("zneuro");
+const cli_args = @import("args");
 const ch = zn.challenges;
 const spec = zn.spec;
 const history = @import("history.zig");
@@ -129,9 +130,19 @@ pub fn main(init: std.process.Init) !void {
     // Two detectors are enough for Life (not from every start: some seeds
     // stay at "dead everywhere"), and no decay: the outer ring's weights go
     // to zero on their own.
-    const detectors: u32 = if (args.len > 1) try std.fmt.parseInt(u32, args[1], 10) else 2;
-    const decay: f32 = if (args.len > 2) try std.fmt.parseFloat(f32, args[2]) else 0;
-    const seed: u64 = if (args.len > 3) try std.fmt.parseInt(u64, args[3], 10) else 1;
+    var detectors: u32 = 2;
+    var decay: f32 = 0;
+    var seed: u64 = 1;
+    for (args[1..]) |a| switch (cli_args.parse(a)) {
+        .flag => |f| if (std.mem.eql(u8, f.key, "detectors")) {
+            detectors = try std.fmt.parseInt(u32, f.val, 10);
+        } else if (std.mem.eql(u8, f.key, "decay")) {
+            decay = try std.fmt.parseFloat(f32, f.val);
+        } else if (std.mem.eql(u8, f.key, "seed")) {
+            seed = try std.fmt.parseInt(u64, f.val, 10);
+        } else return error.UnknownOption,
+        else => return error.UnknownOption,
+    };
 
     var set = try ch.make(gpa, .{ .kind = .life, .level = side, .rows = train_boards, .test_rows = test_boards });
     defer set.deinit(gpa);

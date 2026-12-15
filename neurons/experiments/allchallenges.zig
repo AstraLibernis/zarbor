@@ -25,7 +25,7 @@
 //! Before 2026-11-29 the runner placed each job by a noisy trial, and the
 //! same board setting read 0.3 s on the card or 5 s on a CPU thread.
 //!
-//!   zig build allchallenges -Doptimize=ReleaseFast && zig-out/bin/allchallenges [cpu]
+//!   zig build neurons-allchallenges -Doptimize=ReleaseFast && zig-out/bin/allchallenges [--cpu]
 
 const std = @import("std");
 const zn = @import("zneuro");
@@ -196,9 +196,9 @@ pub fn main(init: std.process.Init) !void {
     var w = std.Io.File.stdout().writerStreaming(io, &out_buf);
     const out = &w.interface;
     const args = try init.minimal.args.toSlice(arena);
-    const no_card = args.len > 1 and std.mem.eql(u8, args[1], "cpu");
+    const no_card = args.len > 1 and std.mem.eql(u8, args[1], "--cpu");
     if (args.len > 2 or (args.len == 2 and !no_card)) {
-        try out.print("usage: allchallenges [cpu]\n", .{});
+        try out.print("usage: allchallenges [--cpu]\n", .{});
         try out.flush();
         std.process.exit(2);
     }

@@ -9,6 +9,7 @@
 //!     compare records DIR...               compare run records made earlier
 
 const std = @import("std");
+const cli_args = @import("args");
 const router = @import("router");
 const record = @import("record");
 const load = @import("load.zig");
@@ -50,6 +51,12 @@ fn fail(comptime fmt: []const u8, args: anytype) noreturn {
     std.process.exit(1);
 }
 
+/// An argument compare does not take: the reason, the usage, exit 2.
+fn unknown(io: std.Io, a: []const u8) noreturn {
+    std.log.err("compare: unknown argument '{s}'", .{a});
+    usageExit(io);
+}
+
 fn usageExit(io: std.Io) noreturn {
     var buf: [2048]u8 = undefined;
     var stderr = std.Io.File.stderr().writerStreaming(io, &buf);
@@ -72,7 +79,13 @@ pub fn main(init: std.process.Init) !void {
     if (std.mem.eql(u8, args[1], "records")) {
         var given: std.ArrayList([]const u8) = .empty;
         for (args[2..]) |a| {
-            if (std.mem.cutPrefix(u8, a, "--page=")) |v| page_path = v else try given.append(arena, a);
+            switch (cli_args.parse(a)) {
+                .flag => |f| if (std.mem.eql(u8, f.key, "page")) {
+                    page_path = f.val;
+                } else unknown(io, a),
+                .bare => unknown(io, a),
+                .positional => |d| try given.append(arena, d),
+            }
         }
         dirs = given.items;
         if (dirs.len == 0) usageExit(io);
@@ -81,24 +94,25 @@ pub fn main(init: std.process.Init) !void {
         var drop: std.ArrayList([]const u8) = .empty;
         var models: std.ArrayList(run.Kind) = .empty;
         for (args[3..]) |a| {
-            if (std.mem.cutPrefix(u8, a, "--drop=")) |v| {
+            const k, const v = switch (cli_args.parse(a)) {
+                .flag => |f| .{ f.key, f.val },
+                .bare, .positional => unknown(io, a),
+            };
+            if (std.mem.eql(u8, k, "drop")) {
                 try drop.append(arena, v);
-            } else if (std.mem.cutPrefix(u8, a, "--pos-label=")) |v| {
+            } else if (std.mem.eql(u8, k, "pos-label")) {
                 opt.pos_label = v;
-            } else if (std.mem.cutPrefix(u8, a, "--runs=")) |v| {
+            } else if (std.mem.eql(u8, k, "runs")) {
                 opt.runs = v;
-            } else if (std.mem.cutPrefix(u8, a, "--page=")) |v| {
+            } else if (std.mem.eql(u8, k, "page")) {
                 page_path = v;
-            } else if (std.mem.cutPrefix(u8, a, "--fold-seeds=")) |v| {
+            } else if (std.mem.eql(u8, k, "fold-seeds")) {
                 opt.fold_seeds = std.fmt.parseInt(u32, v, 10) catch 0;
                 if (opt.fold_seeds == 0 or opt.fold_seeds > 100) fail("--fold-seeds={s}: a whole number from 1 to 100", .{v});
-            } else if (std.mem.cutPrefix(u8, a, "--models=")) |v| {
+            } else if (std.mem.eql(u8, k, "models")) {
                 var it = std.mem.splitScalar(u8, v, ',');
                 while (it.next()) |name| try models.append(arena, run.Kind.parse(name) orelse fail("--models: no model '{s}' (gbdt, forest, linear, network)", .{name}));
-            } else {
-                std.log.err("compare: unknown argument '{s}'", .{a});
-                usageExit(io);
-            }
+            } else unknown(io, a);
         }
         opt.drop = drop.items;
         if (models.items.len != 0) opt.models = models.items;

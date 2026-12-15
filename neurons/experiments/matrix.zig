@@ -14,7 +14,7 @@
 //! Then, per option, the problems it helps and hurts, and per problem the
 //! best option.
 //!
-//!   zig build experiments && zig-out/bin/gradients matrix
+//!   zig build neurons-experiments && zig-out/bin/gradients matrix
 //!
 //! The problems and the baseline are gradients' (gradient_problems.zig) (patience pinned at
 //! 20, as the recorded table was measured; the default is now 50).

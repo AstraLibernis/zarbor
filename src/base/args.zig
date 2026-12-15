@@ -23,6 +23,12 @@ pub fn parse(arg: []const u8) Arg {
     return .{ .flag = .{ .key = body[0..eq], .val = body[eq + 1 ..] } };
 }
 
+/// An option without its dashes (`--runs=DIR` -> `runs=DIR`, `--dry` -> `dry`), for a program
+/// that matches whole `key=value` words; null for a positional (which then is not an option).
+pub fn option(arg: []const u8) ?[]const u8 {
+    return if (std.mem.startsWith(u8, arg, "--")) arg[2..] else null;
+}
+
 /// The arguments of the process.
 pub const Iterator = struct {
     inner: std.process.Args.Iterator,
@@ -71,6 +77,13 @@ test "the syntax" {
     try e(Arg{ .bare = "dry" }, parse("--dry"));
     try e(Arg{ .positional = "-" }, parse("-"));
     try e(Arg{ .positional = "x=1" }, parse("x=1"));
+}
+
+test "an option without its dashes" {
+    try std.testing.expectEqualStrings("runs=DIR", option("--runs=DIR").?);
+    try std.testing.expectEqualStrings("dry", option("--dry").?);
+    try std.testing.expect(option("runs=DIR") == null);
+    try std.testing.expect(option("dry") == null);
 }
 
 test "a slice of arguments" {

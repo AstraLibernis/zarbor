@@ -19,7 +19,7 @@
 //! channels, on one CPU thread and on the card: stacked as depth, the
 //! network computes all three layers to use one.
 //!
-//!   zig build timestack && zig-out/bin/timestack [dry]
+//!   zig build neurons-timestack && zig-out/bin/timestack [--dry]
 
 const std = @import("std");
 const zn = @import("zneuro");
@@ -71,8 +71,8 @@ pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(arena);
     var dry = false;
     for (args[1..]) |a| {
-        if (std.mem.eql(u8, a, "dry")) dry = true else {
-            try out.print("usage: timestack [dry]\n", .{});
+        if (std.mem.eql(u8, a, "--dry")) dry = true else {
+            try out.print("usage: timestack [--dry]\n", .{});
             try out.flush();
             std.process.exit(2);
         }

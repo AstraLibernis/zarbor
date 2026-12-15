@@ -18,7 +18,7 @@
 //! windows, against a flat board of the same 512 cells. Random volumes
 //! and per-cell targets (speed does not depend on the data).
 //!
-//!   zig build blockspeed -Doptimize=ReleaseFast && zig-out/bin/blockspeed [fill | profile | volume]
+//!   zig build neurons-blockspeed -Doptimize=ReleaseFast && zig-out/bin/blockspeed [fill | profile | volume]
 
 const std = @import("std");
 const zn = @import("zneuro");

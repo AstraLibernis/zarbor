@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! Every experiment's own tests in one binary (`zig build test`); importing
+//! Every experiment's own tests in one binary (`zig build neurons-test`); importing
 //! a file also checks that it still compiles against the library.
 
 test {

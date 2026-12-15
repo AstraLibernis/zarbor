@@ -20,7 +20,7 @@
 //! of docs/view/volumes.html: these results, one learned 5x5x5 map per
 //! rule slice by slice, and volshape's stack results).
 //!
-//!   zig build volwindow && zig-out/bin/volwindow [dry]
+//!   zig build neurons-volwindow && zig-out/bin/volwindow [--dry]
 
 const std = @import("std");
 const zn = @import("zneuro");
@@ -90,8 +90,8 @@ pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(arena);
     var dry = false;
     for (args[1..]) |a| {
-        if (std.mem.eql(u8, a, "dry")) dry = true else {
-            try out.print("usage: volwindow [dry]\n", .{});
+        if (std.mem.eql(u8, a, "--dry")) dry = true else {
+            try out.print("usage: volwindow [--dry]\n", .{});
             try out.flush();
             std.process.exit(2);
         }

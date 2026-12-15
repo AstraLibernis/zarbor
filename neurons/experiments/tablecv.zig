@@ -14,13 +14,14 @@
 //! training method are the library's defaults (two walls of 64, a tenth of
 //! the training rows held back for early stopping), from three starts.
 //!
-//!   zig build tablecv && zig-out/bin/tablecv TABLE.csv LABEL [dry] [runs=DIR|off]
+//!   zig build neurons-tablecv && zig-out/bin/tablecv TABLE.csv LABEL [--dry] [--runs=DIR|off]
 //!
 //! Each setup and start leaves a run record (zarbor's docs/runs.md) in ./runs or DIR: every
 //! row out of fold, SHAP and permutation importance per table column, first-layer weights.
 
 const std = @import("std");
 const zn = @import("zneuro");
+const cli_args = @import("args");
 const build_options = @import("build_options");
 const tb = zn.table;
 const history = @import("history.zig");
@@ -60,7 +61,12 @@ pub fn main(init: std.process.Init) !void {
     // After each record: where it is wrong (src/base/errmap.zig), one line and errors.csv.
     var errors_on = true;
     var bad = args.len < 3;
-    if (!bad) for (args[3..]) |a| {
+    if (!bad) for (args[3..]) |raw| {
+        // --key=value and --flag (base args); the words below are the option without its dashes.
+        const a = cli_args.option(raw) orelse {
+            bad = true;
+            continue;
+        };
         if (std.mem.eql(u8, a, "dry")) {
             dry = true;
         } else if (std.mem.startsWith(u8, a, "runs=")) {
@@ -88,10 +94,10 @@ pub fn main(init: std.process.Init) !void {
     };
     if (bad) {
         try out.print(
-            \\usage: tablecv TABLE.csv LABEL [dry] [runs=DIR|off] [fold_seed=N] [drop=COLUMN]...
-            \\         [errors=off]   (after each record: where it is wrong, one line + errors.csv)
-            \\         [bins=N] [fourier=N]   (either: one setup, text columns over 255 values left
-            \\                                 out, numbers also in N bins, F Fourier bands)
+            \\usage: tablecv TABLE.csv LABEL [--dry] [--runs=DIR|off] [--fold_seed=N] [--drop=COLUMN]...
+            \\         [--errors=off]   (after each record: where it is wrong, one line + errors.csv)
+            \\         [--bins=N] [--fourier=N]   (either: one setup, text columns over 255 values left
+            \\                                   out, numbers also in N bins, F Fourier bands)
             \\
         , .{});
         try out.flush();

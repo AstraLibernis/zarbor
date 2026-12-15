@@ -312,22 +312,22 @@ fn step(b: *std.Build, prefix: []const u8, name: []const u8, desc: []const u8) *
 
 /// The measuring tools in neurons/experiments/, one executable each.
 const experiments = [_]struct { name: []const u8, what: []const u8, args: []const u8 }{
-    .{ .name = "allchallenges", .what = "every challenge through the runner", .args = "[cpu]" },
-    .{ .name = "gradients", .what = "each knob swept against every challenge; matrix; combined settings", .args = "[KNOB | matrix | combo [dry]]" },
-    .{ .name = "shapeproof", .what = "do patch shapes help?", .args = "[dropout] [dry]" },
-    .{ .name = "hubgroups", .what = "a learned hub over chosen groups of rows (key=COLUMN[/STOP]): what does it find? Each record also says where it is wrong", .args = "TABLE.csv LABEL runs=DIR [key=COLUMN[/STOP]]... [arch=...] [fold_seed=N] [drop=COLUMN]... [dry]" },
-    .{ .name = "shapes", .what = "network shapes on a raw table, each with a run record: does shape change what it relies on?", .args = "TABLE.csv LABEL runs=DIR [dry]" },
-    .{ .name = "blocksweep", .what = "block size and batch sweeps", .args = "[size|batch] [plain|cpu]" },
+    .{ .name = "allchallenges", .what = "every challenge through the runner", .args = "[--cpu]" },
+    .{ .name = "gradients", .what = "each knob swept against every challenge; matrix; combined settings", .args = "[KNOB | matrix | combo [--dry]]" },
+    .{ .name = "shapeproof", .what = "do patch shapes help?", .args = "[--dropout] [--dry]" },
+    .{ .name = "hubgroups", .what = "a learned hub over chosen groups of rows (key=COLUMN[/STOP]): what does it find? Each record also says where it is wrong", .args = "TABLE.csv LABEL --runs=DIR [--key=COLUMN[/STOP]]... [--arch=...] [--fold_seed=N] [--drop=COLUMN]... [--dry]" },
+    .{ .name = "shapes", .what = "network shapes on a raw table, each with a run record: does shape change what it relies on?", .args = "TABLE.csv LABEL --runs=DIR [--dry]" },
+    .{ .name = "blocksweep", .what = "block size and batch sweeps", .args = "[size|batch] [--plain|--cpu]" },
     .{ .name = "blockspeed", .what = "time per step of blocks: one thread, the pool, the card; volumes", .args = "[fill | profile | volume]" },
-    .{ .name = "selfplay", .what = "self-play rounds on tic-tac-toe, graded by the oracle", .args = "[window N] [games N] [explore F] [lambda F] [seeds N] [ratchet] [dry]" },
+    .{ .name = "selfplay", .what = "self-play rounds on tic-tac-toe, graded by the oracle", .args = "[--window=N] [--games=N] [--explore=F] [--lambda=F] [--seeds=N] [--ratchet] [--dry]" },
     .{ .name = "placecost", .what = "a learned cost model for placement", .args = "collect N | repeat N | fit" },
-    .{ .name = "volshape", .what = "does the shape of a stack of boards matter? (3D Life)", .args = "[focus | transfer] [dry]" },
-    .{ .name = "volwindow", .what = "which 3D window learns which 3D rule; data for docs/view/volumes.html", .args = "[dry]" },
-    .{ .name = "volhub", .what = "does a hub help? local cube, cube + hub, two blocks + hubs, a wall on rules that need the whole volume", .args = "[dry]" },
-    .{ .name = "timestack", .what = "time as the third axis: the next board from the last three, as depth or as channels", .args = "[dry]" },
-    .{ .name = "tablecv", .what = "a network on a raw table (text, empty fields), scored on the five parts zarbor's cv uses, with its own-rows score beside; each record also says where it is wrong", .args = "TABLE.csv LABEL [fold_seed=N] [drop=COLUMN]... [bins=N] [fourier=N] [errors=off] [dry]" },
-    .{ .name = "lifewalk", .what = "data for the Life walkthrough page (docs/view/lifewalk.html)", .args = "[DETECTORS [DECAY [SEED]]]" },
-    .{ .name = "patchview", .what = "data for the patch page (docs/view/patches.html)", .args = "[BOARDS] [dry]" },
+    .{ .name = "volshape", .what = "does the shape of a stack of boards matter? (3D Life)", .args = "[focus | transfer] [--dry]" },
+    .{ .name = "volwindow", .what = "which 3D window learns which 3D rule; data for docs/view/volumes.html", .args = "[--dry]" },
+    .{ .name = "volhub", .what = "does a hub help? local cube, cube + hub, two blocks + hubs, a wall on rules that need the whole volume", .args = "[--dry]" },
+    .{ .name = "timestack", .what = "time as the third axis: the next board from the last three, as depth or as channels", .args = "[--dry]" },
+    .{ .name = "tablecv", .what = "a network on a raw table (text, empty fields), scored on the five parts zarbor's cv uses, with its own-rows score beside; each record also says where it is wrong", .args = "TABLE.csv LABEL [--fold_seed=N] [--drop=COLUMN]... [--bins=N] [--fourier=N] [--errors=off] [--dry]" },
+    .{ .name = "lifewalk", .what = "data for the Life walkthrough page (docs/view/lifewalk.html)", .args = "[--detectors=N] [--decay=F] [--seed=N]" },
+    .{ .name = "patchview", .what = "data for the patch page (docs/view/patches.html)", .args = "[--boards=N] [--dry]" },
     .{ .name = "goebel", .what = "the Goebel strip packing from scored parts", .args = "[OUT.csv | formula OUT.csv]" },
 };
 
@@ -380,7 +380,9 @@ fn neurons(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.O
     // `zig build neurons-NAME` builds one; `zig build neurons-experiments` all.
     const all_experiments = step(b, "neurons", "experiments", "Build every neurons experiment without running any (zig-out/bin)");
     for (experiments) |e| {
-        const tool = b.addExecutable(.{ .name = e.name, .root_module = b.createModule(.{ .root_source_file = b.path(b.fmt("{s}/experiments/{s}.zig", .{ dir, e.name })), .target = target, .optimize = .ReleaseFast, .imports = exp_imports }) });
+        const tool_mod = b.createModule(.{ .root_source_file = b.path(b.fmt("{s}/experiments/{s}.zig", .{ dir, e.name })), .target = target, .optimize = .ReleaseFast, .imports = exp_imports });
+        withBase(b, tool_mod, target, .ReleaseFast, false); // args: the family's one argument syntax
+        const tool = b.addExecutable(.{ .name = e.name, .root_module = tool_mod });
         const install = b.addInstallArtifact(tool, .{});
         step(b, "neurons", e.name, b.fmt("Build: {s} (run zig-out/bin/{s} {s})", .{ e.what, e.name, e.args })).dependOn(&install.step);
         all_experiments.dependOn(&install.step);
@@ -392,11 +394,13 @@ fn neurons(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.O
     useLocalLayers(b, tests);
     const test_step = step(b, "neurons", "test", "Run neurons' unit tests (library and experiments)");
     test_step.dependOn(&tests.step);
-    const exp_tests = b.addTest(.{ .root_module = b.createModule(.{ .root_source_file = b.path(b.fmt("{s}/experiments/tests.zig", .{dir})), .target = target, .optimize = optimize, .imports = &.{
+    const exp_tests_mod = b.createModule(.{ .root_source_file = b.path(b.fmt("{s}/experiments/tests.zig", .{dir})), .target = target, .optimize = optimize, .imports = &.{
         .{ .name = "zneuro", .module = mod },
         .{ .name = "build_options", .module = options.createModule() },
         .{ .name = "router", .module = router_mod },
-    } }) });
+    } });
+    withBase(b, exp_tests_mod, target, optimize, false); // args, as the experiments use it
+    const exp_tests = b.addTest(.{ .root_module = exp_tests_mod });
     test_step.dependOn(&b.addRunArtifact(exp_tests).step);
     test_all.dependOn(test_step);
     step(b, "neurons", "mutate", "Mutation check: zig build neurons-mutate -- <file> <old> <new> <label> (paths below neurons/)").dependOn(mutateRun(b, target, optimize, "neurons-test", 150, dir));

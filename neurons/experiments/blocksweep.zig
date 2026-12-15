@@ -19,7 +19,7 @@
 //! `plain` turns populations off (every run alone, the card as one more
 //! worker); `cpu` leaves the card out. Both are for timing the runner.
 //!
-//!   zig build blocksweep -Doptimize=ReleaseFast && zig-out/bin/blocksweep [size|batch] [plain|cpu]
+//!   zig build neurons-blocksweep -Doptimize=ReleaseFast && zig-out/bin/blocksweep [size|batch] [--plain|--cpu]
 
 const std = @import("std");
 const zn = @import("zneuro");
@@ -107,9 +107,9 @@ pub fn main(init: std.process.Init) !void {
     var plain = false;
     var no_card = false;
     for (args[1..]) |arg| {
-        if (std.mem.eql(u8, arg, "plain")) {
+        if (std.mem.eql(u8, arg, "--plain")) {
             plain = true;
-        } else if (std.mem.eql(u8, arg, "cpu")) {
+        } else if (std.mem.eql(u8, arg, "--cpu")) {
             no_card = true;
         } else only = std.meta.stringToEnum(Part, arg) orelse return error.UnknownArgument;
     }

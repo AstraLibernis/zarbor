@@ -80,12 +80,12 @@ pub fn calls(arena: Allocator, bin: []const u8, opt: Options) ![]Call {
                 try std.Io.Dir.path.join(arena, &.{ bin, "tablecv" }),
                 opt.table,
                 opt.answer,
-                try arena.print("runs={s}", .{opt.runs}),
-                "bins=0",
-                "fourier=0",
-                try arena.print("fold_seed={d}", .{seed}),
+                try arena.print("--runs={s}", .{opt.runs}),
+                "--bins=0",
+                "--fourier=0",
+                try arena.print("--fold_seed={d}", .{seed}),
             });
-            for (opt.drop) |d| try argv.append(arena, try arena.print("drop={s}", .{d}));
+            for (opt.drop) |d| try argv.append(arena, try arena.print("--drop={s}", .{d}));
             try out.append(arena, .{ .kind = kind, .argv = argv.items, .log = try arena.print("{s}/network-seed{d}.log", .{ opt.runs, seed }) });
         },
     };
@@ -134,7 +134,7 @@ test "the calls: trees take the fold seeds as repeats, the network one call per 
     const want_trees = [_][]const u8{ "/bin-dir/zarbor", "cv", "t.csv", "--label=y", "--algo=random_forest", "--eval_metric=accuracy", "--fold-seed=1", "--repeats=2", "--runs=out", "--pos-label=yes", "--drop=id" };
     try std.testing.expectEqual(want_trees.len, list[0].argv.len);
     for (want_trees, list[0].argv) |w, a| try std.testing.expectEqualStrings(w, a);
-    const want_net = [_][]const u8{ "/bin-dir/tablecv", "t.csv", "y", "runs=out", "bins=0", "fourier=0", "fold_seed=2", "drop=id" };
+    const want_net = [_][]const u8{ "/bin-dir/tablecv", "t.csv", "y", "--runs=out", "--bins=0", "--fourier=0", "--fold_seed=2", "--drop=id" };
     try std.testing.expectEqual(want_net.len, list[2].argv.len);
     for (want_net, list[2].argv) |w, a| try std.testing.expectEqualStrings(w, a);
     try std.testing.expectEqualStrings("out/forest.log", list[0].log);

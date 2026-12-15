@@ -25,7 +25,7 @@
 //! start and data order. Paired comparisons count, per (rule, boards,
 //! seed), which of two networks did better, with a sign test.
 //!
-//!   zig build shapeproof -Doptimize=ReleaseFast && zig-out/bin/shapeproof [dropout] [dry]
+//!   zig build neurons-shapeproof -Doptimize=ReleaseFast && zig-out/bin/shapeproof [--dropout] [--dry]
 
 const std = @import("std");
 const zn = @import("zneuro");
@@ -177,8 +177,8 @@ pub fn main(init: std.process.Init) !void {
     var mode = shape_mode;
     var dry = false;
     for (args[1..]) |a| {
-        if (std.mem.eql(u8, a, "dropout")) mode = dropout_mode else if (std.mem.eql(u8, a, "dry")) dry = true else {
-            try out.print("usage: shapeproof [dropout] [dry]\n", .{});
+        if (std.mem.eql(u8, a, "--dropout")) mode = dropout_mode else if (std.mem.eql(u8, a, "--dry")) dry = true else {
+            try out.print("usage: shapeproof [--dropout] [--dry]\n", .{});
             return out.flush();
         }
     }

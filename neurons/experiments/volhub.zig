@@ -18,7 +18,7 @@
 //! Score: share of test cells right, next to two easy answers: "dead
 //! everywhere" and "unchanged" (each cell keeps its state).
 //!
-//!   zig build volhub && zig-out/bin/volhub [dry]
+//!   zig build neurons-volhub && zig-out/bin/volhub [--dry]
 
 const std = @import("std");
 const zn = @import("zneuro");
@@ -76,8 +76,8 @@ pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(arena);
     var dry = false;
     for (args[1..]) |a| {
-        if (std.mem.eql(u8, a, "dry")) dry = true else {
-            try out.print("usage: volhub [dry]\n", .{});
+        if (std.mem.eql(u8, a, "--dry")) dry = true else {
+            try out.print("usage: volhub [--dry]\n", .{});
             try out.flush();
             std.process.exit(2);
         }

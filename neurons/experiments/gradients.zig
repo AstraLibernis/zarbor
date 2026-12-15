@@ -9,11 +9,11 @@
 //! bold; then each problem's best value of every knob. Runs go through
 //! `challenges.runMany` (zneuro.runner: CPU threads and the card).
 //!
-//!   zig build experiments, then:
+//!   zig build neurons-experiments, then:
 //!   zig-out/bin/gradients [KNOB]        one knob (part of its name) or all
 //!   zig-out/bin/gradients matrix        every option against the baseline,
 //!                                       marked better / worse (matrix.zig)
-//!   zig-out/bin/gradients combo [dry]   speed x accuracy, settings combined,
+//!   zig-out/bin/gradients combo [--dry]   speed x accuracy, settings combined,
 //!                                       saved to docs/history (combo.zig)
 
 const std = @import("std");
@@ -143,7 +143,7 @@ pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(arena);
     const only: ?[]const u8 = if (args.len > 1) args[1] else null;
     if (only) |o| if (std.mem.eql(u8, o, "combo")) {
-        if (args.len > 3 or (args.len == 3 and !std.mem.eql(u8, args[2], "dry"))) return usage(out);
+        if (args.len > 3 or (args.len == 3 and !std.mem.eql(u8, args[2], "--dry"))) return usage(out);
         return combo.run(init, out, args.len == 3);
     };
     if (only) |o| if (std.mem.eql(u8, o, "matrix")) {
@@ -248,7 +248,7 @@ pub fn main(init: std.process.Init) !void {
 /// Prints how to run it and exits with status 2 (an unknown argument, or a
 /// KNOB that names no knob).
 fn usage(out: *std.Io.Writer) !void {
-    try out.print("usage: gradients [KNOB | matrix | combo [dry]]\nKNOB: part of a knob's name, one of:", .{});
+    try out.print("usage: gradients [KNOB | matrix | combo [--dry]]\nKNOB: part of a knob's name, one of:", .{});
     for (knobs) |k| try out.print(" \"{s}\"", .{k.name});
     try out.print("\n", .{});
     try out.flush();

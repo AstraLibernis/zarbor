@@ -32,10 +32,11 @@
 //! is the single run recorded before 2026-11-29), and the summary gives
 //! the spread of the best product over them.
 //!
-//!   zig build selfplay && zig-out/bin/selfplay [window N] [games N] [explore F] [lambda F] [seeds N] [ratchet] [dry]
+//!   zig build neurons-selfplay && zig-out/bin/selfplay [--window=N] [--games=N] [--explore=F] [--lambda=F] [--seeds=N] [--ratchet] [--dry]
 
 const std = @import("std");
 const zn = @import("zneuro");
+const cli_args = @import("args");
 const ck = zn.checkable;
 const history = @import("history.zig");
 
@@ -221,18 +222,18 @@ pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(arena);
     var ai: usize = 1;
     while (ai < args.len) : (ai += 1) {
-        const a = args[ai];
-        if (std.mem.eql(u8, a, "dry")) {
-            dry = true;
-            continue;
-        }
-        if (std.mem.eql(u8, a, "ratchet")) {
-            cfg.ratchet = true;
-            continue;
-        }
-        if (ai + 1 >= args.len) return usage(out);
-        const v = args[ai + 1];
-        ai += 1;
+        const a, const v = switch (cli_args.parse(args[ai])) {
+            .bare => |k| {
+                if (std.mem.eql(u8, k, "dry")) {
+                    dry = true;
+                } else if (std.mem.eql(u8, k, "ratchet")) {
+                    cfg.ratchet = true;
+                } else return usage(out);
+                continue;
+            },
+            .flag => |f| .{ f.key, f.val },
+            .positional => return usage(out),
+        };
         if (std.mem.eql(u8, a, "seeds")) cfg.seeds = try std.fmt.parseInt(usize, v, 10) else if (std.mem.eql(u8, a, "window")) cfg.window = try std.fmt.parseInt(usize, v, 10) else if (std.mem.eql(u8, a, "games")) cfg.games = try std.fmt.parseInt(usize, v, 10) else if (std.mem.eql(u8, a, "explore")) cfg.explore = try std.fmt.parseFloat(f32, v) else if (std.mem.eql(u8, a, "lambda")) cfg.lambda = try std.fmt.parseFloat(f32, v) else return usage(out);
     }
     if (cfg.seeds == 0 or cfg.window == 0 or cfg.games == 0 or !(cfg.explore >= 0 and cfg.explore <= 1) or !(cfg.lambda >= 0 and cfg.lambda <= 1)) return usage(out);
@@ -390,7 +391,7 @@ fn runSeed(gpa: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, out: *s
 }
 
 fn usage(out: *std.Io.Writer) !void {
-    try out.print("usage: selfplay [window N] [games N] [explore F] [lambda F] [seeds N] [ratchet] [dry]\n", .{});
+    try out.print("usage: selfplay [--window=N] [--games=N] [--explore=F] [--lambda=F] [--seeds=N] [--ratchet] [--dry]\n", .{});
     try out.flush();
     std.process.exit(2);
 }

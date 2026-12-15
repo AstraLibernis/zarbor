@@ -29,7 +29,7 @@
 //! sheet, a single 1x16x32 board), played unchanged on others
 //! (Trained.regrid): 4x4x4, 8x8x8, 16x16x16 and the 4x8x16 box.
 //!
-//!   zig build volshape && zig-out/bin/volshape [focus | transfer] [dry]
+//!   zig build neurons-volshape && zig-out/bin/volshape [focus | transfer] [--dry]
 
 const std = @import("std");
 const zn = @import("zneuro");
@@ -80,14 +80,14 @@ pub fn main(init: std.process.Init) !void {
     var transfer = false;
     var focus = false;
     for (args[1..]) |a| {
-        if (std.mem.eql(u8, a, "dry")) {
+        if (std.mem.eql(u8, a, "--dry")) {
             dry = true;
         } else if (std.mem.eql(u8, a, "transfer")) {
             transfer = true;
         } else if (std.mem.eql(u8, a, "focus")) {
             focus = true;
         } else {
-            try out.print("usage: volshape [focus | transfer] [dry]\n", .{});
+            try out.print("usage: volshape [focus | transfer] [--dry]\n", .{});
             try out.flush();
             std.process.exit(2);
         }

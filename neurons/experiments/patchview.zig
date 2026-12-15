@@ -20,7 +20,7 @@
 //!
 //! Writes docs/view/patches.json.
 //!
-//!   zig build patchview && zig-out/bin/patchview [BOARDS] [dry]
+//!   zig build neurons-patchview && zig-out/bin/patchview [--boards=N] [--dry]
 
 const std = @import("std");
 const zn = @import("zneuro");
@@ -89,12 +89,15 @@ pub fn main(init: std.process.Init) !void {
     var boards: usize = 50;
     var dry = false;
     for (args[1..]) |a| {
-        if (std.mem.eql(u8, a, "dry")) {
+        if (std.mem.eql(u8, a, "--dry")) {
             dry = true;
-        } else boards = std.fmt.parseInt(usize, a, 10) catch {
-            try log.print("usage: patchview [BOARDS] [dry]\n", .{});
-            return log.flush();
-        };
+        } else {
+            const n: ?usize = if (std.mem.cutPrefix(u8, a, "--boards=")) |v| std.fmt.parseInt(usize, v, 10) catch null else null;
+            boards = n orelse {
+                try log.print("usage: patchview [--boards=N] [--dry]\n", .{});
+                return log.flush();
+            };
+        }
     }
     if (boards == 0) {
         try log.print("patchview: BOARDS must be at least 1\n", .{});

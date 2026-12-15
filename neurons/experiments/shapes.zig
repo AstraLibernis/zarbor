@@ -13,10 +13,11 @@
 //! grids need neighbours, which a table row does not have: one block shape over the inputs laid
 //! out in a line is the control.
 //!
-//!   zig build shapes && zig-out/bin/shapes TABLE.csv LABEL runs=DIR [dry]
+//!   zig build neurons-shapes && zig-out/bin/shapes TABLE.csv LABEL --runs=DIR [--dry]
 
 const std = @import("std");
 const zn = @import("zneuro");
+const cli_args = @import("args");
 const build_options = @import("build_options");
 const history = @import("history.zig");
 const tablecv = zn.table_cv; // the harness (src/table/table_cv.zig)
@@ -59,7 +60,12 @@ pub fn main(init: std.process.Init) !void {
     var dry = false;
     var runs: ?[]const u8 = null;
     var bad = args.len < 4;
-    if (!bad) for (args[3..]) |a| {
+    if (!bad) for (args[3..]) |raw| {
+        // --key=value and --flag (base args); the words below are the option without its dashes.
+        const a = cli_args.option(raw) orelse {
+            bad = true;
+            continue;
+        };
         if (std.mem.eql(u8, a, "dry")) {
             dry = true;
         } else if (std.mem.startsWith(u8, a, "runs=")) {
@@ -67,7 +73,7 @@ pub fn main(init: std.process.Init) !void {
         } else bad = true;
     };
     if (bad or runs == null) {
-        try out.print("usage: shapes TABLE.csv LABEL runs=DIR [dry]\n", .{});
+        try out.print("usage: shapes TABLE.csv LABEL --runs=DIR [--dry]\n", .{});
         try out.flush();
         std.process.exit(2);
     }
