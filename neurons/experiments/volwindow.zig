@@ -29,7 +29,7 @@ const spec = zn.spec;
 const Recipe = zn.recipe.Recipe;
 const history = @import("history.zig");
 const json = @import("json.zig");
-const vs = @import("volshape.zig");
+const vs = @import("vol_setup.zig"); // volshape's training setup
 
 const header = "date\tcommit\tdirty\trule\tbudget_cells\twindow\tcovers\truns\tcells_right\tcells_sd\twhole\n";
 const history_path = "docs/history/volwindow.tsv";

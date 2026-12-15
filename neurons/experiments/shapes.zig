@@ -19,7 +19,7 @@ const std = @import("std");
 const zn = @import("zneuro");
 const build_options = @import("build_options");
 const history = @import("history.zig");
-const tablecv = @import("tablecv.zig");
+const tablecv = zn.table_cv; // the harness (src/table_cv.zig)
 const tb = zn.table;
 
 const header = "date\tcommit\tdirty\ttable\tshape\tstart\tinputs\tright\tfold_sd\tsecs\n";

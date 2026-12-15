@@ -23,6 +23,8 @@ pub const model = @import("model.zig");
 pub const table = @import("table.zig");
 pub const recipe = @import("recipe.zig");
 pub const runrec = @import("runrec.zig");
+pub const table_cv = @import("table_cv.zig");
+pub const groups = @import("groups.zig");
 pub const challenges = @import("challenges.zig");
 pub const checkable = @import("checkable.zig");
 pub const volumes = @import("volumes.zig");
@@ -38,6 +40,8 @@ pub const runner = @import("runner.zig");
 test {
     _ = errors;
     _ = runrec;
+    _ = table_cv;
+    _ = groups;
     _ = conv;
     _ = runner;
     _ = assemble;

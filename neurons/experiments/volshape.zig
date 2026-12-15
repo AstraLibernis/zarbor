@@ -61,31 +61,12 @@ const full_sweep: Sweep = .{ .stacks = &stacks, .budgets = &.{ 512, 1024, 2048, 
 /// `focus`: the budgets where the full sweep moves from guessing to the
 /// rule (2,048 and 3,072 cells), 20 runs, the stacks that differed there.
 const focus_sweep: Sweep = .{ .stacks = &.{ stacks[0], stacks[2], stacks[3], stacks[5], stacks[7] }, .budgets = &.{ 2048, 3072 }, .runs = 20 };
-pub const steps = 3000;
-pub const cells_per_step = 4096;
-pub const test_cells = 131072;
-
-pub fn cellsOf(v: [3]u32) usize {
-    return @as(usize, v[0]) * v[1] * v[2];
-}
-
-/// One 3x3x3 cube block of 16 then a 1x1 answer per cell, about
-/// `cells_per_step` cells a step, nothing held back (volwindow changes
-/// the window).
-pub fn recipeFor(train_vols: usize, cells: usize, n_steps: usize, run: usize) Recipe {
-    const per_step = @max(1, @min(train_vols, (cells_per_step + cells / 2) / cells));
-    return .{
-        .layers = &.{},
-        .blocks = &.{16},
-        .block_k = 3,
-        .block_solid = .cube,
-        .batch = per_step,
-        .steps = n_steps,
-        .holdout = 0,
-        .seed = 100 + run,
-        .shuffle_seed = 100 + run,
-    };
-}
+const vol_setup = @import("vol_setup.zig");
+pub const steps = vol_setup.steps;
+pub const cells_per_step = vol_setup.cells_per_step;
+pub const test_cells = vol_setup.test_cells;
+pub const cellsOf = vol_setup.cellsOf;
+pub const recipeFor = vol_setup.recipeFor;
 
 pub fn main(init: std.process.Init) !void {
     const gpa = std.heap.smp_allocator;

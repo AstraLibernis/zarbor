@@ -24,11 +24,15 @@ const zn = @import("zneuro");
 const build_options = @import("build_options");
 const tb = zn.table;
 const history = @import("history.zig");
+// The harness lives in the library (src/table_cv.zig); these names keep this file's code as it was.
+const table_cv = zn.table_cv;
+const n_folds = table_cv.n_folds;
+const classNumbers = table_cv.classNumbers;
+const crossValidate = table_cv.crossValidate;
 
 const header = "date\tcommit\tdirty\ttable\trows\tsetup\tstart\tinputs\tright\tfold_sd\tsecs\n";
 const history_path = "docs/history/tablecv.tsv";
 
-pub const n_folds = 5;
 const starts = 3;
 
 const Setup = struct { name: []const u8, max_levels: u32, bins: u32, fourier: u32 = 0 };
@@ -38,135 +42,6 @@ const setups = [_]Setup{
     .{ .name = "without text columns over 255 values", .max_levels = 255, .bins = 0 },
     .{ .name = "without those, numbers also in 8 bins", .max_levels = 255, .bins = 8 },
 };
-
-pub const Score = struct {
-    /// Rows classified right, over every part.
-    right: usize = 0,
-    rows: usize = 0,
-    /// Share right in each part.
-    fold: [n_folds]f64 = @splat(0),
-    /// Inputs the first part's encoding gave.
-    inputs: u32 = 0,
-    /// Each part's network scored on the rows it trained on (its early-stopping tenth
-    /// included): far above `share` means it memorised.
-    train_right: usize = 0,
-    train_rows: usize = 0,
-
-    pub fn share(s: Score) f64 {
-        return @as(f64, @floatFromInt(s.right)) / @as(f64, @floatFromInt(s.rows));
-    }
-
-    pub fn trainShare(s: Score) f64 {
-        return @as(f64, @floatFromInt(s.train_right)) / @as(f64, @floatFromInt(s.train_rows));
-    }
-
-    /// Standard deviation of the parts' shares.
-    pub fn foldSd(s: Score) f64 {
-        var mean: f64 = 0;
-        for (s.fold) |f| mean += f / n_folds;
-        var sq: f64 = 0;
-        for (s.fold) |f| sq += (f - mean) * (f - mean);
-        return @sqrt(sq / n_folds);
-    }
-};
-
-/// Each row's class as a number, the classes in sorted order (zarbor's
-/// numbering, so the parts come out as zarbor's). Caller frees.
-pub fn classNumbers(gpa: std.mem.Allocator, f: *const tb.Frame, label: []const u8) ![]f32 {
-    const rows = try tb.allRows(gpa, f.n_rows);
-    defer gpa.free(rows);
-    // No input columns needed: only the answer.
-    const every = try gpa.alloc([]const u8, f.names.len);
-    defer gpa.free(every);
-    for (every, f.names) |*e, name| e.* = name;
-    var t = try tb.Table.fit(gpa, f, rows, .{ .label = label, .drop = every });
-    defer t.deinit(gpa);
-    const n = t.classes.len;
-    const rank = try gpa.alloc(f32, n);
-    defer gpa.free(rank);
-    for (t.classes, rank) |c, *r| {
-        var below: f32 = 0;
-        for (t.classes) |other| below += @floatFromInt(@intFromBool(std.mem.lessThan(u8, other, c)));
-        r.* = below;
-    }
-    const y = try gpa.alloc(f32, rows.len * n);
-    defer gpa.free(y);
-    try t.targets(gpa, f, rows, y);
-    const out = try gpa.alloc(f32, rows.len);
-    for (out, 0..) |*o, i| o.* = rank[std.mem.findMax(f32, y[i * n ..][0..n])];
-    return out;
-}
-
-/// Trains on four parts and scores the fifth, for each part in turn. With `col`, each part's
-/// network goes into a run record, explained on the part it did not train on against
-/// `background` of its training rows.
-pub fn crossValidate(gpa: std.mem.Allocator, io: std.Io, f: *const tb.Frame, fold: []const u32, opt: tb.Options, recipe: zn.recipe.Recipe, where: zn.recipe.Where, col: ?*zn.runrec.Collector, background: usize) !Score {
-    var score: Score = .{};
-    var train_rows: std.ArrayList(u32) = .empty;
-    defer train_rows.deinit(gpa);
-    var held_rows: std.ArrayList(u32) = .empty;
-    defer held_rows.deinit(gpa);
-    for (0..n_folds) |k| {
-        train_rows.clearRetainingCapacity();
-        held_rows.clearRetainingCapacity();
-        for (fold, 0..) |part, row| try (if (part == k) &held_rows else &train_rows).append(gpa, @intCast(row));
-        var t = try tb.Table.fit(gpa, f, train_rows.items, opt);
-        defer t.deinit(gpa);
-        const w = t.width();
-        const n_out = t.outputs();
-        if (k == 0) score.inputs = w;
-        const x = try gpa.alloc(f32, train_rows.items.len * w);
-        defer gpa.free(x);
-        const y = try gpa.alloc(f32, train_rows.items.len * n_out);
-        defer gpa.free(y);
-        try t.apply(gpa, f, train_rows.items, x);
-        try t.targets(gpa, f, train_rows.items, y);
-        const groups = [_]zn.spec.Group{.{ .start = 0, .len = n_out }};
-        // Blocks on a table with no grid: the inputs in a line (1 x inputs x 1). Its width is
-        // this part's encoding's, so it is set here. A table has no neighbours; this is the
-        // control that shows it (experiments/shapes.zig).
-        var r = recipe;
-        if (r.blocks.len > 0 and r.grid == null) r.grid = .{ .h = 1, .w = w, .c = 1 };
-        var tr = try zn.recipe.train(gpa, io, r, .{ .softmax_groups = &groups }, x, y, w, n_out, train_rows.items.len, where);
-        defer tr.deinit(gpa);
-        {
-            const nt = train_rows.items.len;
-            const pt = try gpa.alloc(f32, nt * n_out);
-            defer gpa.free(pt);
-            try tr.predict(gpa, x, nt, pt);
-            for (0..nt) |i| score.train_right += @intFromBool(std.mem.findMax(f32, pt[i * n_out ..][0..n_out]) == std.mem.findMax(f32, y[i * n_out ..][0..n_out]));
-            score.train_rows += nt;
-        }
-
-        const n_held = held_rows.items.len;
-        const xh = try gpa.alloc(f32, n_held * w);
-        defer gpa.free(xh);
-        const yh = try gpa.alloc(f32, n_held * n_out);
-        defer gpa.free(yh);
-        const pred = try gpa.alloc(f32, n_held * n_out);
-        defer gpa.free(pred);
-        try t.apply(gpa, f, held_rows.items, xh);
-        try t.targets(gpa, f, held_rows.items, yh);
-        try tr.predict(gpa, xh, n_held, pred);
-        var right: usize = 0;
-        for (0..n_held) |i| right += @intFromBool(std.mem.findMax(f32, pred[i * n_out ..][0..n_out]) == std.mem.findMax(f32, yh[i * n_out ..][0..n_out]));
-        score.right += right;
-        score.rows += n_held;
-        score.fold[k] = @as(f64, @floatFromInt(right)) / @as(f64, @floatFromInt(n_held));
-
-        if (col) |c| {
-            // The held part, then background rows: the first training rows in the network's
-            // own (shuffled) order.
-            const n_bg = @min(background, train_rows.items.len);
-            const xr = try gpa.alloc(f32, (n_held + n_bg) * w);
-            defer gpa.free(xr);
-            @memcpy(xr[0 .. n_held * w], xh);
-            for (tr.order[0..n_bg], 0..) |row, i| @memcpy(xr[(n_held + i) * w ..][0..w], x[row * w ..][0..w]);
-            try c.add(.{ .tr = &tr, .t = &t, .x = xr, .y = yh, .rows = held_rows.items, .n_bg = n_bg, .fold = @intCast(k) });
-        }
-    }
-    return score;
-}
 
 pub fn main(init: std.process.Init) !void {
     const gpa = std.heap.smp_allocator;
@@ -316,47 +191,4 @@ pub fn main(init: std.process.Init) !void {
     try history.write(io, history_path, header, old, lines.written());
     try out.print("\nHistory: {s}\n", .{history_path});
     try out.flush();
-}
-
-test "cross-validation on a small table: a rule in a text column is found, parts are scored apart" {
-    const a = std.testing.allocator;
-    const io = std.testing.io;
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    // The answer is yes exactly for colour red; `noise` says nothing; some sizes are empty.
-    var text: std.Io.Writer.Allocating = .init(a);
-    defer text.deinit();
-    try text.writer.writeAll("id,colour,size,noise,answer\n");
-    var prng: std.Random.DefaultPrng = .init(5);
-    const r = prng.random();
-    var first_red = false;
-    for (0..200) |i| {
-        const red = r.boolean();
-        if (i == 0) first_red = red;
-        try text.writer.print("{d},{s},", .{ i, if (red) "red" else if (r.boolean()) "blue" else "green" });
-        if (r.uintLessThan(u8, 5) != 0) try text.writer.print("{d}", .{r.uintLessThan(u8, 50)});
-        try text.writer.print(",{c},{s}\n", .{ @as(u8, 'a') + r.uintLessThan(u8, 6), if (red) "yes" else "no" });
-    }
-    try tmp.dir.writeFile(io, .{ .sub_path = "t.csv", .data = text.written() });
-    const path = try std.Io.Dir.path.join(a, &.{ ".zig-cache", "tmp", &tmp.sub_path, "t.csv" });
-    defer a.free(path);
-
-    var frame = try tb.readFile(a, io, path, null);
-    defer frame.deinit();
-    try std.testing.expectEqual(200, frame.n_rows);
-    const class = try classNumbers(a, &frame, "answer");
-    defer a.free(class);
-    // "no" sorts before "yes".
-    try std.testing.expectEqual(@as(f32, if (first_red) 1 else 0), class[0]);
-    const fold = try tb.folds(a, class, n_folds, 1);
-    defer a.free(fold);
-    var sizes: [n_folds]usize = @splat(0);
-    for (fold) |k| sizes[k] += 1;
-    for (sizes) |n| try std.testing.expectEqual(40, n);
-
-    const s = try crossValidate(a, io, &frame, fold, .{ .label = "answer" }, .{ .steps = 400, .layers = &.{8} }, .{}, null, 0);
-    try std.testing.expectEqual(200, s.rows);
-    try std.testing.expect(s.share() > 0.95);
-    // id, colour (3 values + other), size (value, empty flag), noise (6 + other).
-    try std.testing.expectEqual(1 + 4 + 2 + 7, s.inputs);
 }
