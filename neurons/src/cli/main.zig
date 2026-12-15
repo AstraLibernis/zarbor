@@ -12,19 +12,20 @@
 
 const std = @import("std");
 const zneuro = @import("zneuro");
+const cli_args = @import("args");
 const Pool = zneuro.cpu.Pool;
 
 const usage =
-    \\usage: zneuro train DATA.csv --inputs N [options]   train on any data (see zneuro train)
+    \\usage: zneuro train DATA.csv --inputs=N [options]   train on any data (see zneuro train)
     \\       zneuro predict MODEL DATA.csv                 use a trained model
     \\       zneuro errors RECORD_DIR... [options]         where a model is wrong (zneuro errors)
     \\       zneuro challenge KIND LEVEL [train options]   (zneuro challenge lists the kinds)
     \\                                   a known answer, scored (zneuro challenge for details)
     \\       zneuro info
-    \\       zneuro place [--out FILE]   short trials vs long measurements of CPU and
+    \\       zneuro place [--out=FILE]   short trials vs long measurements of CPU and
     \\                                   card on a grid of shapes; optionally save the trials
-    \\       zneuro bench [--backend ref|cpu|vk] [--threads T] [--inputs I] [--hidden H]
-    \\                    [--depth D] [--outputs O] [--pop P] [--batch B] [--steps S]
+    \\       zneuro bench [--backend=ref|cpu|vk] [--threads=T] [--inputs=I] [--hidden=H]
+    \\                    [--depth=D] [--outputs=O] [--pop=P] [--batch=B] [--steps=S]
     \\
 ;
 
@@ -59,7 +60,14 @@ pub fn main(init: std.process.Init) !void {
         defer d.deinit(init.gpa);
         try out.print("GPU: {s}\n", .{d.name()});
     } else if (std.mem.eql(u8, cmd, "place")) {
-        const path: ?[]const u8 = if (argv.len == 4 and std.mem.eql(u8, argv[2], "--out")) argv[3] else null;
+        var path: ?[]const u8 = null;
+        for (argv[2..]) |a| switch (cli_args.parse(a)) {
+            .flag => |f| if (std.mem.eql(u8, f.key, "out")) {
+                path = f.val;
+            } else return usageExit(out, error.UnknownOption),
+            .bare => |k| return usageExit(out, if (std.mem.eql(u8, k, "out")) cli_args.missingValue(out, k) else error.UnknownOption),
+            .positional => return usageExit(out, error.UnknownOption),
+        };
         try place(init, out, path);
     } else if (std.mem.eql(u8, cmd, "train")) {
         @import("train.zig").train(init, out, argv[2..]) catch |e| return usageExit(out, e);
@@ -70,7 +78,7 @@ pub fn main(init: std.process.Init) !void {
     } else if (std.mem.eql(u8, cmd, "errors")) {
         @import("errors.zig").run(init, out, argv[2..]) catch |e| return usageExit(out, e);
     } else if (std.mem.eql(u8, cmd, "bench")) {
-        const b = parseBench(argv[2..]) catch {
+        const b = parseBench(out, argv[2..]) catch {
             try out.writeAll(usage);
             return usageExit(out, error.Usage);
         };
@@ -155,35 +163,37 @@ fn pad(sh: zneuro.placement.Shape) []const u8 {
     return spaces[0..28 -| used];
 }
 
-fn parseBench(args: []const [:0]const u8) !Bench {
+fn parseBench(out: *std.Io.Writer, args: []const [:0]const u8) !Bench {
     var b: Bench = .{};
-    var i: usize = 0;
-    while (i + 1 < args.len) : (i += 2) {
-        const k = args[i];
-        const v = args[i + 1];
-        if (std.mem.eql(u8, k, "--backend")) {
+    var it: cli_args.SliceIterator = .init(args);
+    while (it.next()) |arg| {
+        const k, const v = switch (arg) {
+            .flag => |f| .{ f.key, f.val },
+            .bare => |k| return cli_args.missingValue(out, k),
+            .positional => return error.UnknownOption,
+        };
+        if (std.mem.eql(u8, k, "backend")) {
             b.backend = std.meta.stringToEnum(@TypeOf(b.backend), v) orelse return error.BadBackend;
-        } else if (std.mem.eql(u8, k, "--threads")) {
+        } else if (std.mem.eql(u8, k, "threads")) {
             b.threads = try std.fmt.parseInt(u32, v, 10);
-        } else if (std.mem.eql(u8, k, "--inputs")) {
+        } else if (std.mem.eql(u8, k, "inputs")) {
             b.inputs = try std.fmt.parseInt(u32, v, 10);
-        } else if (std.mem.eql(u8, k, "--hidden")) {
+        } else if (std.mem.eql(u8, k, "hidden")) {
             b.hidden = try std.fmt.parseInt(u32, v, 10);
-        } else if (std.mem.eql(u8, k, "--depth")) {
+        } else if (std.mem.eql(u8, k, "depth")) {
             b.depth = try std.fmt.parseInt(u32, v, 10);
-        } else if (std.mem.eql(u8, k, "--outputs")) {
+        } else if (std.mem.eql(u8, k, "outputs")) {
             b.outputs = try std.fmt.parseInt(u32, v, 10);
-        } else if (std.mem.eql(u8, k, "--pop")) {
+        } else if (std.mem.eql(u8, k, "pop")) {
             b.pop = try std.fmt.parseInt(usize, v, 10);
-        } else if (std.mem.eql(u8, k, "--batch")) {
+        } else if (std.mem.eql(u8, k, "batch")) {
             b.batch = try std.fmt.parseInt(usize, v, 10);
-        } else if (std.mem.eql(u8, k, "--steps")) {
+        } else if (std.mem.eql(u8, k, "steps")) {
             b.steps = try std.fmt.parseInt(usize, v, 10);
-        } else if (std.mem.eql(u8, k, "--calls")) {
+        } else if (std.mem.eql(u8, k, "calls")) {
             b.calls = try std.fmt.parseInt(usize, v, 10);
         } else return error.UnknownOption;
     }
-    if (i != args.len) return error.MissingValue;
     if (b.depth == 0 or b.pop == 0 or b.batch == 0 or b.calls == 0) return error.BadValue;
     return b;
 }

@@ -7,6 +7,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const zneuro = @import("zneuro");
+const cli_args = @import("args");
 
 pub const Table = struct { values: []f32, rows: usize, cols: usize };
 
@@ -84,112 +85,117 @@ pub fn parseSchedule(v: []const u8) !zneuro.fit.Schedule {
 }
 
 /// The training options shared by `zneuro train` and `zneuro challenge`.
-pub fn parseOptions(arena: Allocator, args: []const [:0]const u8, o: *TrainOpts) !void {
+pub fn parseOptions(arena: Allocator, out: *std.Io.Writer, args: []const [:0]const u8, o: *TrainOpts) !void {
     const r = &o.recipe;
-    var i: usize = 0;
-    while (i < args.len) : (i += 1) {
-        const a = args[i];
-        if (std.mem.eql(u8, a, "--keep-last")) {
-            r.keep_best = false;
-            continue;
-        }
-        if (std.mem.eql(u8, a, "--no-shuffle")) {
-            r.shuffle = false;
-            continue;
-        }
-        if (std.mem.eql(u8, a, "--block-hub")) {
-            r.block_hub = true;
-            continue;
-        }
-        if (std.mem.eql(u8, a, "--no-record")) {
-            o.record.off = true;
-            continue;
-        }
-        if (i + 1 >= args.len) return error.MissingValue;
-        i += 1;
-        const v = args[i];
-        if (std.mem.eql(u8, a, "--inputs")) {
-            o.inputs = try std.fmt.parseInt(u32, v, 10);
-        } else if (std.mem.eql(u8, a, "--layers")) {
-            r.layers = if (std.mem.eql(u8, v, "none")) &.{} else try parseList(arena, v);
-        } else if (std.mem.eql(u8, a, "--blocks")) {
-            r.blocks = try parseList(arena, v);
-        } else if (std.mem.eql(u8, a, "--block-k")) {
-            r.block_k = try std.fmt.parseInt(u32, v, 10);
-        } else if (std.mem.eql(u8, a, "--block-patch")) {
-            r.block_patch = std.meta.stringToEnum(zneuro.spec.Patch, v) orelse return error.BadPatch;
-        } else if (std.mem.eql(u8, a, "--block-solid")) {
-            r.block_solid = std.meta.stringToEnum(zneuro.spec.Solid, v) orelse return error.BadPatch;
-        } else if (std.mem.eql(u8, a, "--grid")) {
-            // HxWxC (a flat board) or DxHxWxC (a volume, D boards deep).
-            var it = std.mem.splitScalar(u8, v, 'x');
-            var g: [4]u32 = undefined;
-            var n: usize = 0;
-            while (it.next()) |part| : (n += 1) {
-                if (n == g.len) return error.BadGrid;
-                g[n] = try std.fmt.parseInt(u32, part, 10);
+    var it: cli_args.SliceIterator = .init(args);
+    while (it.next()) |arg| switch (arg) {
+        .positional => return error.UnknownOption,
+        .bare => |k| {
+            if (std.mem.eql(u8, k, "keep-last")) {
+                r.keep_best = false;
+            } else if (std.mem.eql(u8, k, "no-shuffle")) {
+                r.shuffle = false;
+            } else if (std.mem.eql(u8, k, "block-hub")) {
+                r.block_hub = true;
+            } else if (std.mem.eql(u8, k, "no-record")) {
+                o.record.off = true;
+            } else {
+                // A key that takes a value, typed bare (`--steps 200`): name the spelling.
+                var probe = o.*;
+                const known = setValue(arena, &probe, k, "0") catch true;
+                if (known) return cli_args.missingValue(out, k);
+                return error.UnknownOption;
             }
-            r.grid = switch (n) {
-                3 => .{ .h = g[0], .w = g[1], .c = g[2] },
-                4 => .{ .d = g[0], .h = g[1], .w = g[2], .c = g[3] },
-                else => return error.BadGrid,
-            };
-        } else if (std.mem.eql(u8, a, "--act")) {
-            r.act = std.meta.stringToEnum(zneuro.spec.Activation, v) orelse return error.BadActivation;
-        } else if (std.mem.eql(u8, a, "--loss")) {
-            o.loss = v;
-        } else if (std.mem.eql(u8, a, "--label")) {
-            o.label = v;
-        } else if (std.mem.eql(u8, a, "--drop")) {
-            const more = try arena.alloc([]const u8, o.drop.len + 1);
-            @memcpy(more[0..o.drop.len], o.drop);
-            more[o.drop.len] = v;
-            o.drop = more;
-        } else if (std.mem.eql(u8, a, "--bins")) {
-            o.bins = try std.fmt.parseInt(u32, v, 10);
-        } else if (std.mem.eql(u8, a, "--max-levels")) {
-            o.max_levels = try std.fmt.parseInt(u32, v, 10);
-        } else if (std.mem.eql(u8, a, "--lr")) {
-            r.lr = try std.fmt.parseFloat(f32, v);
-        } else if (std.mem.eql(u8, a, "--batch")) {
-            r.batch = try std.fmt.parseInt(usize, v, 10);
-        } else if (std.mem.eql(u8, a, "--steps")) {
-            r.steps = try std.fmt.parseInt(usize, v, 10);
-        } else if (std.mem.eql(u8, a, "--seed")) {
-            r.seed = try std.fmt.parseInt(u64, v, 10);
-        } else if (std.mem.eql(u8, a, "--holdout")) {
-            r.holdout = try std.fmt.parseFloat(f32, v);
-        } else if (std.mem.eql(u8, a, "--check-every")) {
-            r.check_every = try std.fmt.parseInt(usize, v, 10);
-        } else if (std.mem.eql(u8, a, "--patience")) {
-            r.patience = try std.fmt.parseInt(u8, v, 10);
-        } else if (std.mem.eql(u8, a, "--fourier")) {
-            r.fourier = try std.fmt.parseInt(u32, v, 10);
-            if (r.fourier > zneuro.data.Encoding.max_fourier) return error.TooManyBands;
-        } else if (std.mem.eql(u8, a, "--ensemble")) {
-            r.ensemble = try std.fmt.parseInt(usize, v, 10);
-        } else if (std.mem.eql(u8, a, "--backend")) {
-            o.backend = std.meta.stringToEnum(zneuro.trainer.Backend, v) orelse return error.BadBackend;
-        } else if (std.mem.eql(u8, a, "--out")) {
-            o.out = v;
-        } else if (std.mem.eql(u8, a, "--rows")) {
-            o.rows = try std.fmt.parseInt(usize, v, 10);
-        } else if (std.mem.eql(u8, a, "--optimizer")) {
-            r.optimizer.method = std.meta.stringToEnum(zneuro.spec.Method, v) orelse return error.BadOptimizer;
-        } else if (std.mem.eql(u8, a, "--momentum")) {
-            r.optimizer.momentum = try std.fmt.parseFloat(f32, v);
-        } else if (std.mem.eql(u8, a, "--weight-decay")) {
-            r.optimizer.weight_decay = try std.fmt.parseFloat(f32, v);
-        } else if (std.mem.eql(u8, a, "--dropout")) {
-            r.optimizer.dropout = try std.fmt.parseFloat(f32, v);
-            try r.optimizer.check();
-        } else if (std.mem.eql(u8, a, "--schedule")) {
-            r.schedule = try parseSchedule(v);
-        } else if (std.mem.startsWith(u8, a, "--") and try o.record.take(a[2..], v)) {
-            // a run-record flag (zneuro.runrec)
-        } else return error.UnknownOption;
-    }
+        },
+        .flag => |f| if (!try setValue(arena, o, f.key, f.val)) return error.UnknownOption,
+    };
     if (r.ensemble == 0 or r.holdout < 0 or r.holdout >= 1) return error.BadValue;
+}
+
+/// One `--key=value`; false when `key` is not an option of these commands.
+fn setValue(arena: Allocator, o: *TrainOpts, k: []const u8, v: []const u8) !bool {
+    const r = &o.recipe;
+    if (std.mem.eql(u8, k, "inputs")) {
+        o.inputs = try std.fmt.parseInt(u32, v, 10);
+    } else if (std.mem.eql(u8, k, "layers")) {
+        r.layers = if (std.mem.eql(u8, v, "none")) &.{} else try parseList(arena, v);
+    } else if (std.mem.eql(u8, k, "blocks")) {
+        r.blocks = try parseList(arena, v);
+    } else if (std.mem.eql(u8, k, "block-k")) {
+        r.block_k = try std.fmt.parseInt(u32, v, 10);
+    } else if (std.mem.eql(u8, k, "block-patch")) {
+        r.block_patch = std.meta.stringToEnum(zneuro.spec.Patch, v) orelse return error.BadPatch;
+    } else if (std.mem.eql(u8, k, "block-solid")) {
+        r.block_solid = std.meta.stringToEnum(zneuro.spec.Solid, v) orelse return error.BadPatch;
+    } else if (std.mem.eql(u8, k, "grid")) {
+        // HxWxC (a flat board) or DxHxWxC (a volume, D boards deep).
+        var it = std.mem.splitScalar(u8, v, 'x');
+        var g: [4]u32 = undefined;
+        var n: usize = 0;
+        while (it.next()) |part| : (n += 1) {
+            if (n == g.len) return error.BadGrid;
+            g[n] = try std.fmt.parseInt(u32, part, 10);
+        }
+        r.grid = switch (n) {
+            3 => .{ .h = g[0], .w = g[1], .c = g[2] },
+            4 => .{ .d = g[0], .h = g[1], .w = g[2], .c = g[3] },
+            else => return error.BadGrid,
+        };
+    } else if (std.mem.eql(u8, k, "act")) {
+        r.act = std.meta.stringToEnum(zneuro.spec.Activation, v) orelse return error.BadActivation;
+    } else if (std.mem.eql(u8, k, "loss")) {
+        o.loss = v;
+    } else if (std.mem.eql(u8, k, "label")) {
+        o.label = v;
+    } else if (std.mem.eql(u8, k, "drop")) {
+        const more = try arena.alloc([]const u8, o.drop.len + 1);
+        @memcpy(more[0..o.drop.len], o.drop);
+        more[o.drop.len] = v;
+        o.drop = more;
+    } else if (std.mem.eql(u8, k, "bins")) {
+        o.bins = try std.fmt.parseInt(u32, v, 10);
+    } else if (std.mem.eql(u8, k, "max-levels")) {
+        o.max_levels = try std.fmt.parseInt(u32, v, 10);
+    } else if (std.mem.eql(u8, k, "lr")) {
+        r.lr = try std.fmt.parseFloat(f32, v);
+    } else if (std.mem.eql(u8, k, "batch")) {
+        r.batch = try std.fmt.parseInt(usize, v, 10);
+    } else if (std.mem.eql(u8, k, "steps")) {
+        r.steps = try std.fmt.parseInt(usize, v, 10);
+    } else if (std.mem.eql(u8, k, "seed")) {
+        r.seed = try std.fmt.parseInt(u64, v, 10);
+    } else if (std.mem.eql(u8, k, "holdout")) {
+        r.holdout = try std.fmt.parseFloat(f32, v);
+    } else if (std.mem.eql(u8, k, "check-every")) {
+        r.check_every = try std.fmt.parseInt(usize, v, 10);
+    } else if (std.mem.eql(u8, k, "patience")) {
+        r.patience = try std.fmt.parseInt(u8, v, 10);
+    } else if (std.mem.eql(u8, k, "fourier")) {
+        r.fourier = try std.fmt.parseInt(u32, v, 10);
+        if (r.fourier > zneuro.data.Encoding.max_fourier) return error.TooManyBands;
+    } else if (std.mem.eql(u8, k, "ensemble")) {
+        r.ensemble = try std.fmt.parseInt(usize, v, 10);
+    } else if (std.mem.eql(u8, k, "backend")) {
+        o.backend = std.meta.stringToEnum(zneuro.trainer.Backend, v) orelse return error.BadBackend;
+    } else if (std.mem.eql(u8, k, "out")) {
+        o.out = v;
+    } else if (std.mem.eql(u8, k, "rows")) {
+        o.rows = try std.fmt.parseInt(usize, v, 10);
+    } else if (std.mem.eql(u8, k, "optimizer")) {
+        r.optimizer.method = std.meta.stringToEnum(zneuro.spec.Method, v) orelse return error.BadOptimizer;
+    } else if (std.mem.eql(u8, k, "momentum")) {
+        r.optimizer.momentum = try std.fmt.parseFloat(f32, v);
+    } else if (std.mem.eql(u8, k, "weight-decay")) {
+        r.optimizer.weight_decay = try std.fmt.parseFloat(f32, v);
+    } else if (std.mem.eql(u8, k, "dropout")) {
+        r.optimizer.dropout = try std.fmt.parseFloat(f32, v);
+        try r.optimizer.check();
+    } else if (std.mem.eql(u8, k, "schedule")) {
+        r.schedule = try parseSchedule(v);
+    } else if (try o.record.take(k, v)) {
+        // a run-record flag (zneuro.runrec)
+    } else return false;
+    return true;
 }
 
 /// "16,32,64" (arena-owned).

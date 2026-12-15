@@ -5,7 +5,7 @@
 
 const std = @import("std");
 const zarbor = @import("zarbor");
-const args = @import("args.zig");
+const args = @import("args");
 const data = zarbor.data;
 const Pool = zarbor.zstrata.Pool;
 const metric = zarbor.metric;

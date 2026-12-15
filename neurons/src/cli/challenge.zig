@@ -12,7 +12,7 @@ const Place = shared.Place;
 const printRun = shared.printRun;
 
 pub const challenge_usage =
-    \\usage: zneuro challenge spirals|maze|galaxy|noisy|smooth|life|rule|tictactoe|brackets|connect|parity|sorting|volume|history LEVEL [--rows N] [train options]
+    \\usage: zneuro challenge spirals|maze|galaxy|noisy|smooth|life|rule|tictactoe|brackets|connect|parity|sorting|volume|history LEVEL [--rows=N] [train options]
     \\  a problem with a known answer, trained with the same options as
     \\  `zneuro train` (no DATA, --inputs or --loss) and scored exactly:
     \\  spirals LEVEL arms: share of test points right
@@ -21,26 +21,26 @@ pub const challenge_usage =
     \\  noisy LEVEL x 100 rows with noise, 5 inputs: share of the true function explained
     \\  smooth LEVEL x 1000 clean rows, 4 inputs: share of the variance explained
     \\  life LEVEL x LEVEL board, next generation: cells right, boards entirely right
-    \\       e.g. zneuro challenge life 8 --blocks 16,16 --layers none
+    \\       e.g. zneuro challenge life 8 --blocks=16,16 --layers=none
     \\  rule LEVEL = 0 square (Life), 1 plus, 2 x, 3 star reach 2, 4 wind; 10x10 boards
     \\       100-199: random neighbourhoods in a 5x5 window
     \\  volume LEVEL = 0 3D Life B5/S45 (26 neighbours), 1 faces (6), 2 edges (12),
     \\       3 corners (8); needing the whole volume: 4 births only under 20% alive,
     \\       5 survivors die over 30% alive, 6 flip all when the total is odd;
-    \\       a stack of boards, --grid DxHxWx1 (default 8x8x8x1);
-    \\       e.g. zneuro challenge volume 0 --blocks 16 --block-solid cube --layers none
+    \\       a stack of boards, --grid=DxHxWx1 (default 8x8x8x1);
+    \\       e.g. zneuro challenge volume 0 --blocks=16 --block-solid=cube --layers=none
     \\  history LEVEL = 0 plain Life, 1 Life with memory, 2 Life over space and time:
     \\       the next 8x8 board from the last three, stacked as a volume 3 deep
-    \\       e.g. zneuro challenge history 1 --blocks 16 --block-solid cube --layers none
+    \\       e.g. zneuro challenge history 1 --blocks=16 --block-solid=cube --layers=none
     \\  exact answers, tested on every input where the space allows:
     \\  tictactoe 0: who wins with perfect play (all 5,478 positions); 1: a best move (4,520)
     \\  brackets L: is a string of L brackets balanced (all 2^L strings)
     \\  connect N: are two marked cells joined on an NxN grid; 100+N: how many open regions
     \\  parity N: is the number of ones in N bits odd (all 2^N)
     \\  sorting K: the rank of each of K numbers (every ordering)
-    \\       e.g. zneuro challenge rule 3 --blocks 8,8 --layers none --batch 16
-    \\  --rows N               training rows for the pictures (default 20000; 5000 test rows)
-    \\  e.g. zneuro challenge maze 16 --fourier 6 --layers 128,128,128 --schedule cosine
+    \\       e.g. zneuro challenge rule 3 --blocks=8,8 --layers=none --batch=16
+    \\  --rows=N               training rows for the pictures (default 20000; 5000 test rows)
+    \\  e.g. zneuro challenge maze 16 --fourier=6 --layers=128,128,128 --schedule=cosine
     \\
 ;
 
@@ -58,7 +58,7 @@ pub fn challenge(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]
     const kind = std.meta.stringToEnum(zneuro.challenges.Kind, args[0]) orelse return usage_err(out, error.UnknownChallenge);
     const level = std.fmt.parseInt(u32, args[1], 10) catch |e| return usage_err(out, e);
     var o: TrainOpts = .{};
-    parseOptions(arena, args[2..], &o) catch |e| return usage_err(out, e);
+    parseOptions(arena, out, args[2..], &o) catch |e| return usage_err(out, e);
     var c: zneuro.challenges.Challenge = .{ .kind = kind, .level = level };
     if (o.rows > 0) c.rows = o.rows;
     // volume: --grid DxHxWx1 sets the stack's shape (default 8x8x8).

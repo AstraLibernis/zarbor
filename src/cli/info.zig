@@ -5,7 +5,7 @@
 
 const std = @import("std");
 const zarbor = @import("zarbor");
-const args = @import("args.zig");
+const args = @import("args");
 const forest = zarbor.forest;
 const linear = zarbor.linear;
 const model_mod = zarbor.model;

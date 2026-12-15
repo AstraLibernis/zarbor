@@ -28,6 +28,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{.{ .name = "zarbor", .module = lib }},
     });
+    withBase(b, mod, target, optimize, false); // args: the family's one argument syntax
 
     // Version and commit for run records (src/record.zig): which build trained a model.
     const build_info = b.addOptions();
@@ -343,7 +344,7 @@ fn neurons(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.O
     build_info.addOption([]const u8, "version", n.version);
     build_info.addOption([]const u8, "commit", gitDescribe(b));
     const prog = program("neurons");
-    const exe = b.addExecutable(.{ .name = prog.binary, .root_module = b.createModule(.{
+    const exe_mod = b.createModule(.{
         .root_source_file = b.path(prog.root),
         .target = target,
         .optimize = optimize,
@@ -351,7 +352,9 @@ fn neurons(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.O
             .{ .name = "zneuro", .module = mod },
             .{ .name = "build_info", .module = build_info.createModule() },
         },
-    }) });
+    });
+    withBase(b, exe_mod, target, optimize, false); // args: the family's one argument syntax
+    const exe = b.addExecutable(.{ .name = prog.binary, .root_module = exe_mod });
     b.installArtifact(exe);
     check.dependOn(&exe.step);
     const run = b.addRunArtifact(exe);

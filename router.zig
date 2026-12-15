@@ -46,6 +46,7 @@ pub const base = [_]Module{
     .{ .name = "errors", .root = "src/base/errors.zig", .uses = &.{"bins"}, .what = "where a model is wrong: out-of-fold mistakes grouped by column, pair or key, each measured against chance (bunching, moving together)" },
     .{ .name = "folds", .root = "src/base/folds.zig", .what = "dealing rows into folds: stratified, plain, or by group; one dealer, so every engine gets the same folds" },
     .{ .name = "record", .root = "src/base/record.zig", .uses = &.{"csv"}, .what = "run records: the format, the writer, the index, and reading a record back (docs/runs.md)" },
+    .{ .name = "args", .root = "src/base/args.zig", .what = "the family's one argument syntax (F5): positionals and `--key=value`, a flag is `--key`; every program parses with it" },
     .{ .name = "errmap", .root = "src/base/errmap.zig", .uses = &.{ "zstrata", "csv", "errors", "record" }, .what = "the error map from run records: the report, errors.csv and the heatmap page (errors_page.html beside it)" },
 };
 

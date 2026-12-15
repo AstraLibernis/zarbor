@@ -20,60 +20,60 @@ const parseLoss = shared.parseLoss;
 const report = shared.report;
 
 pub const train_usage =
-    \\usage: zneuro train DATA.csv --inputs N [options]
-    \\       zneuro train TABLE.csv --label COLUMN [options]
-    \\  --inputs N             DATA.csv holds only numbers: the first N columns are
+    \\usage: zneuro train DATA.csv --inputs=N [options]
+    \\       zneuro train TABLE.csv --label=COLUMN [options]
+    \\  --inputs=N             DATA.csv holds only numbers: the first N columns are
     \\                         inputs, the rest targets; a header line is skipped
-    \\  --label COLUMN         TABLE.csv has a header and may hold text and empty
+    \\  --label=COLUMN         TABLE.csv has a header and may hold text and empty
     \\                         fields: COLUMN is the answer, every other column an
     \\                         input. A number is scaled (and flagged when empty), a
     \\                         text column gets one input per value. The encoding is
     \\                         saved in the model, so predict reads a raw table too.
-    \\                         The answer is a class (--loss softmax, the default
-    \\                         here) or a number (--loss mse)
-    \\  --drop COLUMN          with --label: leave a column out (repeatable)
-    \\  --bins B               with --label: each number column also as B bins
-    \\  --max-levels L         with --label: leave out text columns with more than
+    \\                         The answer is a class (--loss=softmax, the default
+    \\                         here) or a number (--loss=mse)
+    \\  --drop=COLUMN          with --label: leave a column out (repeatable)
+    \\  --bins=B               with --label: each number column also as B bins
+    \\  --max-levels=L         with --label: leave out text columns with more than
     \\                         L different values (default 65000)
-    \\  --layers 64,64         hidden dense layers ("walls"), widths (default 64,64; none for none)
-    \\  --grid HxWxC           the inputs are an H x W grid with C values per cell;
+    \\  --layers=64,64         hidden dense layers ("walls"), widths (default 64,64; none for none)
+    \\  --grid=HxWxC           the inputs are an H x W grid with C values per cell;
     \\                         DxHxWxC: a volume, D such boards deep
-    \\  --blocks 16,16         conv layers ("blocks") before the walls: channels of each;
+    \\  --blocks=16,16         conv layers ("blocks") before the walls: channels of each;
     \\                         each cell sees the --block-k (default 3) patch around it
-    \\                         below; with --layers none the answer is per cell too
-    \\  --block-patch square|plus|x|diamond|star|above|upper_half
+    \\                         below; with --layers=none the answer is per cell too
+    \\  --block-patch=square|plus|x|diamond|star|above|upper_half
     \\                         which cells of the patch a block sees (default square)
-    \\  --block-solid cube|faces|edges|corners|star|ball|slab|column
+    \\  --block-solid=cube|faces|edges|corners|star|ball|slab|column
     \\                         a 3D patch instead, --block-k deep too (volumes; k up to 5)
     \\  --block-hub            every block also reads a hub: the average of every cell
     \\                         below, so news from anywhere reaches every cell
-    \\  --act relu|tanh|leaky_relu|sigmoid|softplus|elu|identity
+    \\  --act=relu|tanh|leaky_relu|sigmoid|softplus|elu|identity
     \\                         hidden activation (default relu: measured better than tanh)
-    \\  --optimizer adam|momentum  --momentum 0.9
-    \\  --weight-decay W       pull every weight toward zero each step (default 0)
-    \\  --dropout D            zero each hidden output with chance D while training (default 0)
-    \\  --fourier F            each input scaled to [-1,1] plus sin/cos at F doubling
+    \\  --optimizer=adam|momentum  --momentum=0.9
+    \\  --weight-decay=W       pull every weight toward zero each step (default 0)
+    \\  --dropout=D            zero each hidden output with chance D while training (default 0)
+    \\  --fourier=F            each input scaled to [-1,1] plus sin/cos at F doubling
     \\                         frequencies (default 0); for fine detail, e.g. pictures, mazes
-    \\  --schedule constant|step:EVERY:FACTOR|cosine[:MIN]
+    \\  --schedule=constant|step:EVERY:FACTOR|cosine[:MIN]
     \\                         how the learning rate falls over the run
-    \\  --loss mse|softmax|softmax:A,B,...
+    \\  --loss=mse|softmax|softmax:A,B,...
     \\                         mse for numbers; softmax for one choice among the
     \\                         targets, or several groups of A, B, ... targets
-    \\  --lr 0.003 --batch 32 --steps 20000 --seed 1
-    \\  --holdout 0.1          share held back to watch; 0 turns early stopping off
-    \\  --check-every 100 --patience 50
+    \\  --lr=0.003 --batch=32 --steps=20000 --seed=1
+    \\  --holdout=0.1          share held back to watch; 0 turns early stopping off
+    \\  --check-every=100 --patience=50
     \\  --keep-last            end at the last step, not the best checked one
     \\  --no-shuffle           keep the file's row order (rows are shuffled by default)
-    \\  --ensemble P           train P networks from different starts; predict averages them
-    \\  --backend cpu|vk       (default cpu)
-    \\  --out MODEL            where to save (default model.zn)
+    \\  --ensemble=P           train P networks from different starts; predict averages them
+    \\  --backend=cpu|vk       (default cpu)
+    \\  --out=MODEL            where to save (default model.zn)
     \\
 ++ zneuro.runrec.usage;
 
-fn parseTrain(arena: Allocator, args: []const [:0]const u8) !TrainOpts {
+fn parseTrain(arena: Allocator, out: *std.Io.Writer, args: []const [:0]const u8) !TrainOpts {
     if (args.len == 0) return error.NoData;
     var o: TrainOpts = .{ .data = args[0] };
-    try parseOptions(arena, args[1..], &o);
+    try parseOptions(arena, out, args[1..], &o);
     if (o.inputs == 0 and o.label.len == 0) return error.NoInputs;
     if (o.inputs != 0 and o.label.len != 0) return error.InputsOrLabelNotBoth;
     return o;
@@ -83,7 +83,7 @@ pub fn train(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]cons
     const arena = init.arena.allocator();
     const gpa = init.gpa;
     const io = init.io;
-    const o = parseTrain(arena, args) catch |e| {
+    const o = parseTrain(arena, out, args) catch |e| {
         try out.print("{s}\n{s}", .{ @errorName(e), train_usage });
         return error.Usage;
     };

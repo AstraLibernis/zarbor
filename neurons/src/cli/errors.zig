@@ -7,14 +7,15 @@
 
 const std = @import("std");
 const zneuro = @import("zneuro");
+const cli_args = @import("args");
 
 pub const usage =
-    \\usage: zneuro errors RECORD_DIR... [table=FILE] [key=COLUMN[/STOP]]... [skip=COLUMN]...
-    \\                     [bins=8] [nulls=5] [top=10] [out=FILE.csv] [page=FILE.html]
-    \\  page=FILE.html: a heatmap page (every column against every other, click for the cells)
+    \\usage: zneuro errors RECORD_DIR... [--table=FILE] [--key=COLUMN[/STOP]]... [--skip=COLUMN]...
+    \\                     [--bins=8] [--nulls=5] [--top=10] [--out=FILE.csv] [--page=FILE.html]
+    \\  --page=FILE.html: a heatmap page (every column against every other, click for the cells)
     \\  Where a model is wrong: its out-of-fold mistakes grouped by every column, every pair of
     \\  columns (numbers in BINS equal-count bins) and each named key (rows with the same text,
-    \\  cut before STOP: key=Name/, is a surname). Two measures, each with z (how sure: the
+    \\  cut before STOP: --key=Name/, is a surname). Two measures, each with z (how sure: the
     \\  analysis-of-variance F test over the cells, as a normal score) and explains (how useful:
     \\  the share of the error a row's cell-mates could account for):
     \\    together  inside a cell, the model is wrong the same way (what a hub can read)
@@ -22,7 +23,7 @@ pub const usage =
     \\              heatmap, less the model's own doubt: wrong minus min(chance, 1 - chance))
     \\  Records with the same fold seed are averaged (several starts); different fold seeds are
     \\  measured apart and a grouping ranks by its lowest z. Chance bar: the best z any grouping
-    \\  reaches with the leftovers shuffled across rows (NULLS times). table=FILE: group by this
+    \\  reaches with the leftovers shuffled across rows (NULLS times). --table=FILE: group by this
     \\  file's columns instead of the data file the records name (same rows, same order).
     \\
 ;
@@ -33,28 +34,42 @@ pub fn run(init: std.process.Init, out: *std.Io.Writer, args: []const [:0]const 
     var keys: std.ArrayList([]const u8) = .empty;
     var skips: std.ArrayList([]const u8) = .empty;
     var opt: zneuro.errors_records.Options = .{};
-    for (args) |a| {
-        if (std.mem.startsWith(u8, a, "table=")) {
-            opt.table_path = a["table=".len..];
-        } else if (std.mem.startsWith(u8, a, "key=")) {
-            try keys.append(arena, a["key=".len..]);
-        } else if (std.mem.startsWith(u8, a, "skip=")) {
-            try skips.append(arena, a["skip=".len..]);
-        } else if (std.mem.startsWith(u8, a, "out=")) {
-            opt.out_path = a["out=".len..];
-        } else if (std.mem.startsWith(u8, a, "page=")) {
-            opt.page_path = a["page=".len..];
-        } else if (std.mem.startsWith(u8, a, "bins=")) {
-            opt.bins = try std.fmt.parseInt(u32, a["bins=".len..], 10);
-        } else if (std.mem.startsWith(u8, a, "nulls=")) {
-            opt.nulls = try std.fmt.parseInt(u32, a["nulls=".len..], 10);
-        } else if (std.mem.startsWith(u8, a, "top=")) {
-            opt.top = try std.fmt.parseInt(usize, a["top=".len..], 10);
-        } else if (std.mem.findScalar(u8, a, '=') != null) {
+    var it: cli_args.SliceIterator = .init(args);
+    while (it.next()) |arg| switch (arg) {
+        .positional => |a| try dirs.append(arena, a),
+        .bare => |k| {
+            const known = for ([_][]const u8{ "table", "key", "skip", "out", "page", "bins", "nulls", "top" }) |n| {
+                if (std.mem.eql(u8, k, n)) break true;
+            } else false;
+            if (known) return cli_args.missingValue(out, k);
             try out.writeAll(usage);
             return error.Usage;
-        } else try dirs.append(arena, a);
-    }
+        },
+        .flag => |f| {
+            const k = f.key;
+            const v = f.val;
+            if (std.mem.eql(u8, k, "table")) {
+                opt.table_path = v;
+            } else if (std.mem.eql(u8, k, "key")) {
+                try keys.append(arena, v);
+            } else if (std.mem.eql(u8, k, "skip")) {
+                try skips.append(arena, v);
+            } else if (std.mem.eql(u8, k, "out")) {
+                opt.out_path = v;
+            } else if (std.mem.eql(u8, k, "page")) {
+                opt.page_path = v;
+            } else if (std.mem.eql(u8, k, "bins")) {
+                opt.bins = try std.fmt.parseInt(u32, v, 10);
+            } else if (std.mem.eql(u8, k, "nulls")) {
+                opt.nulls = try std.fmt.parseInt(u32, v, 10);
+            } else if (std.mem.eql(u8, k, "top")) {
+                opt.top = try std.fmt.parseInt(usize, v, 10);
+            } else {
+                try out.writeAll(usage);
+                return error.Usage;
+            }
+        },
+    };
     if (dirs.items.len == 0 or opt.bins < 2) {
         try out.writeAll(usage);
         return error.Usage;
