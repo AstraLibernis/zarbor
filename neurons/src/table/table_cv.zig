@@ -2,7 +2,7 @@
 // Copyright (C) 2026 AstraLibernis
 
 //! Cross-validation of a network on a table (the harness of the `tablecv`, `shapes` and
-//! `hubgroups` experiments, docs/PLAN.md E3): rows dealt into `n_folds` parts as zarbor's `cv`
+//! `hubgroups` experiments, docs/archive/PLAN-2026-12-15.md E3): rows dealt into `n_folds` parts as zarbor's `cv`
 //! deals them, and for each part an encoding fitted on the other parts only. `eachFold` is the
 //! loop every table experiment shares; `crossValidate` is the plain network on it.
 

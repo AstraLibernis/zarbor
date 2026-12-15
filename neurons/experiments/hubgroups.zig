@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! Group hubs (docs/PLAN.md "Group hubs"): a network that reads, besides a passenger's own
+//! Group hubs (docs/archive/PLAN-2026-12-15.md "Group hubs"): a network that reads, besides a passenger's own
 //! row, a learned summary of a chosen group of other rows: the passengers who share a ticket,
 //! a surname, a cabin. Which rows form a group is chosen (a key); what to read from them is
 //! learned (a hub over the group's inputs).

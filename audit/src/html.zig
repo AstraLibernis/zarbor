@@ -6,7 +6,7 @@
 //! It renders the same `Analysis` as the text report, so the two never
 //! disagree. Each milestone adds a section here as it is built.
 //!
-//! Chart rules (docs/PLAN.md, M1.5): one axis per chart — the target rate is
+//! Chart rules (docs/archive/PLAN-2026-12-15.md, M1.5): one axis per chart — the target rate is
 //! its own panel sharing the rows, never a second y-axis over the
 //! distribution; train/test/extra are fixed colour slots validated for colour
 //! blindness in both themes; every chart has a table view.

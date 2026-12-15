@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! Where a model is wrong, from its run records (neurons/docs/PLAN.md "Where it is wrong", X2-X3). Each
+//! Where a model is wrong, from its run records (neurons/docs/archive/PLAN-2026-12-15.md "Where it is wrong", X2-X3). Each
 //! record's out-of-fold predictions are joined to the data file it names; records with the
 //! same fold seed (several starts) are averaged into one set; a zarbor `--repeats` record holds
 //! one set per fold seed. Every column, every pair of columns and any named key is a grouping;

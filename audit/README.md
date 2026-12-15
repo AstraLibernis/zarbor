@@ -66,13 +66,13 @@ modelling decisions, and the report gives you the counts to make them.
     src/target_rate.zig  M1   src/signal.zig     M2   src/strings.zig  M3
     src/discrete.zig     M4   src/adversarial.zig M5  src/assoc.zig    M6
     src/stats.zig        M7   src/missingness.zig M8  src/bars.zig     drawing
-    docs/PLAN.md         milestones and the rules for finishing one
+    docs/archive/        the zscour plan (M0-M8 done), archived 2026-12-15
     docs/prior-art.md    what is borrowed from whom, under which licence
     ../docs/measurements.md  timings (section "Audit")
     ../tools/mutate.zig  mutation check, one tool for the family (zig build audit-mutate)
 
 The extra drift scores of M9 (PSI, Wasserstein, Cramér's V) are a stub until that milestone in
-[docs/PLAN.md](docs/PLAN.md) is done; its test is skipped, not passing.
+the family plan [../docs/PLAN.md](../docs/PLAN.md) (section "Open work in the parts") is done; its test is skipped, not passing.
 
 ## Build
 

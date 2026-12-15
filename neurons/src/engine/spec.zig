@@ -96,7 +96,7 @@ pub const Conv = struct {
     /// [cell][co][ky][kx][ci] and biases [cell][co] (the control that tells
     /// sharing from shape). Reference and CPU only: the card refuses it.
     shared: bool = true,
-    /// A hub (docs/PLAN.md H1): every cell also reads the average of every
+    /// A hub (docs/archive/PLAN-2026-11-30.md H1): every cell also reads the average of every
     /// cell of the layer below (one value per input channel), with its own
     /// weights after the window's: W[c_out][window, then hub][c_in]. News
     /// from anywhere in the grid reaches every cell. Every backend (card: D3).

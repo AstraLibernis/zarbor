@@ -8,7 +8,7 @@
 //! runs again, up to `max_moves` times.
 //!
 //! Found through zweave: its recognition network picked the smallest of four
-//! rates in every round (docs/PLAN.md, "What users taught it").
+//! rates in every round (docs/archive/PLAN-2026-11-30.md, "What users taught it").
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

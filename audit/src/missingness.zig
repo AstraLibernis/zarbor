@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! M8 — the structure of missing values (docs/PLAN.md).
+//! M8 — the structure of missing values (docs/archive/PLAN-2026-12-15.md).
 //!
 //! - **Missing together**: the Pearson correlation of two columns' missing
 //!   indicators (the φ coefficient), over columns that are partly missing —

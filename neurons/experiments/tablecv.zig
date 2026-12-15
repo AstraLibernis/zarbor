@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! A network on a raw table, scored like the trees (docs/PLAN.md E3): the
+//! A network on a raw table, scored like the trees (docs/archive/PLAN-2026-12-15.md E3): the
 //! table goes through `zneuro.table` untouched, and the share of rows
 //! classified right is measured on five parts dealt exactly as zarbor's
 //! `cv` deals them (each class separately, seed 1), so the two can be read

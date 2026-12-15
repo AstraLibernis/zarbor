@@ -2,7 +2,7 @@
 // Copyright (C) 2026 AstraLibernis
 
 //! M4 — numeric columns that are really discrete, and whether the target
-//! follows them in order (docs/PLAN.md).
+//! follows them in order (docs/archive/PLAN-2026-12-15.md).
 //!
 //! The size rule is sweetviz's (`from_profiling_pandas.py:70`, re-read at
 //! 4697e18, MIT): a numeric column with at most 10 distinct values is

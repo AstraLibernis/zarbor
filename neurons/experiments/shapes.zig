@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! Does a network's shape change how it thinks on a table? (docs/PLAN.md "Shapes on a
+//! Does a network's shape change how it thinks on a table? (docs/archive/PLAN-2026-12-15.md "Shapes on a
 //! table"). Each shape is trained on the five parts zarbor's `cv` deals (tablecv's
 //! `crossValidate`, the encoding fitted on the other four each time), from three starts, and
 //! every shape and start leaves a run record (zarbor's docs/runs.md): every row out of fold,

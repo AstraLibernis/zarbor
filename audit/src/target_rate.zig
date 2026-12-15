@@ -2,7 +2,7 @@
 // Copyright (C) 2026 AstraLibernis
 
 //! M1 — target rate per categorical level and per numeric bin, train and
-//! test side by side (docs/PLAN.md).
+//! test side by side (docs/archive/PLAN-2026-12-15.md).
 //!
 //! From sweetviz (MIT; docs/prior-art.md), re-read at 4697e18:
 //! `series_analyzer_cat.py:38-134` — per level, rate = sum(target)/count for

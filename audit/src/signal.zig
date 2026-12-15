@@ -2,7 +2,7 @@
 // Copyright (C) 2026 AstraLibernis
 
 //! M2 — single-feature predictive power, and leak checks on the id column and
-//! on row order (docs/PLAN.md).
+//! on row order (docs/archive/PLAN-2026-12-15.md).
 //!
 //! The score follows the predictive power score of ppscore (8080 Labs, MIT;
 //! as vendored in deepchecks, `ppscore.py`, re-read at 98475d1): predict the

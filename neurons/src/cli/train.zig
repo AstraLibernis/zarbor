@@ -3,7 +3,7 @@
 
 //! `zneuro train`: the same training method for any data. A CSV file holds one row per
 //! example: the first N columns are the inputs, the rest are the targets. Only the data and
-//! targets change; the options choose among the methods zneuro has measured (docs/PLAN.md).
+//! targets change; the options choose among the methods zneuro has measured (docs/archive/PLAN-2026-11-30.md).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

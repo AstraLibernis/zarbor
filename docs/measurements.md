@@ -387,7 +387,8 @@ All timings: hyperfine, `-N --warmup 1 --runs 5`, ReleaseFast, Ryzen 7 9800X3D,
 Windows 11, sandbox at below-normal priority. Each run includes process start
 and creating 4,096 rows of synthetic data.
 
-Paths in this section are below `neurons/` (`docs/PLAN.md` is `neurons/docs/PLAN.md`).
+Paths in this section are below `neurons/` (`docs/PLAN.md` is neurons' plan, archived: to 2026-11-30 in
+`neurons/docs/archive/PLAN-2026-11-30.md`, after it in `neurons/docs/archive/PLAN-2026-12-15.md`).
 
 This section holds the N1-N4 backend timings (dense networks, 2026-11-24). Later
 measurements live in docs/PLAN.md with the work they decided: blocks on the

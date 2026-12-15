@@ -140,7 +140,7 @@ pub fn run(init: std.process.Init, out: *std.Io.Writer) !void {
         marks[p][k] = compare(problems[p], stats[p][k], stats[p][0]);
     };
 
-    try out.print("# What helps what\n\nScores: spirals = share right (higher is better); maze = pixel centres right (higher); galaxy, noisy, smooth = share of the variance explained (higher; 1 minus the error share in docs/PLAN.md tables up to 2026-11-25). Mean of {d} seeds; ++ / -- = better / worse than the baseline beyond twice the combined spread.\n\n| setting |", .{seeds});
+    try out.print("# What helps what\n\nScores: spirals = share right (higher is better); maze = pixel centres right (higher); galaxy, noisy, smooth = share of the variance explained (higher; 1 minus the error share in docs/archive/PLAN-2026-11-30.md tables up to 2026-11-25). Mean of {d} seeds; ++ / -- = better / worse than the baseline beyond twice the combined spread.\n\n| setting |", .{seeds});
     for (problems) |p| try out.print(" {t} {d} |", .{ p.kind, p.level });
     try out.print(" s per run |\n| --- |", .{});
     for (problems) |_| try out.print(" ---: |", .{});

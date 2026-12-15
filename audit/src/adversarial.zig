@@ -2,7 +2,7 @@
 // Copyright (C) 2026 AstraLibernis
 
 //! M5 — adversarial validation: can a classifier tell train rows from test
-//! rows (and from extra rows)? (docs/PLAN.md)
+//! rows (and from extra rows)? (docs/archive/PLAN-2026-12-15.md)
 //!
 //! After deepchecks' multivariate drift (`multivariate_drift_utils.py:39-139`,
 //! re-read at 98475d1; ideas only, AGPL): sample up to 10 000 rows a side,

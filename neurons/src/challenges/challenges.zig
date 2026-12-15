@@ -25,7 +25,7 @@
 //!
 //! Every score is higher-is-better, 1 at best. For the three regressions
 //! `Score.unexplained` = 1 − score is the error as a share of the variance
-//! (the number the tables in docs/PLAN.md up to 2026-11-25 show).
+//! (the number the tables in docs/archive/PLAN-2026-11-30.md up to 2026-11-25 show).
 //!
 //! - life, level = board side: Conway's Game of Life, one generation on an
 //!   n × n board with dead cells beyond the edge. Input: the board (a grid,

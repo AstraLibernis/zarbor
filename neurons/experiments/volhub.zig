@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! Does a hub help? (docs/PLAN.md H2; owner 2026-11-30: "one cell in the
+//! Does a hub help? (docs/archive/PLAN-2026-11-30.md H2; owner 2026-11-30: "one cell in the
 //! middle connected to every other cell, then all the other cells in small
 //! cubes".) Rules on 8x8x8 volumes (volumes.zig): plain 3D Life (local
 //! only), and three that need the whole volume: births only while under

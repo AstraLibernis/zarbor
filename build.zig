@@ -363,7 +363,7 @@ fn neurons(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.O
     useLocalLayers(b, run);
     step(b, "neurons", "run", "Run zneuro").dependOn(&run.step);
 
-    // Experiments: measurements recorded in neurons/docs/PLAN.md. Always ReleaseFast. They find
+    // Experiments: measurements recorded in neurons/docs/history and the archived plans. Always ReleaseFast. They find
     // neurons/docs/history through `build_options.repo_root`, wherever they are run from.
     const options = b.addOptions();
     const repo_root = b.root.root_dir.handle.realPathFileAlloc(b.graph.io, dir, b.graph.arena) catch @panic("neurons: cannot resolve its folder");

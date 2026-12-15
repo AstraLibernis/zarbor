@@ -2,7 +2,7 @@
 // Copyright (C) 2026 AstraLibernis
 
 //! A table with text, numbers and empty fields → the numbers a network
-//! reads (docs/PLAN.md E1, E2). The encoding is fitted on the training rows
+//! reads (docs/archive/PLAN-2026-12-15.md E1, E2). The encoding is fitted on the training rows
 //! and saved in the model file, so every later table is read exactly as
 //! the training one was.
 //!

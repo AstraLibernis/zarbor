@@ -189,7 +189,7 @@ pub const Replay = struct {
 /// scaled to [-1, 1] by the training rows' range (u), then followed by
 /// sin(π·2^f·u) and cos(π·2^f·u) for f = 0..F-1.
 ///
-/// Measured (docs/PLAN.md, harder pictures): from raw (x, y) a network
+/// Measured (docs/archive/PLAN-2026-11-30.md, harder pictures): from raw (x, y) a network
 /// learns smooth shapes but stops at fine detail (a 16-cell maze 69% of
 /// pixels right, whatever its size); with 6 bands, 99.4%.
 pub const Encoding = struct {

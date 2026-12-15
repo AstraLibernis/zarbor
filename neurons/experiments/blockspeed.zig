@@ -14,7 +14,7 @@
 //! single-thread jobs side by side.
 //!
 //! `volume`: blocks on grids with depth (CPU only; the card refuses them
-//! until docs/PLAN.md D3): 8x8x8 with flat, faces, cube and reach-2 ball
+//! until docs/archive/PLAN-2026-11-30.md D3): 8x8x8 with flat, faces, cube and reach-2 ball
 //! windows, against a flat board of the same 512 cells. Random volumes
 //! and per-cell targets (speed does not depend on the data).
 //!

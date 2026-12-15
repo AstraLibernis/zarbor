@@ -2,7 +2,7 @@
 // Copyright (C) 2026 AstraLibernis
 
 //! M3 — spelling variants beyond case, punctuation-only values, missing
-//! markers matched on base form (docs/PLAN.md).
+//! markers matched on base form (docs/archive/PLAN-2026-12-15.md).
 //!
 //! The base-form rule is deepchecks' `string_baseform` (`utils/strings.py`,
 //! re-read at 98475d1; ideas only, AGPL): drop every non-alphanumeric

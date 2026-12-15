@@ -388,7 +388,7 @@ trees, random forest, the linear model, the default network; defaults, 5 folds, 
 relied on).
 
 Compare changes no engine: every phase ends with the family's checks passing and verify.sh
-IDENTICAL. The reference is S1 of Spaceship Titanic (`neurons/docs/PLAN.md`; inputs and the
+IDENTICAL. The reference is S1 of Spaceship Titanic (`neurons/docs/archive/PLAN-2026-12-15.md`; inputs and the
 original records in the archive of `zarbor-data`).
 
 | # | What | Done when | Status |
@@ -485,7 +485,7 @@ commands, compare on Spaceship) and a commit.
 | V4 | The 21 experiments and tablecv on `args` (`--runs=DIR`, `--dry`, ...); compare calls tablecv in the new style; verify.sh's tablecv and hubgroups lines rewritten | compare report identical; verify.sh IDENTICAL | done 2026-12-15: rule kept from zarbor and zneuro: required arguments and words that choose the experiment stay positional (`TABLE.csv LABEL`, `placecost collect N`, `gradients matrix`, `volshape focus`), optional settings are options (`--runs=`, `--fold_seed=`, `lifewalk --detectors=N --decay=F --seed=N`, `patchview --boards=N`, `selfplay --window=N`), switches are flags (`--dry`, `--cpu`, `--plain`, `--dropout`, `--ratchet`). tablecv, hubgroups, shapes read through `args.option` (the word without its dashes, so their matching is unchanged); selfplay and lifewalk through `args.parse`. Usage texts, doc comments, build.zig's tool list (also its step names: `zig build neurons-NAME`) and combo's header (`gradients combo --dry`) follow. compare passes tablecv `--runs=` `--bins=0` `--fourier=0` `--fold_seed=` `--drop=` and parses its own options with `args`; its unit test caught the old call. All checks pass, verify.sh IDENTICAL, zneuro the same; compare's report the same but its three tablecv command lines |
 | V5 | Documents: every example command in READMEs, docs/guide.md, docs/runs.md and the live plans in the new style (archived plans keep their history) | a search for the old forms finds them only in docs/archive | done 2026-12-15: neurons README (about 60 lines: examples, option tables, the build steps as `zig build neurons-NAME`), audit README, measurements (zscour and zneuro rows); zarbor's own docs were already in the style. Kept as they are: other programs' options (hyperfine's `--warmup 1`), zarbor values that look like words (`[plain]`), records of how things were (FAMILY-MAP row 14, this plan's history rows). A 26th program found on the way: `bench-gentable` (`--rows=N --seed=N --from=TABLE --label=COLUMN --drop=... --swap=F --mix=F`), its tables byte-identical under both spellings (pure 2,000 rows and real-based 3,000). Old forms left in neurons' and audit's own PLANs, archived in V7. check, test, golden 72/72 |
 | V6 | READMEs: the top README is the family map (parts, what each is for, how they connect: base, trees, neurons, audit, compare, the folded zstrata library), every program with one line and a link; each part's README keeps its detail, stale text fixed (neurons' pointer to `src/errors.zig`, moved to base in F2) | every program and command reachable from the top README || done 2026-12-15: the top README is the family map: the parts and the diagram, what ties them (one run record, one fold dealer, one option syntax, one build), every program and command in one table with a link to its part, build and test, the documents. The trees' text moved to `src/README.md` (links adjusted; two stale lines fixed: the pool comes from the folded zstrata copy, the CSV parser is base `csv`; the speed chart, out of git since 2026-12-01, named by its place in the data folder instead of a broken image). neurons, audit and compare READMEs link back to the map; neurons' two pointers to `src/errors.zig` name base `errors` |
-| V7 | One PLAN (D7): docs/PLAN.md gains a section per part with what is still open there; neurons/docs/PLAN.md and audit/docs/PLAN.md go to docs/archive with a pointer | one live plan; nothing open lost (each open item listed in the move commit) | |
+| V7 | One PLAN (D7): docs/PLAN.md gains a section per part with what is still open there; neurons/docs/PLAN.md and audit/docs/PLAN.md go to docs/archive with a pointer | one live plan; nothing open lost (each open item listed in the move commit) | done 2026-12-15: both part plans in their part's docs/archive; section "Open work in the parts" holds neurons' 6 open notes + the heatmap read, audit M9, M10 and the working rules; every pointer re-aimed (engine/GPU work to the 2026-11-30 archive, table work to 2026-12-15); check, rules, test, golden 72/72 pass |
 | V8 | One version (D8): 0.7.0 in build.zig.zon, every program prints it with `--version`, records carry it; `zig build check-all` runs every fence (test-all, golden, neurons-capability, rules); test-tsan stays separate (its old false alarms) | check-all passes; `--version` the same in all 25 | |
 | V9 | Close: FAMILY-MAP status, F5 done; zneuro and zscour GitHub repositories deleted by the owner (checked) | the owner confirms | |
 
@@ -535,6 +535,39 @@ What is there today (read 2026-12-04):
 Not in this step: changing what a pool round or a sort computes (no output changes), a new pool
 design, sorting in parallel. If a measurement shows a gap worth a new design, it becomes its own
 entry with a target and a stop rule.
+
+## Open work in the parts (2026-12-15)
+
+The parts' own plans are archived (F5, V7): `neurons/docs/archive/PLAN-2026-12-15.md`
+(and the older `PLAN-2026-11-30.md` beside it) and `audit/docs/archive/PLAN-2026-12-15.md`. What was
+open in them is here; nothing else in them was open.
+
+**Neurons** (open notes, not milestones; the measurements are in the neurons archive):
+
+- Flat boards on the card are 1-6% slower than before D3, deep 32,32,32 stacks 8% (the delta
+  kernel).
+- The hub's two card kernels sum serially: a hub costs 35-40% on the card.
+- The hub's remaining errors sit at the 20% / 30% thresholds; a hub that carries more than an
+  average (a maximum, a few learned summaries) is untried.
+- The reach-2 ball window was timed, never tested against a rule.
+- 8x8 flat boards on one CPU thread are 4-6% slower than before D1 (the pool is at parity).
+- Retrained on an exactly right flat shape, some random rules score below the 5x5 they were read
+  from (V1; one seed).
+- The error map's heatmap page awaits the owner's read.
+
+**Audit** (zscour; M0-M8 done):
+
+| # | What | Module | Status |
+|---|---|---|---|
+| M9 | Drift scores beside KS/TV: PSI, Wasserstein (min-max scaled), Cramér's V; levels under 1% of train pooled; no score below 10 values a side | `drift` | stub, its test skipped |
+| M10 | LoOP outlier rows (Gower distance), mixed Unicode scripts and zero-width characters, date columns and date leakage | — | not started |
+
+An audit milestone is done when: `zig build test` is green; every new test is mutation-checked with
+`zig build audit-mutate` (break, watch it fail, restore); the airline data runs in ReleaseFast and
+the output is read; time and peak RSS are in [measurements.md](measurements.md) (section "Audit");
+the HTML report shows it as well as the text. Thresholds taken from another tool are re-read from
+its source when implemented (prior-art.md is a reading list). Missing values are never silently
+replaced by 0. The report stays one screen per section on a 20-column dataset.
 
 ## Out of scope: use a big library for these
 

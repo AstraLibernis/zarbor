@@ -7,7 +7,7 @@
 //! A task is one setting trained from several seeds. Before anything
 //! runs, a short trial times one step of each task's network on the card
 //! (one network, and all its seeds as one population: one big step,
-//! docs/PLAN.md "What fills the card") and on a CPU thread while every
+//! docs/archive/PLAN-2026-11-30.md "What fills the card") and on a CPU thread while every
 //! thread is busy. `plan` then hands out tasks longest first, each to the
 //! side that would finish it sooner. While running, each side works down
 //! its own list and, when it runs out, takes unstarted work from the far

@@ -3,7 +3,7 @@
 
 //! zneuro: neural networks that scale from one CPU core to the whole GPU.
 //! One spec and one parameter layout, several backends, chosen by
-//! measurement. See docs/PLAN.md.
+//! measurement. The measurements: docs/archive/ (the plans) and docs/history/.
 
 pub const spec = @import("engine/spec.zig");
 pub const Spec = spec.Spec;

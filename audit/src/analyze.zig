@@ -12,7 +12,7 @@ const Table = tbl.Table;
 const Examples = tbl.Examples;
 pub const Role = tbl.Role;
 
-// Milestone passes (docs/PLAN.md). Each has `run(Ctx)`; report sections
+// Milestone passes (docs/archive/PLAN-2026-12-15.md). Each has `run(Ctx)`; report sections
 // render from the fields they fill in `Analysis`.
 const drift = @import("drift.zig");
 const target_rate = @import("target_rate.zig");
@@ -68,7 +68,7 @@ pub const Code = enum {
     cross_duplicates,
     // submission
     submission,
-    // milestone passes (docs/PLAN.md)
+    // milestone passes (docs/archive/PLAN-2026-12-15.md)
     pure_rate, // M1
     informative_missing, // M1
     signal, // M2

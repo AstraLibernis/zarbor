@@ -11,7 +11,7 @@
 //!
 //! Levels (`rules`): 3D Life B5/S45 over all 26 neighbours, and rules that
 //! read only the 6 face, 12 edge or 8 corner neighbours. Then rules that
-//! also need the whole volume (docs/PLAN.md H2), which no local window can
+//! also need the whole volume (docs/archive/PLAN-2026-11-30.md H2), which no local window can
 //! see: 3D Life with births only while the volume is under 20% alive,
 //! 3D Life whose survivors die when the volume is over 30% alive, and
 //! every cell flipping when the total number of live cells is odd.
