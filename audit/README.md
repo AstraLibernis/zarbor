@@ -1,5 +1,7 @@
 # zscour
 
+Part of the zarbor family: how the parts connect, and every program, in [../README.md](../README.md).
+
 Audit a tabular dataset's CSV files before you model them, and optionally write
 cleaned copies. Single static binary, no Python.
 

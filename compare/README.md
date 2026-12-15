@@ -1,5 +1,7 @@
 # compare
 
+Part of the zarbor family: how the parts connect, and every program, in [../README.md](../README.md).
+
 Every engine of the family on the same table and the same folds, side by side. A model's
 score alone says little: compare shows it next to the others, with the noise drawn in.
 

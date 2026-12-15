@@ -1,5 +1,7 @@
 # zneuro
 
+Part of the zarbor family: how the parts connect, and every program, in [../README.md](../README.md).
+
 Neural networks in Zig that scale from one CPU core to the whole GPU. One
 network spec and one parameter layout; several backends (a plain reference,
 a fast CPU one, Vulkan compute on the GPU), chosen by measurement.
@@ -165,7 +167,7 @@ never trained on (what it needs). High *in* and near zero *out*: memorised.
 SHAP says what a model uses; it is silent about what the model misses. The
 error map groups the out-of-fold mistakes by every column, every pair of
 columns (numbers in equal-count bins) and any key you name, and asks two
-questions of each grouping (`src/errors.zig`):
+questions of each grouping (base module `errors`, `src/base/errors.zig` at the repository root):
 
 | Measure | Question | A fix it points at |
 | --- | --- | --- |
@@ -187,7 +189,7 @@ nothing was measurable.
 Every `tablecv` and `hubgroups` record gets one line and an `errors.csv`
 (`--errors=off` to skip); `--page=` writes a heatmap page: every column
 against every other on a fixed 0-10% scale, click for a pair's cells.
-`src/errors.zig` imports only `std`, so zarbor can import it by path.
+It is base module `errors` (std and base `bins` only), so every part imports it by name.
 
 On Titanic's every-column network (tablecv, five parts) the records show
 what the score alone does not: `Name` drops exactly 0 when shuffled (out
