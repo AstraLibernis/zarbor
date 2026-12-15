@@ -509,7 +509,7 @@ Only out-of-fold rows: on training rows the mistakes are memorised away.
 Not in scope: mixings beyond pairs; acting on the findings (the owner
 chooses a hub or an encoding); zarbor's copy (later, by import).
 
-X2 (`src/cli/cli_errors.zig`; `zneuro errors RECORD... [table=] [key=] [skip=]`;
+X2 (`src/cli/errors.zig`; `zneuro errors RECORD... [table=] [key=] [skip=]`;
 0.4 s for 153 groupings x 3 fold seeds x 2 measures x 20 controls on
 8,693 rows, the Python prototype took 13 s for less). Records with the
 same fold seed are averaged; a zarbor `--repeats` record splits by fold.

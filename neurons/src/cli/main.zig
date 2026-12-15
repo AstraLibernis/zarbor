@@ -4,8 +4,8 @@
 //! The zneuro command.
 //!   train DATA.csv ...   train on any data and save a model
 //!   predict MODEL DATA   use a trained model
-//!   errors RECORD...     where a model is wrong, from its run records (src/cli/cli_errors.zig)
-//!   challenge KIND LEVEL a problem with a known answer, scored (src/cli/cli_train.zig)
+//!   errors RECORD...     where a model is wrong, from its run records (src/cli/errors.zig)
+//!   challenge KIND LEVEL a problem with a known answer, scored (src/cli/challenge.zig)
 //!   info                 which GPU it would use
 //!   place                trials against long measurements of CPU and card
 //!   bench [options]      train a synthetic network, for timing with hyperfine
@@ -62,13 +62,13 @@ pub fn main(init: std.process.Init) !void {
         const path: ?[]const u8 = if (argv.len == 4 and std.mem.eql(u8, argv[2], "--out")) argv[3] else null;
         try place(init, out, path);
     } else if (std.mem.eql(u8, cmd, "train")) {
-        @import("cli_train.zig").train(init, out, argv[2..]) catch |e| return usageExit(out, e);
+        @import("train.zig").train(init, out, argv[2..]) catch |e| return usageExit(out, e);
     } else if (std.mem.eql(u8, cmd, "challenge")) {
-        @import("cli_train.zig").challenge(init, out, argv[2..]) catch |e| return usageExit(out, e);
+        @import("challenge.zig").challenge(init, out, argv[2..]) catch |e| return usageExit(out, e);
     } else if (std.mem.eql(u8, cmd, "predict")) {
-        @import("cli_train.zig").predict(init, out, argv[2..]) catch |e| return usageExit(out, e);
+        @import("predict.zig").predict(init, out, argv[2..]) catch |e| return usageExit(out, e);
     } else if (std.mem.eql(u8, cmd, "errors")) {
-        @import("cli_errors.zig").run(init, out, argv[2..]) catch |e| return usageExit(out, e);
+        @import("errors.zig").run(init, out, argv[2..]) catch |e| return usageExit(out, e);
     } else if (std.mem.eql(u8, cmd, "bench")) {
         const b = parseBench(argv[2..]) catch {
             try out.writeAll(usage);
