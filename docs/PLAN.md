@@ -573,6 +573,25 @@ the HTML report shows it as well as the text. Thresholds taken from another tool
 its source when implemented (prior-art.md is a reading list). Missing values are never silently
 replaced by 0. The report stays one screen per section on a 20-column dataset.
 
+## W3: the HTML removed, and one test folder (2026-12-15)
+
+The owner's loose-ends answers (2026-12-15): zarbor writes no HTML pages any more (each command keeps
+its text and CSV output; one family page may be rebuilt later), and every test of the program lives
+in one `test/` folder at the top, a sub-folder per part. Helpers a moved test needs become `pub`
+(owner). Each phase ends at a save point: checks as at H0, commit, push.
+
+| # | What | Done when | Status |
+|---|---|---|---|
+| (before H0) | Refold the zstrata copy (it reported `behind` since zstrata 80cbb67, comments only) | `stamp` silent; check-all | done 2026-12-15 (662bdbc): check-all 80/80 steps, 504/505 tests (1 skipped) |
+| H0 | Baseline: check-all, golden, the text/CSV output of every page-writing command | saved, and a second capture identical | done 2026-12-15: check-all as above, golden 72/72; `zarbor-data/fixtures/w3-h0/capture.sh` (zscour on Spaceship v0-raw and v1-worked, tablecv twice, zneuro errors report + errors.csv, compare records; times, run ids and commit masked) into `w3-h0/h0`, repeated identical |
+| H1 | Safety copy: tag `pre-w3-20261215`, bundle verified | | done 2026-12-15: tag on 662bdbc (pushed); `archive/bundles/zarbor-pre-w3-20261215.bundle` okay, sha256 baaaffb748123951..., a clone matches (357 commits) |
+| H2 | Audit report: `--html`, `html.zig` and its tests out; usage, README, FAMILY-MAP | zscour text identical to H0; check-all (test count down by the removed tests only, listed) | |
+| H3 | Error map page: `zneuro errors --page`, the page writer, `errors_page.html`, router `error_page` out; the report and errors.csv stay | as H2 | |
+| H4 | Compare page: `--page`, the default compare.html, `page.zig`, `compare_page.html`, its test out; the text report stays | as H2 | |
+| H5 | Bench page and `neurons/docs/view/`: `writePage`, the view pages and the data programs only they use | `git ls-files \| grep -i html` empty; check-all; golden 72/72; FAMILY-MAP item 12 and D9 closed | |
+| T0 | Test layout and the list of helpers made `pub`, for the owner's look | the owner says go | |
+| T1-T6 | The move, part by part (trees, neurons, audit, compare + tools), then the rules check | the test names before and after the same | |
+
 ## Out of scope: use a big library for these
 
 | Feature | Why not | Use instead |
