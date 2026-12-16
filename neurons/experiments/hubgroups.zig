@@ -574,8 +574,8 @@ pub fn main(init: std.process.Init) !void {
                 const flags: zn.runrec.Flags = .{ .runs = runs };
                 var rec_args: std.ArrayList([]const u8) = .empty;
                 try rec_args.appendSlice(arena, &.{
-                    args[1],   "--label", args[2],                        "--group", key_label, "--members-show", @tagName(mode), "--arch", @tagName(arch),
-                    "--seed",  try arena.print("{d}", .{start + 1}), "--steps", try arena.print("{d}", .{recipe.steps}), "--fold-seed", try arena.print("{d}", .{fold_seed}),
+                    args[1],  "--label",                            args[2],   "--group",                               key_label,     "--members-show",                     @tagName(mode), "--arch", @tagName(arch),
+                    "--seed", try arena.print("{d}", .{start + 1}), "--steps", try arena.print("{d}", .{recipe.steps}), "--fold-seed", try arena.print("{d}", .{fold_seed}),
                 });
                 for (drop.items) |d| try rec_args.appendSlice(arena, &.{ "--drop", d });
                 var rec = (try zn.runrec.begin(gpa, io, arena, flags, "zneuro-hubgroups", rec_args.items, args[1], null, version.number, version.commit)).?;

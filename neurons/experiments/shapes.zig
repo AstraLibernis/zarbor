@@ -111,10 +111,10 @@ pub fn main(init: std.process.Init) !void {
             // spreads its attention; every start gets permutation importance.
             const flags: zn.runrec.Flags = .{ .runs = runs, .shap = start == 0 };
             const rec_args = [_][]const u8{
-                args[1],    "--label", args[2],
-                "--shape",  shape.name, "--max-levels",
-                "255",      "--seed",  try arena.print("{d}", .{start + 1}),
-                "--steps",  try arena.print("{d}", .{recipe.steps}),
+                args[1],   "--label",                               args[2],
+                "--shape", shape.name,                              "--max-levels",
+                "255",     "--seed",                                try arena.print("{d}", .{start + 1}),
+                "--steps", try arena.print("{d}", .{recipe.steps}),
             };
             var rec = try zn.runrec.begin(gpa, io, arena, flags, "zneuro-shapes", &rec_args, args[1], null, version.number, version.commit);
             defer if (rec) |*r| r.deinit();

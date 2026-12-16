@@ -168,7 +168,7 @@ pub const Collector = struct {
         if (c.flags.perm != 0) try c.permutation(b, ds);
 
         if (c.shap == null) return;
-        const take =if (c.shap_left) |left| @min(left, n) else n;
+        const take = if (c.shap_left) |left| @min(left, n) else n;
         if (take == 0) return;
         var sub: ?data.Dataset = null;
         if (take < n) {

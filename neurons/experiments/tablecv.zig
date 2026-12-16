@@ -154,12 +154,11 @@ pub fn main(init: std.process.Init) !void {
             // One run record per setup and start: the flags that make it, as a command line.
             var rec_args: std.ArrayList([]const u8) = .empty;
             try rec_args.appendSlice(arena, &.{
-                args[1],                                                   "--label",  args[2],
-                "--max-levels",                                            try arena.print("{d}", .{setup.max_levels}), "--bins",
-                try arena.print("{d}", .{setup.bins}),                     "--seed",   try arena.print("{d}", .{start + 1}),
-                "--steps",                                                 try arena.print("{d}", .{recipe.steps}),
-                "--fold-seed",                                             try arena.print("{d}", .{fold_seed}),
-                "--fourier",                                               try arena.print("{d}", .{setup.fourier}),
+                args[1],                               "--label",                                   args[2],
+                "--max-levels",                        try arena.print("{d}", .{setup.max_levels}), "--bins",
+                try arena.print("{d}", .{setup.bins}), "--seed",                                    try arena.print("{d}", .{start + 1}),
+                "--steps",                             try arena.print("{d}", .{recipe.steps}),     "--fold-seed",
+                try arena.print("{d}", .{fold_seed}),  "--fourier",                                 try arena.print("{d}", .{setup.fourier}),
             });
             for (drop.items) |d| try rec_args.appendSlice(arena, &.{ "--drop", d });
             var rec = try zn.runrec.begin(gpa, io, arena, rec_flags, "zneuro-tablecv", rec_args.items, args[1], null, version.number, version.commit);

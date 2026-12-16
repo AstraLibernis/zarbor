@@ -31,7 +31,7 @@ test "keys named on the command line: a column's text, cut at a stop, random wit
 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.writeFile(io, .{ .sub_path = "k.csv", .data = 
+    try tmp.dir.writeFile(io, .{ .sub_path = "k.csv", .data =
         \\Id,Group,Name,n
         \\1,g1,"Ash, A",1
         \\2,g1,"Ash, B",2

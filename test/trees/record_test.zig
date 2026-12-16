@@ -71,7 +71,7 @@ test "two runs: two folders, two index lines, quoted cells" {
     // Two folders even within one second: the second then takes a suffix.
     try std.testing.expect(!std.mem.eql(u8, ids[0], ids[1]));
     // Same settings, same data: same fingerprint, the id's last 8 hex before any suffix.
-    try std.testing.expectEqualSlices(u8, ids[0][ids[0].len - 8 ..], ids[1][0 .. ids[0].len][ids[0].len - 8 ..]);
+    try std.testing.expectEqualSlices(u8, ids[0][ids[0].len - 8 ..], ids[1][0..ids[0].len][ids[0].len - 8 ..]);
 
     const index = try tmp.dir.readFileAlloc(io, "runs/index.csv", gpa, .limited(1 << 20));
     defer gpa.free(index);

@@ -29,7 +29,6 @@ pub const Stamp = struct {
     pub fn note(s: Stamp) []const u8 {
         return if (s.dirty) ", uncommitted changes" else "";
     }
-
 };
 
 fn git(arena: std.mem.Allocator, io: std.Io, argv: []const []const u8) ?[]const u8 {

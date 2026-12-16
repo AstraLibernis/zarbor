@@ -9,6 +9,10 @@
 //! margin below the measured value. A change that makes zneuro worse at
 //! something it learned to do fails here.
 //!
+//! 14 checks (counted 2026-12-16): 12 abilities and lessons below, and 2 named "known limit"
+//! (a 16x16 maze and the 4-winding galaxy from raw coordinates). Keep the count in
+//! neurons/README.md the same when one is added or removed.
+//!
 //! "Known limit" checks assert what zneuro can NOT yet do. When one fails
 //! because the library got better, that is news: measure it, write it in
 //! docs/archive/PLAN-2026-11-30.md, and move the limit.
