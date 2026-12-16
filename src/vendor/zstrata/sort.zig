@@ -341,7 +341,7 @@ test "sort: floatIndex orders rows by value and keeps ties in arrival order" {
             std.mem.sort(u32, want, Less{ .v = x }, Less.less); // stable
             try floatIndex(F, gpa, x, idx.items);
             try testing.expectEqualSlices(u32, want, idx.items);
-            for (idx.items[0 .. idx.items.len -| 1], idx.items[@min(1, idx.items.len)..]) |p, q| {
+            for (idx.items[0..idx.items.len -| 1], idx.items[@min(1, idx.items.len)..]) |p, q| {
                 try testing.expect(x[p] <= x[q]);
                 if (x[p] == x[q] and toKey(F, x[p]) == toKey(F, x[q])) try testing.expect(p < q);
             }

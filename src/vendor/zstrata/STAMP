@@ -1,6 +1,6 @@
 # zstrata library, folded copy. Change it in zstrata and fold again; `stamp check` reports edits.
 version 0.3.0
-commit 1ef90da7d5961c9cccb6d38d260f63307c7a9ab2
+commit bea6d2044dd4a1bafec548b7f9f174266757aa58
 from ../../../../zstrata/lib
 file 3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986 COPYING
 file e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118 COPYING.LESSER
@@ -17,7 +17,7 @@ file 3d4d82061ae69d03867c356af41dca61627f46a9fe19abe339ccbad1a3ba3d6c log.zig
 file a164746692d1137cfe3013e8ae89f1081213eef9d75b290238fea6de88969a16 mem.zig
 file 04603be6ceffbe7a61acf67256a786422b0137ce9a7076f35ed81b7d8b7bbe54 pool.zig
 file 58f72f2cf05aaef49a400e4a05a6138affbfb307c695d1cf7b7adc237fd37a6c simd.zig
-file b9c8c398b285e42e67320b61a02d658bb72d0e167e61e0c009cd673a48b672bd sort.zig
+file f54f01662fbd55abcdc03826d7dafe4f50a4a006663a6aaea02a0567f1895a2d sort.zig
 file b99bd90a97a5f7e7ac8a246ad845af3a70883c0332966e5ca437b69fe49a64d5 stamp.zig
 file cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30 vulkan/LICENSE-khronos-Apache-2.0.txt
 file 1ca3502222d967f3be5751c55f6b7ee735b5383909c3b501495f54b216dbf227 vulkan/LICENSE-khronos-MIT.txt
