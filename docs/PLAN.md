@@ -557,7 +557,6 @@ open in them is here; nothing else in them was open.
 - 8x8 flat boards on one CPU thread are 4-6% slower than before D1 (the pool is at parity).
 - Retrained on an exactly right flat shape, some random rules score below the 5x5 they were read
   from (V1; one seed).
-- The error map's heatmap page awaits the owner's read.
 
 **Audit** (zscour; M0-M8 done):
 
@@ -586,7 +585,7 @@ in one `test/` folder at the top, a sub-folder per part. Helpers a moved test ne
 | H0 | Baseline: check-all, golden, the text/CSV output of every page-writing command | saved, and a second capture identical | done 2026-12-15: check-all as above, golden 72/72; `zarbor-data/fixtures/w3-h0/capture.sh` (zscour on Spaceship v0-raw and v1-worked, tablecv twice, zneuro errors report + errors.csv, compare records; times, run ids and commit masked) into `w3-h0/h0`, repeated identical |
 | H1 | Safety copy: tag `pre-w3-20261215`, bundle verified | | done 2026-12-15: tag on 662bdbc (pushed); `archive/bundles/zarbor-pre-w3-20261215.bundle` okay, sha256 baaaffb748123951..., a clone matches (357 commits) |
 | H2 | Audit report: `--html`, `html.zig` and its tests out; usage, README, FAMILY-MAP | zscour text identical to H0; check-all (test count down by the removed tests only, listed) | done 2026-12-15: `--html` gone (now an unknown option), `--out` writes no report.html; strings.zig lost its HTML escaping (`visibleHtml`, used by the page only). check-all 80/80, 495/496: the 9 tests of html.zig, nothing else. Capture identical to H0. Left: target_rate still builds rows for the target column, which only the page drew (noted in its comment) |
-| H3 | Error map page: `zneuro errors --page`, the page writer, `errors_page.html`, router `error_page` out; the report and errors.csv stay | as H2 | |
+| H3 | Error map page: `zneuro errors --page`, the page writer, `errors_page.html`, router `error_page` out; the report and errors.csv stay | as H2 | done 2026-12-15: `--page` gone (unknown option), base errmap lost the page writer and the per-row averages only it used (183 lines), `errors_page.html` (238) and the router entry gone; neurons README and the open note "the heatmap page awaits the owner's read" removed. check-all 80/80, 495/496 (the page had no tests). Capture identical to H0. Left: base `errors.cells` (one cell's rows, error rate, leftover) has no caller now but its own test |
 | H4 | Compare page: `--page`, the default compare.html, `page.zig`, `compare_page.html`, its test out; the text report stays | as H2 | |
 | H5 | Bench page and `neurons/docs/view/`: `writePage`, the view pages and the data programs only they use | `git ls-files \| grep -i html` empty; check-all; golden 72/72; FAMILY-MAP item 12 and D9 closed | |
 | T0 | Test layout and the list of helpers made `pub`, for the owner's look | the owner says go | |

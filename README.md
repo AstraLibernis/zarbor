@@ -69,7 +69,7 @@ What ties them together:
 | `zneuro` | `zneuro train TABLE.csv --label=COLUMN` (or `DATA.csv --inputs=N`) | train a network, save it; a run record |
 | | `zneuro predict MODEL DATA.csv` | a saved network's answers, or its score |
 | | `zneuro challenge KIND LEVEL` | a problem with a known answer, trained and scored |
-| | `zneuro errors RECORD... [--key=COLUMN] [--page=FILE.html]` | where a model is wrong, from its run records |
+| | `zneuro errors RECORD... [--key=COLUMN]` | where a model is wrong, from its run records |
 | | `zneuro info`, `zneuro place`, `zneuro bench` | the GPU; CPU against card; a timing job |
 | `zscour` | `zscour DIR` or `zscour --train=FILE --test=FILE` | audit the CSV files before any model |
 | `compare` | `compare TABLE.csv ANSWER [--drop=COLUMN]...` | trees, forest, linear and network on the same folds, side by side |

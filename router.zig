@@ -47,7 +47,7 @@ pub const base = [_]Module{
     .{ .name = "record", .root = "src/base/record.zig", .uses = &.{"csv"}, .what = "run records: the format, the writer, the index, and reading a record back (docs/runs.md)" },
     .{ .name = "args", .root = "src/base/args.zig", .what = "the family's one argument syntax (F5): positionals and `--key=value`, a flag is `--key`; every program parses with it" },
     .{ .name = "version", .root = "src/base/version.zig", .what = "the family's one version (D8, build.zig.zon) and build commit: every program's `--version`, every run record's version" },
-    .{ .name = "errmap", .root = "src/base/errmap.zig", .uses = &.{ "zstrata", "csv", "errors", "record" }, .what = "the error map from run records: the report, errors.csv and the heatmap page (errors_page.html beside it)" },
+    .{ .name = "errmap", .root = "src/base/errmap.zig", .uses = &.{ "zstrata", "csv", "errors", "record" }, .what = "the error map from run records: the report and errors.csv" },
 };
 
 /// The parts of the family (docs/FAMILY-MAP.md "The family"). Base modules join in F2.
@@ -140,8 +140,6 @@ pub const RepoFiles = struct {
     shaders: []const []const u8,
     /// Included by every shader: a change to it must rebuild them all.
     shader_include: []const u8,
-    /// The error map's page template (base errmap, `errors_page.html`, embedded by its source).
-    error_page: []const u8,
     /// compare's page template (`compare/src/page.zig`, embedded by its source).
     compare_page: []const u8,
 };
@@ -150,7 +148,6 @@ pub const repo_files: RepoFiles = .{
     .shader_dir = "neurons/shaders",
     .shaders = &.{ "axpy", "nn_forward", "nn_loss", "nn_grad_w", "nn_delta", "nn_adam", "nn_conv_forward", "nn_conv_grad_w", "nn_conv_grad_sum", "nn_conv_delta", "nn_conv_forward_narrow", "nn_conv_delta_narrow", "nn_conv_hub_mean", "nn_conv_hub_grad" },
     .shader_include = "neurons/shaders/nn_common.glsl",
-    .error_page = "src/base/errors_page.html",
     .compare_page = "compare/src/compare_page.html",
 };
 

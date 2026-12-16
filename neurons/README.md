@@ -160,7 +160,7 @@ never trained on (what it needs). High *in* and near zero *out*: memorised.
 | How much does each column move each row's prediction? | `shap.csv`: sampling SHAP per table column (a column's encoded inputs as one), summing to the log-odds | out |
 | How much score is lost without a column? | `perm_drop` in `features.csv` | out |
 | What did the first layer weigh? | `weights.csv` (each weight named by input and column); `w1_abs`, `w1_abs_mean` in `features.csv` | in |
-| Where is it wrong, and does that point at something it missed? | `errors.csv` (every cross-validated run of `tablecv` and `hubgroups`), `zneuro errors RECORD...`, `--page=FILE.html` | out |
+| Where is it wrong, and does that point at something it missed? | `errors.csv` (every cross-validated run of `tablecv` and `hubgroups`), `zneuro errors RECORD...` | out |
 
     zneuro train train.csv --label=Survived --drop=Name --drop=Ticket --id-col=PassengerId --out=m.zn
     # -> record runs/20261201-133317-zneuro-train-7d6657bd
@@ -188,11 +188,10 @@ weak spot fell from 10.7% to 3.0% with it; Spaceship Titanic's cabin
 numbers explained 1.4% and the fix gained about 0.2; under about 0.5%
 nothing was measurable.
 
-    zneuro errors runs/RECORD... [--key=Name/,] [--table=FILE] [--page=map.html]
+    zneuro errors runs/RECORD... [--key=Name/,] [--table=FILE]
 
 Every `tablecv` and `hubgroups` record gets one line and an `errors.csv`
-(`--errors=off` to skip); `--page=` writes a heatmap page: every column
-against every other on a fixed 0-10% scale, click for a pair's cells.
+(`--errors=off` to skip).
 It is base module `errors` (std and base `bins` only), so every part imports it by name.
 
 On Titanic's every-column network (tablecv, five parts) the records show
@@ -255,7 +254,7 @@ const zneuro = b.dependency("zneuro", .{ .target = target, .optimize = optimize 
 | A raw table as numbers (text, empty fields, bins), kept in the model | `table` | `--label` tables |
 | Run records in zarbor's format: predictions out of fold, SHAP, permutation, weights | `runrec` | every table run |
 | Where a model is wrong: groupings of its out-of-fold mistakes, z and explains (std only) | `errors` | the error map; importable by zarbor |
-| The error map from run records: report, `errors.csv`, the heatmap page | `errors_records` | `zneuro errors`, `tablecv`, `hubgroups` |
+| The error map from run records: report, `errors.csv` | `errors_records` | `zneuro errors`, `tablecv`, `hubgroups` |
 | A hub on the first N blocks only | `Recipe.hub_blocks` | group hubs over a table's rows |
 | Learning-rate sweep, best of a population, held-out loss | `sweep`, `eval` | tuning |
 
@@ -269,7 +268,7 @@ on Windows; set `VKPREFIX` to point elsewhere).
   group hubs over named keys (`hubgroups`, `Recipe.hub_blocks`); `tablecv`
   with fold seeds, dropped columns, bins, Fourier bands and the
   own-rows score; the error map (`errors`, `errors_records`,
-  `zneuro errors`, heatmap page) written by every cross-validated run.
+  `zneuro errors`) written by every cross-validated run.
   Findings (Titanic, Spaceship Titanic, now archived): docs/archive/PLAN-2026-12-15.md.
 - **Since 0.1.0** (unreleased, 2026-11-25): tiled conv kernels on the card
   (wide blocks 0.58x → 9.4x the CPU's 15 jobs at once); the loss kernel one
