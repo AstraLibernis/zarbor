@@ -137,7 +137,7 @@ pub fn stampPaths(gpa: Allocator, list: *std.ArrayList([]const u8), dir: []const
         if (!std.mem.startsWith(u8, line, "file ")) continue;
         const rest = line["file ".len..];
         const sp = std.mem.findScalar(u8, rest, ' ') orelse continue;
-        try list.append(gpa, if (dir.len == 0) rest[sp + 1 ..] else try std.Io.Dir.path.join(gpa, &.{ dir, rest[sp + 1 ..] }));
+        try list.append(gpa, if (dir.len == 0) rest[sp + 1 ..] else try std.mem.join(gpa, "/", &.{ dir, rest[sp + 1 ..] }));
     }
 }
 
@@ -164,7 +164,7 @@ pub fn partOf(path: []const u8) []const u8 {
 /// `target` imported from `from`, as a normalised repository path ("a/b/../c" -> "a/c").
 pub fn resolve(gpa: Allocator, from: []const u8, target: []const u8) ![]const u8 {
     const dir = std.Io.Dir.path.dirname(from) orelse "";
-    const joined = try std.Io.Dir.path.join(gpa, &.{ dir, target });
+    const joined = if (dir.len == 0) target else try std.mem.join(gpa, "/", &.{ dir, target });
     var parts: std.ArrayList([]const u8) = .empty;
     var it = std.mem.tokenizeScalar(u8, joined, '/');
     while (it.next()) |p| {

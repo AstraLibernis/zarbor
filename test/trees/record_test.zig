@@ -107,7 +107,7 @@ test "flags: taken by key, in either style; bad values refused; root beside the 
     defer arena.deinit();
     const a = arena.allocator();
     try std.testing.expectEqualStrings("runs", try (record.Flags{}).root(a, null));
-    try std.testing.expectEqualStrings("out/runs", try (record.Flags{}).root(a, "out/m.zm"));
+    try std.testing.expectEqualStrings(try std.Io.Dir.path.join(a, &.{ "out", "runs" }), try (record.Flags{}).root(a, "out/m.zm"));
     try std.testing.expectEqualStrings("elsewhere", try (record.Flags{ .runs = "elsewhere" }).root(a, "out/m.zm"));
 }
 
