@@ -139,7 +139,7 @@ Requires Zig 0.17.0.
   `fitted.zig` puts them behind one interface, and `model.zig` is the file format.
 - Settings and evaluation: `config.zig`, `objective.zig`, `metric.zig`, `cv.zig`, `tune.zig`.
 - Runtime: the thread pool from the zstrata library's folded copy (`vendor/zstrata`, base module `zstrata`), `prof.zig` (`--profile=1`).
-- Tests: `test/`; end to end, `../test/golden/`. Benchmarks: `../bench/` (Zig; `zig build tools`
+- Tests: `../test/trees/` (the base modules': `../test/base/`); end to end, `../test/golden/`. Benchmarks: `../bench/` (Zig; `zig build tools`
   runs `bench/tools.zig`). The table above was measured by `zarbor/arena/arena.py` in the checks
   repository (`AstraLibernis/zchecks`, private); its recorded result is
   `results/trees/arena/scoreboard.json` in the data folder. `fig_light.png` beside it is a screenshot of the

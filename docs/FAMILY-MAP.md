@@ -12,7 +12,7 @@ sources are in four folders: `neurons/src/engine/` (spec, reference, cpu, vulkan
 trainer, placement, eval, sweep, data, fit, targets, recipe, rowmath, simd, conv, runner,
 assemble), `table/` (table, model, runrec, table_cv, groups), `challenges/` (challenges,
 challenge_types, checkable, volumes, timestack), `cli/` (main, and since N4 one file per command: train, predict, challenge, errors, with shared);
-`root.zig` and `capability.zig` stay in `neurons/src/`.
+`root.zig` stays in `neurons/src/`; `capability.zig` moved to `test/neurons/` with every test (W3, 2026-12-16).
 
 Made 2026-12-01, before anything moves. It answers, for every file of the three projects,
 what it does, where it goes and what happens to it; and it lists every duplicate, every
@@ -98,7 +98,7 @@ no zstrata.
 
 | Convention | zarbor | zneuro | zscour | Family (proposed) |
 | --- | --- | --- | --- | --- |
-| Where tests live | `src/test/*_test.zig` (21 files), `tests.zig` root | in the file they test (31 files) | in the file (15 files) | keep each part's own until decided (D5) |
+| Where tests live | `src/test/*_test.zig` (21 files), `tests.zig` root | in the file they test (31 files) | in the file (15 files) | all in `test/<part>/`, reaching the code by module name (D5, done 2026-12-16) |
 | Regression fence | `zig build golden` (CLI output vs expected) | `zig build capability` (13 problems) | mutation checks | all kept, one `zig build check-all` runs them |
 | Thread sanitizer | `test-tsan` | none | `test-tsan` | every part |
 | Plan | `docs/PLAN.md` sections 1-8 | `docs/PLAN.md` + `docs/archive/` | `docs/PLAN.md` M0-M10 | one family PLAN (sections per part), the old ones archived (D7) |
@@ -113,7 +113,7 @@ no zstrata.
 | D2 | Command line | one `zarbor` binary with parts as subcommands, or a binary per part as today; and one argument syntax | **decided 2026-12-01: one binary per part** (`zarbor` for trees, and binaries for neurons, audit, compare), **sharing one argument style**; proposed `--key=value` (zarbor's), the owner may say otherwise before F5 |
 | D3 | Pool and sorts | zarbor's own `pool.zig` and `radix.zig`, or zstrata's for every part | (owner 2026-12-04: measured after F3 as its own step, LATER-D3 in PLAN section 8; base stays std-only, so a faster zstrata technique is brought into the base module) **decided 2026-12-01: measure both on the same jobs, keep the faster** for every part; both stay until measured. **Done 2026-12-14 (owner: zstrata's library is the single home): measured in zstrata (zstrata docs/archive/LIBRARY-PLAN.md, L3), zstrata's kept, folded in as base module `zstrata`** |
 | D4 | Metrics in base | move AUC, accuracy, log loss out of the objective enum into base/metric, or leave in trees | **decided 2026-12-01: move into base** (`base/metric`), used by trees, neurons, audit and compare |
-| D5 | Test layout | one convention for all, or each part keeps its own | each keeps its own for now; decide when a part is next rewritten |
+| D5 | Test layout | one convention for all, or each part keeps its own | **decided 2026-12-16 (owner, W3):** one folder `test/` with a folder per part; tests import by name; folded copies keep theirs; rule 5 of `tools/rules.zig` holds it |
 | D6 | audit's folds | base/folds, or keep its 4 lookup folds | **decided 2026-12-02 (owner): both abilities, expand later**: audit's folds become seeded and shuffleable (base `folds`), with a seed that can be pinned so a run repeats exactly. Today audit hashes the row number into 4 folds (ppscore's default), no seed; switching changes every power value and z in its report, so it is a later step, not part of the merge. Tagged **LATER-D6** in PLAN section 8 |
 | D7 | Plans | one family PLAN, or one per part plus a family index | one family PLAN, old ones in docs/archive |
 | D8 | Versions | one for the repository, or per part | one, starting at 0.7.0 |

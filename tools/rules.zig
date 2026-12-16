@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! The family's four rules (docs/FAMILY-MAP.md "The router, one build, and no data in git"),
+//! The family's five rules (docs/FAMILY-MAP.md "The router, one build, and no data in git"),
 //! checked on every `zig build check`:
 //!
 //! 1. **Imports by name across parts.** A part (trees: everything outside `neurons/` and
@@ -15,6 +15,8 @@
 //!    imports (`@import("x.zig")`); each cycle is printed file by file. A folded copy (a folder
 //!    with a STAMP) is not ours and is left out. Trees and audit still have cycles older than
 //!    the rule (docs/PLAN.md LATER-CYCLES); they join the list when theirs are gone.
+//! 5. **Tests live in `test/`.** No tracked Zig file outside `test/` holds a `test` block;
+//!    tests reach the code by module name (docs/PLAN.md W3). A folded copy keeps its own.
 //!
 //! Run from the repository root (the build sets the working directory). Prints every break and
 //! exits 1 if there is any.
@@ -69,18 +71,38 @@ pub fn main(init: std.process.Init) !void {
     // Rule 4: no file reaches itself through path imports.
     breaks += try cycles(gpa, io, out, tracked, folded);
 
+    // Rule 5: tests live in test/.
+    for (tracked) |f| if (std.mem.endsWith(u8, f, ".zig") and !std.mem.startsWith(u8, f, "test/") and !contains(folded, f)) {
+        const text = std.Io.Dir.cwd().readFileAlloc(io, f, gpa, .limited(16 << 20)) catch continue;
+        if (testBlockLine(text)) |line| {
+            try out.print("rule 5 (tests live in test/): {s}:{d} holds a test block; move it to test/<part>/ and reach the code by module name\n", .{ f, line });
+            breaks += 1;
+        }
+    };
+
     // Rule 2: the router holds no secrets.
     const router = try std.Io.Dir.cwd().readFileAlloc(io, "router.zig", gpa, .limited(1 << 20));
     breaks += try secrets(out, router);
 
     if (breaks == 0) {
-        try out.print("rules: {d} tracked files: imports by name across parts, no import cycles, router free of secrets, no data in git\n", .{tracked.len});
+        try out.print("rules: {d} tracked files: imports by name across parts, no import cycles, router free of secrets, no data in git, tests in test/\n", .{tracked.len});
         try out.flush();
         return;
     }
     try out.print("rules: {d} break{s}\n", .{ breaks, if (breaks == 1) "" else "s" });
     try out.flush();
     std.process.exit(1);
+}
+
+/// The line number (from 1) of the first top-level `test` block in a Zig source text, if any.
+pub fn testBlockLine(text: []const u8) ?usize {
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    var n: usize = 0;
+    while (lines.next()) |l| {
+        n += 1;
+        if (std.mem.startsWith(u8, l, "test \"") or std.mem.startsWith(u8, l, "test {")) return n;
+    }
+    return null;
 }
 
 fn gitLsFiles(gpa: Allocator, io: std.Io) ![]const []const u8 {
@@ -109,7 +131,7 @@ fn foldedFiles(gpa: Allocator, io: std.Io, tracked: []const []const u8) ![]const
 }
 
 /// The paths a STAMP's text lists, each joined to the STAMP's folder `dir`.
-fn stampPaths(gpa: Allocator, list: *std.ArrayList([]const u8), dir: []const u8, text: []const u8) !void {
+pub fn stampPaths(gpa: Allocator, list: *std.ArrayList([]const u8), dir: []const u8, text: []const u8) !void {
     var lines = std.mem.splitScalar(u8, text, '\n');
     while (lines.next()) |line| {
         if (!std.mem.startsWith(u8, line, "file ")) continue;
@@ -119,12 +141,12 @@ fn stampPaths(gpa: Allocator, list: *std.ArrayList([]const u8), dir: []const u8,
     }
 }
 
-fn contains(list: []const []const u8, item: []const u8) bool {
+pub fn contains(list: []const []const u8, item: []const u8) bool {
     for (list) |x| if (std.mem.eql(u8, x, item)) return true;
     return false;
 }
 
-fn isCodeOrDocument(path: []const u8) bool {
+pub fn isCodeOrDocument(path: []const u8) bool {
     const base = std.Io.Dir.path.basename(path);
     for (code_or_document_name) |n| if (std.mem.eql(u8, base, n)) return true;
     if (std.mem.startsWith(u8, path, ".githooks/") or std.mem.find(u8, path, "/.githooks/") != null) return true;
@@ -133,14 +155,14 @@ fn isCodeOrDocument(path: []const u8) bool {
 }
 
 /// The part a repository path belongs to: its first folder if that is a part's, else trees.
-fn partOf(path: []const u8) []const u8 {
+pub fn partOf(path: []const u8) []const u8 {
     const first = path[0 .. std.mem.findScalar(u8, path, '/') orelse return "trees"];
     for (part_dirs) |d| if (std.mem.eql(u8, first, d)) return d;
     return "trees";
 }
 
 /// `target` imported from `from`, as a normalised repository path ("a/b/../c" -> "a/c").
-fn resolve(gpa: Allocator, from: []const u8, target: []const u8) ![]const u8 {
+pub fn resolve(gpa: Allocator, from: []const u8, target: []const u8) ![]const u8 {
     const dir = std.Io.Dir.path.dirname(from) orelse "";
     const joined = try std.Io.Dir.path.join(gpa, &.{ dir, target });
     var parts: std.ArrayList([]const u8) = .empty;
@@ -208,7 +230,7 @@ fn cycles(gpa: Allocator, io: std.Io, out: *std.Io.Writer, tracked: []const []co
 
 /// The cycles of a graph given as edge lists: one per edge that closes a loop in a depth-first
 /// walk (every graph with a cycle has at least one), each as the nodes in import order.
-fn findCycles(gpa: Allocator, edges: []const []const usize) ![]const []const usize {
+pub fn findCycles(gpa: Allocator, edges: []const []const usize) ![]const []const usize {
     const State = enum { new, open, done };
     const state = try gpa.alloc(State, edges.len);
     defer gpa.free(state);
@@ -237,7 +259,7 @@ fn findCycles(gpa: Allocator, edges: []const []const usize) ![]const []const usi
 }
 
 /// Rule 2 on the router's text: returns how many breaks it printed.
-fn secrets(out: *std.Io.Writer, text: []const u8) !usize {
+pub fn secrets(out: *std.Io.Writer, text: []const u8) !usize {
     var breaks: usize = 0;
     var lines = std.mem.splitScalar(u8, text, '\n');
     var n: usize = 0;
@@ -299,64 +321,4 @@ fn keyShaped(line: []const u8) bool {
         if (all) return true;
     }
     return false;
-}
-
-test "partOf and resolve: a path import that leaves its part is seen" {
-    const a = std.testing.allocator;
-    var arena: std.heap.ArenaAllocator = .init(a);
-    defer arena.deinit();
-    const g = arena.allocator();
-    try std.testing.expectEqualStrings("neurons", partOf("neurons/src/x.zig"));
-    try std.testing.expectEqualStrings("trees", partOf("src/root.zig"));
-    try std.testing.expectEqualStrings("trees", partOf("build.zig"));
-    try std.testing.expectEqualStrings("src/csv.zig", try resolve(g, "neurons/src/table.zig", "../../src/csv.zig"));
-    try std.testing.expectEqualStrings("neurons/src/spec.zig", try resolve(g, "neurons/src/conv.zig", "spec.zig"));
-}
-
-test "secrets: home paths, emails, key words and key-shaped strings are caught; ordinary lines pass" {
-    var buf: [4096]u8 = undefined;
-    var w: std.Io.Writer = .fixed(&buf);
-    try std.testing.expectEqual(@as(usize, 1), try secrets(&w, "pub const x = \"/home/someone/data\";"));
-    try std.testing.expectEqual(@as(usize, 1), try secrets(&w, "// ask me at someone@example.com"));
-    try std.testing.expectEqual(@as(usize, 1), try secrets(&w, "const password = \"x\";"));
-    try std.testing.expectEqual(@as(usize, 1), try secrets(&w, "const k = \"ghp_abcdefghijklmnopqrstuvwxyz0123\";"));
-    try std.testing.expectEqual(@as(usize, 0), try secrets(&w, ".sha256 = \"db6df9666818c69a753cd85d743e01502c8518b00579b6aada0d4fc5a66ccb9d\","));
-    try std.testing.expectEqual(@as(usize, 0), try secrets(&w, ".{ .name = \"kaggle token\", .env = \"ZKAGGLE_TOKEN_FILE\" },"));
-    try std.testing.expectEqual(@as(usize, 0), try secrets(&w, "pub const data_root = \"~/workspace/zarbor-data\";"));
-    try std.testing.expectEqual(@as(usize, 0), try secrets(&w, "//! Never in this file: passwords, tokens, keys."));
-}
-
-test "findCycles: loops are found with their members, a graph without one passes" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    // 0 -> 1 -> 2 -> 0, and 3 -> 1 (into the loop, not part of it); 4 imports itself.
-    const looped = [_][]const usize{ &.{1}, &.{2}, &.{0}, &.{1}, &.{4} };
-    const found = try findCycles(a, &looped);
-    try std.testing.expectEqual(@as(usize, 2), found.len);
-    try std.testing.expectEqualSlices(usize, &.{ 0, 1, 2 }, found[0]);
-    try std.testing.expectEqualSlices(usize, &.{4}, found[1]);
-    // A diamond (two ways to one file) is no cycle.
-    const diamond = [_][]const usize{ &.{ 1, 2 }, &.{3}, &.{3}, &.{} };
-    try std.testing.expectEqual(@as(usize, 0), (try findCycles(a, &diamond)).len);
-}
-
-test "stampPaths: a folded copy's listed files, below the STAMP's folder" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
-    var list: std.ArrayList([]const u8) = .empty;
-    const text = "# folded copy\nversion 0.3.0\ncommit abc1234\nfile 00ff vulkan/vk.xml\nfile 11ee pool.zig\n";
-    try stampPaths(arena.allocator(), &list, "src/vendor/zstrata", text);
-    try std.testing.expectEqual(@as(usize, 2), list.items.len);
-    try std.testing.expectEqualStrings("src/vendor/zstrata/vulkan/vk.xml", list.items[0]);
-    try std.testing.expect(!contains(list.items, "src/vendor/zstrata/extra.csv"));
-}
-
-test "isCodeOrDocument: code and documents pass, data does not" {
-    try std.testing.expect(isCodeOrDocument("src/root.zig"));
-    try std.testing.expect(isCodeOrDocument("neurons/shaders/nn_loss.comp"));
-    try std.testing.expect(isCodeOrDocument("COPYING.LESSER"));
-    try std.testing.expect(!isCodeOrDocument("test/golden/titanic3.csv"));
-    try std.testing.expect(!isCodeOrDocument("neurons/docs/view/patches.json"));
-    try std.testing.expect(!isCodeOrDocument("bench/arena/fig_light.png"));
 }

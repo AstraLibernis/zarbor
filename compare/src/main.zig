@@ -139,11 +139,3 @@ pub fn main(init: std.process.Init) !void {
     try relied.write(out, &loaded, &reliance);
     try out.flush();
 }
-
-test {
-    _ = load;
-    _ = scores;
-    _ = run;
-    _ = agree;
-    _ = relied;
-}

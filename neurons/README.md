@@ -19,7 +19,7 @@ section or milestone name means below and in the code (N1-N4 timings also
 in `../docs/measurements.md`, section "Neurons").
 
 ```
-zig build neurons-test                 # reference, gradient checks, card against reference, experiment logic (148 tests)
+zig build neurons-test                 # reference, gradient checks, card against reference, experiment logic (126 tests, in ../test/neurons/)
 zig build neurons-capability           # what zneuro can do: 13 real problems trained and scored (ReleaseFast)
 zig build neurons-run -- info          # which GPU it would use
 zig build neurons-allchallenges -Doptimize=ReleaseFast && zig-out/bin/allchallenges   # every challenge, 3 settings each, CPU + card

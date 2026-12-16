@@ -92,6 +92,13 @@ it, with the commit it was built from, for `--version`, and every run record sto
     zig build golden                    # zarbor end to end against expected outputs
     zig build neurons-capability        # what the networks are measured to do (ReleaseFast)
 
+Every test lives in `test/`, one folder per part: `test/trees/`, `test/base/`, `test/neurons/`
+(with `experiments/` and the capability gate), `test/audit/`, `test/compare/`, `test/tools/`;
+`test/golden/` is the end-to-end fence. A test reaches the code by module name (`zarbor`,
+`zneuro`, `audit`, ...), and `zig build rules` fails on a test block anywhere else. The folded
+copies in `src/vendor/` keep their own tests. `zig build <step> -Dtest-list` prints a step's
+test names without running them.
+
 ## Documents
 
 - [docs/FAMILY-MAP.md](docs/FAMILY-MAP.md): every file of the family, where it came from and

@@ -124,16 +124,18 @@ pub fn build(b: *std.Build) void {
         .dependOn(&run_golden.step);
 
     // Compile everything without running it, so no file escapes the compiler; and check the
-    // family's four rules (tools/rules.zig: imports by name across parts, no secrets in
-    // router.zig, no data in git).
+    // family's five rules (tools/rules.zig: imports by name across parts, no secrets in
+    // router.zig, no data in git, tests only in test/).
     const check = b.step("check", "Compile every artifact, test and benchmark; check the family's rules");
     const rules_mod = b.createModule(.{ .root_source_file = b.path(router.family_tools.rules), .target = b.graph.host, .optimize = .Debug });
     const run_rules = b.addRunArtifact(b.addExecutable(.{ .name = "rules", .root_module = rules_mod }));
     run_rules.setCwd(b.path("."));
     run_rules.has_side_effects = true;
-    b.step("rules", "Check the family's rules: imports by name across parts, router free of secrets, no data in git").dependOn(&run_rules.step);
+    b.step("rules", "Check the family's rules: imports by name across parts, router free of secrets, no data in git, tests in test/").dependOn(&run_rules.step);
     check.dependOn(&run_rules.step);
-    check.dependOn(&b.addRunArtifact(addTest(b, .{ .root_module = rules_mod })).step);
+    // The rules' tests (test/tools/) reach tools/rules.zig as the module `rules`.
+    const rules_tests_mod = b.createModule(.{ .root_source_file = b.path("test/tools/all.zig"), .target = b.graph.host, .optimize = .Debug, .imports = &.{.{ .name = "rules", .module = rules_mod }} });
+    check.dependOn(&b.addRunArtifact(addTest(b, .{ .root_module = rules_tests_mod })).step);
     check.dependOn(&exe.step);
     check.dependOn(&tests.step);
     check.dependOn(&golden.step);
@@ -592,7 +594,13 @@ fn compare(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.O
     run.addPassthruArgs();
     step(b, "compare", "run", "Compare engines on the same table and folds, from run records").dependOn(&run.step);
 
-    const tests = addTest(b, .{ .root_module = mod });
+    // The tests (test/compare/) reach compare's files as one module, `compare` (compare/src/compare.zig).
+    const lib = b.createModule(.{ .root_source_file = b.path(b.fmt("{s}/src/compare.zig", .{dir})), .target = target, .optimize = optimize, .imports = &.{.{ .name = "router", .module = router_mod }} });
+    withBase(b, lib, target, optimize, false);
+    const tests_mod = b.createModule(.{ .root_source_file = b.path("test/compare/all.zig"), .target = target, .optimize = optimize, .imports = &.{.{ .name = "compare", .module = lib }} });
+    withBase(b, tests_mod, target, optimize, false);
+    const tests = addTest(b, .{ .root_module = tests_mod });
+    check.dependOn(&tests.step);
     const test_step = step(b, "compare", "test", "Run compare's unit tests");
     test_step.dependOn(&b.addRunArtifact(tests).step);
     test_all.dependOn(test_step);
