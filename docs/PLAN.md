@@ -588,8 +588,96 @@ in one `test/` folder at the top, a sub-folder per part. Helpers a moved test ne
 | H3 | Error map page: `zneuro errors --page`, the page writer, `errors_page.html`, router `error_page` out; the report and errors.csv stay | as H2 | done 2026-12-15: `--page` gone (unknown option), base errmap lost the page writer and the per-row averages only it used (183 lines), `errors_page.html` (238) and the router entry gone; neurons README and the open note "the heatmap page awaits the owner's read" removed. check-all 80/80, 495/496 (the page had no tests). Capture identical to H0. Left: base `errors.cells` (one cell's rows, error rate, leftover) has no caller now but its own test |
 | H4 | Compare page: `--page`, the default compare.html, `page.zig`, `compare_page.html`, its test out; the text report stays | as H2 | done 2026-12-15: `--page` gone from both forms (unknown option), `compare TABLE ANSWER` writes no compare.html, `page.zig` (177 lines, 1 test) and `compare_page.html` (245) and router `compare_page` gone (RepoFiles keeps the shaders only); READMEs. check-all 80/80, 494/495 (page.zig's one test). Capture identical to H0 |
 | H5 | Bench page and `neurons/docs/view/`: `writePage`, the view pages and the data programs only they use | `git ls-files \| grep -i html` empty; check-all; golden 72/72; FAMILY-MAP item 12 and D9 closed | done 2026-12-15: bench `tools figure` and its page writer (384 lines) gone (`arenaDir` stays: solver-stress uses it); `neurons/docs/view/` (3 pages) gone; `lifewalk` and `patchview` (page data only) gone with their build steps; `volwindow`, `timestack` and `volhub` keep their experiment, printed tables and docs/history TSV and lose only their page-data writers (and the arrays only those read); `json.zig` and history `writeJson` gone (no caller left). `git ls-files \| grep -i html` empty; check-all 80/80, 494/495 (none of these had tests); golden 72/72; `check` and `neurons-experiments` build; capture identical to H0. FAMILY-MAP item 12 and D9 closed. **H done** |
-| T0 | Test layout and the list of helpers made `pub`, for the owner's look | the owner says go | |
+| T0 | Test layout and the list of helpers made `pub`, for the owner's look | the owner says go | proposal written 2026-12-15 (below, "T0 proposal"): **waiting for the owner's go and the A/B choice** |
 | T1-T6 | The move, part by part (trees, neurons, audit, compare + tools), then the rules check | the test names before and after the same | |
+
+### T0 proposal: the test layout (2026-12-15, for the owner's look; nothing moves before "go")
+
+**Today:** 487 test blocks outside the golden runner: trees 19 files in `src/test/` (220) and
+`src/tests.zig`, base modules 17 inline (4 files), neurons 134 inline (27 files) and 12 in
+experiments (9 programs), audit 88 inline (15 files), compare 9 (6 files), tools 5 (`tools/rules.zig`).
+Plus 24 in the folded copies `src/vendor/zstrata` and `src/vendor/zsift`.
+
+**Layout:**
+
+    test/
+      trees/        today's src/test/*_test.zig (git mv), and src/tests.zig's role
+      base/         the base modules' inline tests, one file per module
+      neurons/      neurons/src's inline tests, one file per source file
+        experiments/  the experiment programs' inline tests
+      audit/        audit's inline tests
+      compare/      compare's inline tests
+      tools/        tools/rules.zig's tests
+      golden/       stays as it is
+
+Each folder has one root file (`test/<part>/all.zig`) that lists its files, and `zig build test`,
+`neurons-test`, `audit-test`, `compare-test` keep their names and now run these roots. `test-all`
+and `check-all` are unchanged for the owner.
+
+**One Zig rule decides how a moved test reaches the code:** a file can only `@import` files inside
+its module's own folder. Today's trees tests use `@import("../data.zig")`, which works only because
+their root, `src/tests.zig`, sits in `src/`. From `test/trees/` that path is outside. Two ways:
+
+- **A (recommended): by name.** Each test root imports the parts as the named modules they already
+  are (`zarbor`, `zneuro`, `audit`, `compare`, the base modules), and a test writes
+  `zarbor.data` instead of `@import("../data.zig")`. Trees' root (`src/root.zig`) exports 3 more
+  files (`bin_edges`, `builder`, `symmetric`). Tests then see what a module exports, and the top
+  folder stays clean.
+- **B: by path.** One root file per part at the repository's top (`test_trees.zig`, ...), whose
+  folder (the top) contains everything, so tests keep `../../src/data.zig`-style paths. Fewer
+  edits, but 6 new files at the top, and Zig refuses a file reached both by path and as a named
+  module in one test build, which the base modules would hit.
+
+**Helpers made `pub`** (owner 2026-12-15: allowed). About 67 names the code itself uses and a moved
+test calls (a text scan; the compiler confirms the exact list at each move). Test-only helpers
+declared in these files (about 33, e.g. `analyzed`, `makeData`) move with the tests and stay
+private there.
+
+| file | becomes `pub` |
+|---|---|
+| `audit/src/adversarial.zig` | analyzedThreads, files, noise |
+| `audit/src/analyze.zig` | Fixture |
+| `audit/src/assoc.zig` | Col, spearman, standardise |
+| `audit/src/bars.zig` | drawn |
+| `audit/src/clean.zig` | cleaned |
+| `audit/src/report.zig` | columnLine |
+| `audit/src/signal.zig` | PredGroup, aucFromGroups, fold, nameOf, noise |
+| `audit/src/strings.zig` | count |
+| `audit/src/table.zig` | bom |
+| `audit/src/target_rate.zig` | binEdges, feature, share |
+| `compare/src/agree.zig` | model |
+| `compare/src/load.zig` | seed1 |
+| `neurons/experiments/combo.zig` | Row, markFronts |
+| `neurons/experiments/hubgroups.zig` | freeMembers, membersOf |
+| `neurons/experiments/shapeproof.zig` | Mode, dropout_mode, has, shape_mode |
+| `neurons/src/capability.zig` | ch, run |
+| `neurons/src/challenges/checkable.zig` | Challenge, UnionFind, negamax, permutation, permutationIndex |
+| `neurons/src/challenges/volumes.zig` | alive |
+| `neurons/src/engine/assemble.zig` | Line |
+| `neurons/src/engine/conv.zig` | Conv, Grid, around, backwardPlain, forwardPlain |
+| `neurons/src/engine/cpu.zig` | Spec |
+| `neurons/src/engine/eval.zig` | Spec |
+| `neurons/src/engine/placement.zig` | Backend |
+| `neurons/src/engine/reference.zig` | Spec, gradCheckDrop |
+| `neurons/src/engine/rowmath.zig` | Spec |
+| `neurons/src/engine/runner.zig` | Shared, Slot, TaskState |
+| `neurons/src/engine/sweep.zig` | Spec |
+| `neurons/src/engine/trainer.zig` | Spec |
+| `neurons/src/engine/vk_trainer.zig` | GradTiling, Spec, gpu |
+| `neurons/src/table/model.zig` | Spec, version |
+| `tools/rules.zig` | contains, findCycles, isCodeOrDocument, partOf, resolve, secrets, stampPaths |
+
+**Two exceptions to "every test moves", for the owner:**
+1. The folded copies `src/vendor/zstrata` and `src/vendor/zsift` (24 tests) are zstrata's and
+   zsift's code: editing them breaks their stamp check, and their tests belong to those projects.
+   Proposed: they stay with the copies and are not run from `test/`.
+2. Each step keeps every test it moves: T1 saves every test name per step, and each move must show
+   the same names passing (a name diff, empty).
+
+**Order** (each its own save point): T1 baseline (names per step) + tag + bundle; T2 trees;
+T3 base; T4 neurons (+ experiments); T5 audit; T6 compare + tools, then `tools/rules.zig` fails a
+test found outside `test/`, the READMEs' layout sections, FAMILY-MAP D5 closed, one Windows
+`zig build test` on the tablet.
 
 ## Out of scope: use a big library for these
 
