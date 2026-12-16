@@ -424,27 +424,34 @@ fn neurons(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.O
         all_experiments.dependOn(&install.step);
     }
 
-    // GPU tests open the real card and skip when there is none. In Debug the validation layer is
-    // used when it can be found. The experiments' own logic runs with them (experiments/tests.zig).
-    const tests = b.addRunArtifact(addTest(b, .{ .root_module = mod }));
-    useLocalLayers(b, tests);
-    const test_step = step(b, "neurons", "test", "Run neurons' unit tests (library and experiments)");
-    test_step.dependOn(&tests.step);
-    const exp_tests_mod = b.createModule(.{ .root_source_file = b.path(b.fmt("{s}/experiments/tests.zig", .{dir})), .target = target, .optimize = optimize, .imports = &.{
+    // The tests (test/neurons/) reach the library as `zneuro` and the experiments as one module,
+    // `experiments` (experiments/experiments.zig).
+    const exp_mod = b.createModule(.{ .root_source_file = b.path(b.fmt("{s}/experiments/experiments.zig", .{dir})), .target = target, .optimize = optimize, .imports = &.{
         .{ .name = "zneuro", .module = mod },
         .{ .name = "build_options", .module = options.createModule() },
         .{ .name = "router", .module = router_mod },
     } });
-    withBase(b, exp_tests_mod, target, optimize, false); // args, as the experiments use it
-    const exp_tests = addTest(b, .{ .root_module = exp_tests_mod });
-    test_step.dependOn(&b.addRunArtifact(exp_tests).step);
+    withBase(b, exp_mod, target, optimize, false); // args, as the experiments use it
+    const tests_mod = b.createModule(.{ .root_source_file = b.path("test/neurons/all.zig"), .target = target, .optimize = optimize, .imports = &.{
+        .{ .name = "zneuro", .module = mod },
+        .{ .name = "experiments", .module = exp_mod },
+        .{ .name = "zarbor", .module = mod.import_table.get("zarbor").? },
+    } });
+    withBase(b, tests_mod, target, optimize, false);
+    const neurons_tests = addTest(b, .{ .root_module = tests_mod });
+    // GPU tests open the real card and skip when there is none. In Debug the validation layer is
+    // used when it can be found.
+    const tests = b.addRunArtifact(neurons_tests);
+    useLocalLayers(b, tests);
+    const test_step = step(b, "neurons", "test", "Run neurons' unit tests (library and experiments)");
+    test_step.dependOn(&tests.step);
     test_all.dependOn(test_step);
     step(b, "neurons", "mutate", "Mutation check: zig build neurons-mutate -- <file> <old> <new> <label> (paths below neurons/)").dependOn(mutateRun(b, target, optimize, "neurons-test", 150, dir));
-    check.dependOn(&addTest(b, .{ .root_module = mod }).step);
+    check.dependOn(&neurons_tests.step);
 
-    // The capability gate: what neurons is measured to do (neurons/src/capability.zig).
+    // The capability gate: what neurons is measured to do (test/neurons/capability.zig).
     const cap = addTest(b, .{ .root_module = b.createModule(.{
-        .root_source_file = b.path(b.fmt("{s}/src/capability.zig", .{dir})),
+        .root_source_file = b.path("test/neurons/capability.zig"),
         .target = target,
         .optimize = .ReleaseFast,
         .imports = &.{.{ .name = "zneuro", .module = fast }},

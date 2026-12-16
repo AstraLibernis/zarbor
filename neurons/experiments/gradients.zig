@@ -22,10 +22,6 @@ const zn = @import("zneuro");
 const combo = @import("combo.zig");
 const matrix = @import("matrix.zig");
 
-test {
-    _ = combo;
-    _ = matrix;
-}
 const ch = zn.challenges;
 const Recipe = zn.recipe.Recipe;
 

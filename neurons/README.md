@@ -96,7 +96,7 @@ Times in the table are from one machine and one run, to compare rows with each o
 what a run will take elsewhere.
 
 Dropout, momentum, a larger learning rate and short patience helped nowhere. The capability gate
-(`src/capability.zig`) holds the measured abilities and the known limits.
+(`test/neurons/capability.zig`) holds the measured abilities and the known limits.
 A change that loses an ability fails it; one that moves a limit is news for
 docs/archive/PLAN-2026-11-30.md.
 

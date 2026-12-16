@@ -36,32 +36,5 @@ pub const errors_records = @import("errmap");
 pub const assemble = @import("engine/assemble.zig");
 pub const conv = @import("engine/conv.zig");
 pub const runner = @import("engine/runner.zig");
-
-test {
-    _ = errors;
-    _ = runrec;
-    _ = table_cv;
-    _ = groups;
-    _ = conv;
-    _ = runner;
-    _ = assemble;
-    _ = recipe;
-    _ = challenges;
-    _ = checkable;
-    _ = volumes;
-    _ = timestack;
-    _ = data;
-    _ = fit;
-    _ = targets;
-    _ = model;
-    _ = table;
-    _ = sweep;
-    _ = eval;
-    _ = trainer;
-    _ = placement;
-    _ = vk_trainer;
-    _ = spec;
-    _ = reference;
-    _ = cpu;
-    _ = vulkan;
-}
+/// Reached by the tests in test/neurons/ (W3).
+pub const rowmath = @import("engine/rowmath.zig");

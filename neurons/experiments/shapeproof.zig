@@ -83,7 +83,7 @@ const n_arms = std.enums.values(Arm).len;
 
 const Pair = struct { Arm, Arm, []const u8 };
 
-const Mode = struct {
+pub const Mode = struct {
     name: []const u8,
     arms: []const Arm,
     counts: []const usize,
@@ -94,7 +94,7 @@ const Mode = struct {
     per_rule: usize,
 };
 
-const shape_mode: Mode = .{
+pub const shape_mode: Mode = .{
     .name = "shapes",
     .arms = &.{ .matched, .read_off, .square3, .square5, .square5_decay, .square5_wide, .local5, .wall },
     .counts = &.{ 2, 3, 5, 10, 20, 50 },
@@ -113,7 +113,7 @@ const shape_mode: Mode = .{
     .per_rule = 2,
 };
 
-const dropout_mode: Mode = .{
+pub const dropout_mode: Mode = .{
     .name = "dropout",
     .arms = &.{ .square5, .drop10, .drop30, .drop50, .matched, .read_off, .matched_drop30 },
     .counts = &.{ 1, 2, 3, 5, 10, 20, 50, 100, 200 },
@@ -163,7 +163,7 @@ fn recipeFor(a: Arm, rule: ch.Rule, n_steps: usize) Recipe {
 
 const Key = struct { rule: usize, boards: usize, arm: Arm };
 
-fn has(m: Mode, a: Arm) bool {
+pub fn has(m: Mode, a: Arm) bool {
     return std.mem.findScalar(Arm, m.arms, a) != null;
 }
 
@@ -396,17 +396,4 @@ pub fn main(init: std.process.Init) !void {
     try history.write(io, mode.history, header, old, lines.written());
     try out.print("Saved {d} rows to {s} ({s}, commit {s}{s}).\n", .{ levels.items.len * counts.len * mode.arms.len, mode.history, stamp.date, stamp.commit, stamp.note() });
     try out.flush();
-}
-
-test {
-    _ = history;
-}
-
-test "every network a mode compares is in its list" {
-    for ([_]Mode{ shape_mode, dropout_mode }) |m| {
-        for (m.pairs) |p| try std.testing.expect(has(m, p[0]) and has(m, p[1]));
-        try std.testing.expect(m.per_rule < m.counts.len);
-        // The read-off shape is read off the 5x5.
-        if (has(m, .read_off)) try std.testing.expect(has(m, .square5));
-    }
 }

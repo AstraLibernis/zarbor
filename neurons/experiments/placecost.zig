@@ -389,7 +389,3 @@ pub fn main(init: std.process.Init) !void {
     } else try out.print("usage: placecost collect N | fit | repeat N\n", .{});
     try out.flush();
 }
-
-test {
-    _ = history;
-}

@@ -397,7 +397,3 @@ fn usage(out: *std.Io.Writer) !void {
     try out.flush();
     std.process.exit(2);
 }
-
-test {
-    _ = history;
-}

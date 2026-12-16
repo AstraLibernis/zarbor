@@ -183,7 +183,7 @@ fn settingsOf(arena: std.mem.Allocator, f: Family) ![]Setting {
 }
 
 /// One setting on one problem, over its seeds.
-const Row = struct {
+pub const Row = struct {
     problem: []const u8,
     setting: []const u8,
     seeds: usize,
@@ -365,7 +365,7 @@ fn scoreOf(kind: ch.Kind, sc: ch.Score) f64 {
 
 /// Marks each problem's Pareto front: no other row has a score at least as
 /// high and a time at least as short, with one of them strictly better.
-fn markFronts(rows: []Row) void {
+pub fn markFronts(rows: []Row) void {
     for (rows) |*a| {
         if (std.math.isNan(a.score)) continue;
         a.front = true;
@@ -523,17 +523,4 @@ fn trend(arena: std.mem.Allocator, out: *std.Io.Writer, all: []const HistRow) !v
 
 fn same(a: Stamp, b: Stamp) bool {
     return std.mem.eql(u8, a.date, b.date) and std.mem.eql(u8, a.commit, b.commit);
-}
-
-test "the front keeps only settings nothing beats on both score and time" {
-    var rows = [_]Row{
-        .{ .problem = "a", .setting = "slow best", .seeds = 3, .score = 0.99, .sd = 0, .worst = 0.99, .secs = 10, .card = 0 },
-        .{ .problem = "a", .setting = "fast ok", .seeds = 3, .score = 0.90, .sd = 0, .worst = 0.9, .secs = 1, .card = 0 },
-        .{ .problem = "a", .setting = "beaten", .seeds = 3, .score = 0.89, .sd = 0, .worst = 0.89, .secs = 2, .card = 0 },
-        .{ .problem = "a", .setting = "tie on score, slower", .seeds = 3, .score = 0.90, .sd = 0, .worst = 0.9, .secs = 3, .card = 0 },
-        .{ .problem = "b", .setting = "alone", .seeds = 3, .score = 0.1, .sd = 0, .worst = 0.1, .secs = 50, .card = 0 },
-    };
-    markFronts(&rows);
-    try std.testing.expect(rows[0].front and rows[1].front and rows[4].front);
-    try std.testing.expect(!rows[2].front and !rows[3].front);
 }

@@ -150,14 +150,3 @@ pub fn main(init: std.process.Init) !void {
     try out.print("\nHistory: {s}\n", .{history_path});
     try out.flush();
 }
-
-test "every shape builds a network on a small table" {
-    const a = std.testing.allocator;
-    for (shapes) |shape| {
-        var r = shape.r;
-        if (r.blocks.len > 0) r.grid = .{ .h = 1, .w = 7, .c = 1 };
-        const groups = [_]zn.spec.Group{.{ .start = 0, .len = 2 }};
-        const s = try zn.recipe.specFor(a, r, .{ .softmax_groups = &groups }, 7, 2);
-        a.free(s.layers);
-    }
-}
