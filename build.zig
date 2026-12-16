@@ -62,9 +62,14 @@ pub fn build(b: *std.Build) void {
     const run_tests = b.addRunArtifact(tests);
     const test_step = b.step("test", "Run the trees' and the base modules' unit tests (test-all: every part's)");
     test_step.dependOn(&run_tests.step);
-    // A test block is compiled only from its own module, so each base module's inline tests run
-    // in a test build rooted at that module (router.zig `base`), one per module.
+    // The base modules' tests (test/base/), reaching each module by name.
+    const base_tests_mod = b.createModule(.{ .root_source_file = b.path("test/base/all.zig"), .target = target, .optimize = optimize });
+    withBase(b, base_tests_mod, target, optimize, false);
+    test_step.dependOn(&b.addRunArtifact(addTest(b, .{ .name = "base", .root_module = base_tests_mod })).step);
+    // The folded copies (src/vendor/) keep their own inline tests: a test block is compiled only
+    // from its own module, so each runs in a test build rooted at that module.
     for (router.base, baseSet(b, target, optimize, false).mods) |m, bm| {
+        if (!std.mem.startsWith(u8, m.root, "src/vendor/")) continue;
         const base_test = addTest(b, .{ .name = b.fmt("base-{s}", .{m.name}), .root_module = bm });
         test_step.dependOn(&b.addRunArtifact(base_test).step);
     }

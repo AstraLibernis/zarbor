@@ -36,21 +36,3 @@ pub fn answer(init: std.process.Init, program: []const u8) void {
     w.interface.flush() catch std.process.exit(1);
     std.process.exit(0);
 }
-
-test "asked: only a lone --version" {
-    try std.testing.expect(asked(&.{"--version"}));
-    try std.testing.expect(!asked(&.{}));
-    try std.testing.expect(!asked(&.{ "--version", "x" }));
-    try std.testing.expect(!asked(&.{"--version=1"}));
-    try std.testing.expect(!asked(&.{"version"}));
-}
-
-test "write: program, number, commit on one line" {
-    var buf: [128]u8 = undefined;
-    var w: std.Io.Writer = .fixed(&buf);
-    try write(&w, "zarbor");
-    const line = w.buffered();
-    try std.testing.expect(std.mem.startsWith(u8, line, "zarbor "));
-    try std.testing.expect(std.mem.find(u8, line, number) != null);
-    try std.testing.expect(std.mem.endsWith(u8, line, ")\n"));
-}
