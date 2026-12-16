@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! Test root of neurons (docs/PLAN.md W3): one file per source file of neurons/src (the same
+//! Test root of neurons (plans/zarbor/PLAN.md W3): one file per source file of neurons/src (the same
 //! folders) and per experiment (experiments/), reaching them by name (`zneuro`, `experiments`).
 //! The capability gate (capability.zig) is its own build: `zig build neurons-capability`.
 

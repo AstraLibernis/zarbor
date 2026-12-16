@@ -100,7 +100,7 @@ zarbor is worth reaching for when:
 It is deliberately not everything those libraries are: binary and regression targets on dense
 tables, on one machine, from the command line. Multiclass, feature importance and SHAP, sample
 weights, more losses and monotonic constraints are planned; GPU, distributed training,
-language bindings and export formats are out of scope. See [docs/PLAN.md](../docs/PLAN.md).
+language bindings and export formats are out of scope. See `plans/zarbor/PLAN.md`.
 
 ## Documentation
 
@@ -111,7 +111,7 @@ language bindings and export formats are out of scope. See [docs/PLAN.md](../doc
 - [docs/measurements.md](../docs/measurements.md): the measured numbers behind code-level
   decisions.
 - [docs/runs.md](../docs/runs.md): the run record every training writes, file by file.
-- [docs/PLAN.md](../docs/PLAN.md): purpose, the next five features in order, and what is out of
+- `plans/zarbor/PLAN.md`: purpose, the next five features in order, and what is out of
   scope.
 - [docs/archive/](../docs/archive/README.md): design notes, pre-registered experiments and
   investigations, kept as history.

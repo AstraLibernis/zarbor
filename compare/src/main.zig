@@ -2,7 +2,7 @@
 // Copyright (C) 2026 AstraLibernis
 
 //! `compare`: the family's engines on the same table and the same folds, side by side
-//! (docs/PLAN.md section 8, F3). It works through run records (docs/runs.md), so it compares
+//! (plans/zarbor/PLAN.md section 8, F3). It works through run records (docs/runs.md), so it compares
 //! whatever wrote one.
 //!
 //!     compare TABLE.csv ANSWER [options]   train the four models, then compare them

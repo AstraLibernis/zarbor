@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! Test root of audit (docs/PLAN.md W3): one file per source file of audit/src, reaching it
+//! Test root of audit (plans/zarbor/PLAN.md W3): one file per source file of audit/src, reaching it
 //! by name (`audit`, audit/src/audit.zig).
 
 test {

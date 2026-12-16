@@ -3,9 +3,9 @@
 **Status (2026-12-15):** F0-F3 done, LATER-D3 done (in zstrata); F4 and F5 done 2026-12-15 (version 0.7.0). Merged into `main` on
 2026-12-14 (owner: "merge up to this point"), with every check passing and the outputs identical
 byte for byte to the original zneuro and zscour (verify.sh); the work continues on `main`. The
-zneuro and zscour repositories: local copies deleted, the GitHub ones deleted by the owner (checked 2026-12-15). Per-step status: PLAN.md section 8. Handoff with every reference and the next
+zneuro and zscour repositories: local copies deleted, the GitHub ones deleted by the owner (checked 2026-12-15). Per-step status: plans/zarbor/PLAN.md section 8. Handoff with every reference and the next
 steps: `~/workspace/notes/family-handoff.md` (outside git). `zig build test-tsan`'s occasional
-data races predate the family work (std allocator + `mremap`, timing-dependent; PLAN.md section 8). The
+data races predate the family work (std allocator + `mremap`, timing-dependent; plans/zarbor/PLAN.md section 8). The
 appendix still names files by their old project paths (`zneuro/src/x.zig` is now
 `neurons/src/x.zig`, `zscour/src/x.zig` is `audit/src/x.zig`). Since F4 N3 (2026-12-15) neurons'
 sources are in four folders: `neurons/src/engine/` (spec, reference, cpu, vulkan, vk_trainer,
@@ -17,7 +17,7 @@ challenge_types, checkable, volumes, timestack), `cli/` (main, and since N4 one 
 Made 2026-12-01, before anything moves. It answers, for every file of the three projects,
 what it does, where it goes and what happens to it; and it lists every duplicate, every
 cross-cutting convention and every decision still open. The phases that act on it are in
-[PLAN.md](PLAN.md) section 8. When a phase moves a file, this map is updated in the same
+`plans/zarbor/PLAN.md` section 8. When a phase moves a file, this map is updated in the same
 commit.
 
 ## The decisions so far (owner, 2026-12-01)
@@ -101,7 +101,7 @@ no zstrata.
 | Where tests live | `src/test/*_test.zig` (21 files), `tests.zig` root | in the file they test (31 files) | in the file (15 files) | all in `test/<part>/`, reaching the code by module name (D5, done 2026-12-16) |
 | Regression fence | `zig build golden` (CLI output vs expected) | `zig build capability` (13 problems) | mutation checks | all kept, one `zig build check-all` runs them |
 | Thread sanitizer | `test-tsan` | none | `test-tsan` | every part |
-| Plan | `docs/PLAN.md` sections 1-8 | `docs/PLAN.md` + `docs/archive/` | `docs/PLAN.md` M0-M10 | one family PLAN (sections per part), the old ones archived (D7) |
+| Plan | `plans/zarbor/PLAN.md` sections 1-8 | `plans/zarbor/PLAN.md` + `docs/archive/` | `plans/zarbor/PLAN.md` M0-M10 | one family PLAN (sections per part), the old ones archived (D7) |
 | Versions | v0.6.1 | 0.1.0 | v0.1.1 | one version for the repository (D8) |
 | Binaries | `zarbor` | `zneuro`, 21 experiment tools | `zscour` | D2 |
 
@@ -111,7 +111,7 @@ no zstrata.
 | --- | --- | --- | --- |
 | D1 | zscour's licence | keep GPL-3.0+ (then audit stays its own package and nothing of it can go into base; the binning of #3 could not come from zscour) or relicense to LGPL-3.0+ like the rest | **decided 2026-12-01: relicense zscour to LGPL-3.0-or-later**; one licence for the repository (done in F1, SPDX headers and COPYING) |
 | D2 | Command line | one `zarbor` binary with parts as subcommands, or a binary per part as today; and one argument syntax | **decided 2026-12-01: one binary per part** (`zarbor` for trees, and binaries for neurons, audit, compare), **sharing one argument style**; proposed `--key=value` (zarbor's), the owner may say otherwise before F5 |
-| D3 | Pool and sorts | zarbor's own `pool.zig` and `radix.zig`, or zstrata's for every part | (owner 2026-12-04: measured after F3 as its own step, LATER-D3 in PLAN section 8; base stays std-only, so a faster zstrata technique is brought into the base module) **decided 2026-12-01: measure both on the same jobs, keep the faster** for every part; both stay until measured. **Done 2026-12-14 (owner: zstrata's library is the single home): measured in zstrata (zstrata docs/archive/LIBRARY-PLAN.md, L3), zstrata's kept, folded in as base module `zstrata`** |
+| D3 | Pool and sorts | zarbor's own `pool.zig` and `radix.zig`, or zstrata's for every part | (owner 2026-12-04: measured after F3 as its own step, LATER-D3 in PLAN section 8; base stays std-only, so a faster zstrata technique is brought into the base module) **decided 2026-12-01: measure both on the same jobs, keep the faster** for every part; both stay until measured. **Done 2026-12-14 (owner: zstrata's library is the single home): measured in zstrata (zstrata `plans/zstrata/archive/LIBRARY-PLAN.md`, L3), zstrata's kept, folded in as base module `zstrata`** |
 | D4 | Metrics in base | move AUC, accuracy, log loss out of the objective enum into base/metric, or leave in trees | **decided 2026-12-01: move into base** (`base/metric`), used by trees, neurons, audit and compare |
 | D5 | Test layout | one convention for all, or each part keeps its own | **decided 2026-12-16 (owner, W3):** one folder `test/` with a folder per part; tests import by name; folded copies keep theirs; rule 5 of `tools/rules.zig` holds it |
 | D6 | audit's folds | base/folds, or keep its 4 lookup folds | **decided 2026-12-02 (owner): both abilities, expand later**: audit's folds become seeded and shuffleable (base `folds`), with a seed that can be pinned so a run repeats exactly. Today audit hashes the row number into 4 folds (ppscore's default), no seed; switching changes every power value and z in its report, so it is a later step, not part of the merge. Tagged **LATER-D6** in PLAN section 8 |
@@ -323,7 +323,7 @@ part; "move" means its part changes.
 | `zneuro/experiments/goebel.zig` | 368 | Can a network build a square packing from its parts? The Göbel strip | neurons | moves with zneuro |
 | `zneuro/experiments/gradients.zig` | 265 | Each tool as a gradient, not a switch: one knob at a time swept over a | neurons | moves with zneuro |
 | `zneuro/experiments/history.zig` | 163 | Saved results for experiments: every run appends tab-separated rows to | neurons | moves with zneuro |
-| `zneuro/experiments/hubgroups.zig` | 851 | Group hubs (docs/PLAN.md "Group hubs"): a network that reads, besides a passenger's own | neurons/experiments | stays; harness to neurons library (F4) |
+| `zneuro/experiments/hubgroups.zig` | 851 | Group hubs (plans/zarbor/PLAN.md "Group hubs"): a network that reads, besides a passenger's own | neurons/experiments | stays; harness to neurons library (F4) |
 | `zneuro/experiments/json.zig` | 33 | Small JSON writers for the data files the pages under docs/view read. | neurons | moves with zneuro |
 | `zneuro/experiments/lifewalk.zig` | 214 | Data for the Life walkthrough page (docs/view/lifewalk.html): one small | neurons | moves with zneuro |
 | `zneuro/experiments/matrix.zig` | 189 | What helps what: every challenge (src/challenges.zig) against every | neurons | moves with zneuro |
@@ -331,13 +331,13 @@ part; "move" means its part changes.
 | `zneuro/experiments/placecost.zig` | 393 | A learned cost model for placement: predict how long a training step | neurons | moves with zneuro |
 | `zneuro/experiments/selfplay.zig` | 400 | Self-play on tic-tac-toe, round after round, until a ceiling, judged on | neurons | moves with zneuro |
 | `zneuro/experiments/shapeproof.zig` | 410 | Do patch shapes help, and how do they compare with other ways to make a | neurons | moves with zneuro |
-| `zneuro/experiments/shapes.zig` | 156 | Does a network's shape change how it thinks on a table? (docs/PLAN.md "Shapes on a | neurons/experiments | stays; harness to neurons library (F4) |
-| `zneuro/experiments/tablecv.zig` | 362 | A network on a raw table, scored like the trees (docs/PLAN.md E3): the | neurons/experiments | stays; harness to neurons library (F4) |
+| `zneuro/experiments/shapes.zig` | 156 | Does a network's shape change how it thinks on a table? (plans/zarbor/PLAN.md "Shapes on a | neurons/experiments | stays; harness to neurons library (F4) |
+| `zneuro/experiments/tablecv.zig` | 362 | A network on a raw table, scored like the trees (plans/zarbor/PLAN.md E3): the | neurons/experiments | stays; harness to neurons library (F4) |
 | `zneuro/experiments/tests.zig` | 29 | Every experiment's own tests in one binary (`zig build test`); importing | neurons | moves with zneuro |
-| `zneuro/experiments/timestack.zig` | 194 | Time as the third axis (docs/PLAN.md D2d): the next board of a flat | neurons | moves with zneuro |
-| `zneuro/experiments/volhub.zig` | 178 | Does a hub help? (docs/PLAN.md H2; owner 2026-11-30: "one cell in the | neurons | moves with zneuro |
-| `zneuro/experiments/volshape.zig` | 228 | Does the shape of a stack of boards matter? (docs/PLAN.md D2b; owner | neurons | moves with zneuro |
-| `zneuro/experiments/volwindow.zig` | 287 | Which 3D window learns which 3D rule? (docs/PLAN.md D2c.) The flat | neurons | moves with zneuro |
+| `zneuro/experiments/timestack.zig` | 194 | Time as the third axis (plans/zarbor/PLAN.md D2d): the next board of a flat | neurons | moves with zneuro |
+| `zneuro/experiments/volhub.zig` | 178 | Does a hub help? (plans/zarbor/PLAN.md H2; owner 2026-11-30: "one cell in the | neurons | moves with zneuro |
+| `zneuro/experiments/volshape.zig` | 228 | Does the shape of a stack of boards matter? (plans/zarbor/PLAN.md D2b; owner | neurons | moves with zneuro |
+| `zneuro/experiments/volwindow.zig` | 287 | Which 3D window learns which 3D rule? (plans/zarbor/PLAN.md D2c.) The flat | neurons | moves with zneuro |
 | `zneuro/src/assemble.zig` | 200 | Building a whole from parts a network has scored, with an exact check | neurons | moves with zneuro |
 | `zneuro/src/capability.zig` | 150 | The capability gate: `zig build capability` (always ReleaseFast). | neurons | moves with zneuro |
 | `zneuro/src/challenges.zig` | 853 | Problems with known answers, each a ladder from easy to hard, each with | neurons | moves with zneuro |
@@ -347,8 +347,8 @@ part; "move" means its part changes.
 | `zneuro/src/conv.zig` | 692 | A conv layer ("block") for one row: units on an h × w grid with channels, | neurons | moves with zneuro |
 | `zneuro/src/cpu.zig` | 533 | The fast CPU backend. Same semantics as `reference.zig` (same rows per | neurons | moves with zneuro |
 | `zneuro/src/data.zig` | 356 | Preparing training data: the same few methods whatever the data is. | neurons | moves with zneuro |
-| `zneuro/src/errors_records.zig` | 607 | Where a model is wrong, from its run records (docs/PLAN.md "Where it is wrong", X2-X3). Each | base/errmap | move; record reading goes to base/record; table reading to base/csv |
-| `zneuro/src/errors.zig` | 455 | Where a model is wrong (docs/PLAN.md "Where it is wrong"): a model's mistakes on rows it did | base/errors | move |
+| `zneuro/src/errors_records.zig` | 607 | Where a model is wrong, from its run records (plans/zarbor/PLAN.md "Where it is wrong", X2-X3). Each | base/errmap | move; record reading goes to base/record; table reading to base/csv |
+| `zneuro/src/errors.zig` | 455 | Where a model is wrong (plans/zarbor/PLAN.md "Where it is wrong"): a model's mistakes on rows it did | base/errors | move |
 | `zneuro/src/eval.zig` | 151 | Using a trained network: its loss on data it did not train on, the best | neurons | moves with zneuro |
 | `zneuro/src/fit.zig` | 469 | One way to train, whatever the data: shuffle, hold a part back, train in | neurons | moves with zneuro |
 | `zneuro/src/main.zig` | 240 | The zneuro command. | neurons | moves with zneuro |
@@ -365,7 +365,7 @@ part; "move" means its part changes.
 | `zneuro/src/sweep.zig` | 111 | Learning-rate sweep with populations: one network per rate, trained side | neurons | moves with zneuro |
 | `zneuro/src/table.zig` | 700 | A table with text, numbers and empty fields → the numbers a network | neurons | moves with zneuro |
 | `zneuro/src/targets.zig` | 75 | Training targets from sequences: when examples come in episodes (steps | neurons | moves with zneuro |
-| `zneuro/src/timestack.zig` | 232 | Rules that depend on the past (challenge kind `history`, docs/PLAN.md | neurons | moves with zneuro |
+| `zneuro/src/timestack.zig` | 232 | Rules that depend on the past (challenge kind `history`, plans/zarbor/PLAN.md | neurons | moves with zneuro |
 | `zneuro/src/trainer.zig` | 441 | One trainer type over the backends, so a caller writes one code path and | neurons | moves with zneuro |
 | `zneuro/src/vk_trainer.zig` | 1227 | The Vulkan backend: training that stays on the card. Parameters, Adam | neurons | moves with zneuro |
 | `zneuro/src/volumes.zig` | 276 | Rules on volumes (challenge kind `volume`): a stack of d boards, h × w | neurons | moves with zneuro |
@@ -378,17 +378,17 @@ part; "move" means its part changes.
 | `zscour/build.zig` | 64 |  | audit | moves with zscour |
 | `zscour/src/adversarial.zig` | 473 | M5 — adversarial validation: can a classifier tell train rows from test | audit | moves with zscour |
 | `zscour/src/analyze.zig` | 1143 | Every check: per file, per column, per row and across files. Produces an | audit | moves with zscour |
-| `zscour/src/assoc.zig` | 506 | M6 — associations between feature columns (docs/PLAN.md): which pairs | audit | moves with zscour |
+| `zscour/src/assoc.zig` | 506 | M6 — associations between feature columns (plans/zarbor/PLAN.md): which pairs | audit | moves with zscour |
 | `zscour/src/bars.zig` | 78 | Terminal drawing for the report: horizontal share bars (M1) and 8-level | audit | moves with zscour |
 | `zscour/src/clean.zig` | 184 | Cleaned copies of the data files. Rewrites only what the report flagged: | audit | moves with zscour |
 | `zscour/src/discrete.zig` | 327 | M4 — numeric columns that are really discrete, and whether the target | audit | moves with zscour |
 | `zscour/src/drift.zig` | 73 | Distribution shift between two samples of one column. KS and total | audit | moves with zscour |
 | `zscour/src/html.zig` | 1177 | M1.5 — the HTML report: one self-contained file (inline CSS, inline SVG, | audit | moves with zscour |
 | `zscour/src/main.zig` | 198 | zscour: audit a tabular dataset's CSV files for the problems that quietly | audit | moves with zscour |
-| `zscour/src/missingness.zig` | 258 | M8 — the structure of missing values (docs/PLAN.md). | audit | moves with zscour |
+| `zscour/src/missingness.zig` | 258 | M8 — the structure of missing values (plans/zarbor/PLAN.md). | audit | moves with zscour |
 | `zscour/src/report.zig` | 145 | The text report: files, one line per column, then findings by severity. | audit | moves with zscour |
 | `zscour/src/signal.zig` | 604 | M2 — single-feature predictive power, and leak checks on the id column and | audit | stays; own 4 folds (decide: base/folds) |
-| `zscour/src/stats.zig` | 389 | M7 — per-column statistics and file-order checks (docs/PLAN.md). | audit | moves with zscour |
+| `zscour/src/stats.zig` | 389 | M7 — per-column statistics and file-order checks (plans/zarbor/PLAN.md). | audit | moves with zscour |
 | `zscour/src/strings.zig` | 487 | M3 — spelling variants beyond case, punctuation-only values, missing | audit | moves with zscour |
 | `zscour/src/table.zig` | 241 | One CSV file as raw text: header, column-major fields, and what was wrong | audit | stays: raw text on purpose (sees what typed reading hides) |
 | `zscour/src/target_rate.zig` | 769 | M1 — target rate per categorical level and per numeric bin, train and | audit | stays; binEdges is one of three tie-safe binnings |

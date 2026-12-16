@@ -3,7 +3,7 @@
 
 //! Distribution shift between two samples of one column. KS and total
 //! variation are live (M0); PSI, Wasserstein and Cramér's V drift are M9
-//! (open: the family plan ../docs/PLAN.md), formulas from deepchecks (docs/prior-art.md).
+//! (open: the family plan plans/zarbor/PLAN.md), formulas from deepchecks (docs/prior-art.md).
 
 const std = @import("std");
 

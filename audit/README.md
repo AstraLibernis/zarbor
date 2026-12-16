@@ -70,7 +70,7 @@ modelling decisions, and the report gives you the counts to make them.
     ../tools/mutate.zig  mutation check, one tool for the family (zig build audit-mutate)
 
 The extra drift scores of M9 (PSI, Wasserstein, Cramér's V) are a stub until that milestone in
-the family plan [../docs/PLAN.md](../docs/PLAN.md) (section "Open work in the parts") is done; its test is skipped, not passing.
+the family plan `plans/zarbor/PLAN.md` (section "Open work in the parts") is done; its test is skipped, not passing.
 
 ## Build
 

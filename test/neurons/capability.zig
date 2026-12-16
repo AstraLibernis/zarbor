@@ -5,7 +5,7 @@
 //! Unit tests check that the code computes what it says; these check what
 //! zneuro can DO, by training real problems with known answers
 //! (src/challenges/challenges.zig) through the one training path (src/engine/recipe.zig).
-//! Each check is a lesson measured in docs/archive/PLAN-2026-11-30.md, with its threshold a
+//! Each check is a lesson measured in plans/zarbor/archive/neurons-PLAN-2026-11-30.md, with its threshold a
 //! margin below the measured value. A change that makes zneuro worse at
 //! something it learned to do fails here.
 //!
@@ -15,7 +15,7 @@
 //!
 //! "Known limit" checks assert what zneuro can NOT yet do. When one fails
 //! because the library got better, that is news: measure it, write it in
-//! docs/archive/PLAN-2026-11-30.md, and move the limit.
+//! plans/zarbor/archive/neurons-PLAN-2026-11-30.md, and move the limit.
 //!
 //! Every run is deterministic (fixed seeds; the CPU backend gives the same
 //! bits at any thread count), so a threshold never flickers.

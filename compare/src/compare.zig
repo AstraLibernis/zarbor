@@ -2,7 +2,7 @@
 // Copyright (C) 2026 AstraLibernis
 
 //! compare's files as one module, `compare`, for its tests in test/compare/ (`zig build
-//! compare-test`; docs/PLAN.md W3). The program's root is main.zig.
+//! compare-test`; plans/zarbor/PLAN.md W3). The program's root is main.zig.
 
 pub const agree = @import("agree.zig");
 pub const load = @import("load.zig");

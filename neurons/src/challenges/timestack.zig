@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! Rules that depend on the past (challenge kind `history`, docs/archive/PLAN-2026-11-30.md
+//! Rules that depend on the past (challenge kind `history`, plans/zarbor/archive/neurons-PLAN-2026-11-30.md
 //! D2d): the last three boards of a flat game, two steps ago, one step ago
 //! and now, and the next board to predict. Two ways to hand the network
 //! the same three boards (`Challenge.channels`):

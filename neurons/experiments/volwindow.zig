@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! Which 3D window learns which 3D rule? (docs/archive/PLAN-2026-11-30.md D2c.) The flat
+//! Which 3D window learns which 3D rule? (plans/zarbor/archive/neurons-PLAN-2026-11-30.md D2c.) The flat
 //! patch test (patches, shapeproof) in volumes: four rules on 8x8x8 stacks
 //! (volumes.zig: 3D Life over all 26 neighbours, and rules that read only
 //! the 6 face, 12 edge or 8 corner neighbours) against seven windows (the

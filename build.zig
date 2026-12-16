@@ -578,7 +578,7 @@ fn auditTests(b: *std.Build, dir: []const u8, target: std.Build.ResolvedTarget, 
 }
 
 /// compare: reads run records through base modules only; no engine and no third-party code is
-/// linked (docs/PLAN.md section 8, F3).
+/// linked (plans/zarbor/PLAN.md section 8, F3).
 fn compare(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, check: *std.Build.Step, test_all: *std.Build.Step, router_mod: *std.Build.Module) void {
     const c = part("compare");
     const dir = std.Io.Dir.path.dirname(std.Io.Dir.path.dirname(c.root).?).?; // compare/src/main.zig -> compare

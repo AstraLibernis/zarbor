@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! Where a model is wrong (neurons/docs/archive/PLAN-2026-12-15.md "Where it is wrong"): a model's mistakes on rows it did
+//! Where a model is wrong (plans/zarbor/archive/neurons-PLAN-2026-12-15.md "Where it is wrong"): a model's mistakes on rows it did
 //! not train on, grouped. A grouping puts each row in a cell: one column's value (numbers in
 //! equal-count bins), a pair of columns, or a named key such as a ticket. Two measures per
 //! grouping, each against random groupings of the same cell sizes:

@@ -32,7 +32,7 @@ pub fn write(w: *Writer, a: *const Analysis, limit: usize) Writer.Error!void {
     for (a.columns) |c| width = @max(width, c.name.len);
     for (a.columns, 0..) |*c, ci| try columnLine(w, c, width, a.column_stats, ci);
 
-    // Milestone sections (docs/archive/PLAN-2026-12-15.md); each prints nothing until built.
+    // Milestone sections (plans/zarbor/archive/audit-PLAN-2026-12-15.md); each prints nothing until built.
     try signal.write(w, a, limit);
     try target_rate.write(w, a, limit);
     try adversarial.write(w, a);

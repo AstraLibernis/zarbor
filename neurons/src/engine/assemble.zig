@@ -16,7 +16,7 @@
 //!   build's least confident parts and build again; keep a ban that places
 //!   more. It optimises the count the caller needs.
 //!
-//! Tried and dropped (Göbel strip packing, docs/archive/PLAN-2026-11-30.md): a beam over
+//! Tried and dropped (Göbel strip packing, plans/zarbor/archive/neurons-PLAN-2026-11-30.md): a beam over
 //! take-or-skip decisions ranked by the network's likelihood of the whole
 //! set. With left-out parts free it filled with builds that took a wrong
 //! part early (blocked parts cost nothing); charging them fixed that, but

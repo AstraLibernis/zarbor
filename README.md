@@ -103,7 +103,7 @@ test names without running them.
 
 - [docs/FAMILY-MAP.md](docs/FAMILY-MAP.md): every file of the family, where it came from and
   why it is where it is; the decisions behind the layout.
-- [docs/PLAN.md](docs/PLAN.md): what is done, what is next, what is out of scope.
+- `plans/zarbor/PLAN.md`: what is done, what is next, what is out of scope. Outside this repository: since 2026-12-16 every plan (and the archived part plans, `plans/zarbor/archive/`) lives in the owner's central plans folder.
 - [docs/runs.md](docs/runs.md): the run record, file by file.
 - [docs/measurements.md](docs/measurements.md): the measured numbers behind code decisions.
 - [docs/guide.md](docs/guide.md) and [docs/correctness.md](docs/correctness.md): the trees'

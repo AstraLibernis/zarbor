@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! M6 — associations between feature columns (docs/archive/PLAN-2026-12-15.md): which pairs
+//! M6 — associations between feature columns (plans/zarbor/archive/audit-PLAN-2026-12-15.md): which pairs
 //! carry the same information.
 //!
 //! Measures, all in [0, 1] by absolute value:

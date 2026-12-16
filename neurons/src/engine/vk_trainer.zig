@@ -119,7 +119,7 @@ fn hubSlots(s: Spec, l: usize) usize {
 /// (nn_conv_forward, nn_conv_delta); narrower ones one output per invocation
 /// (*_narrow), as a 32-wide channel tile would sit mostly idle.
 /// The gradient is tiled for every layer (it won on narrow ones too).
-/// Measured with `blockspeed profile` (docs/archive/PLAN-2026-11-30.md).
+/// Measured with `blockspeed profile` (plans/zarbor/archive/neurons-PLAN-2026-11-30.md).
 const wide_channels = 16;
 
 /// How the conv gradient is cut into tiles and slices: `gradTiling` in
@@ -231,7 +231,7 @@ pub const Trainer = struct {
 
     /// Whether the card can train `s`: not unshared (locally connected)
     /// conv layers, which only the reference and the CPU have. Volumes,
-    /// solid windows, any mask and hubs run here (docs/archive/PLAN-2026-11-30.md D3).
+    /// solid windows, any mask and hubs run here (plans/zarbor/archive/neurons-PLAN-2026-11-30.md D3).
     pub fn supports(s: Spec) bool {
         for (s.layers) |l| if (l.conv) |cv| if (!cv.shared) return false;
         return true;

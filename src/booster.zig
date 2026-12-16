@@ -108,7 +108,7 @@ pub const Params = struct {
         }
         if (p.objective == .softmax) {
             if (p.num_class < 2) return error.SoftmaxNeedsClasses;
-            // Not yet with softmax (docs/PLAN.md milestone 1): each needs its own multiclass rule.
+            // Not yet with softmax (plans/zarbor/PLAN.md milestone 1): each needs its own multiclass rule.
             if (p.tree.grow_policy == .symmetric) return error.SoftmaxSymmetricUnsupported;
             if (p.sampling == .goss) return error.SoftmaxGossUnsupported;
             if (p.tree.linear_leaves) return error.SoftmaxLinearLeavesUnsupported;

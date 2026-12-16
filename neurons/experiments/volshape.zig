@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! Does the shape of a stack of boards matter? (docs/archive/PLAN-2026-11-30.md D2b; owner
+//! Does the shape of a stack of boards matter? (plans/zarbor/archive/neurons-PLAN-2026-11-30.md D2b; owner
 //! 2026-11-30: "Im curious if stacking boards in different 3d shapes
 //! (start with cubes) makes any difference".)
 //!

@@ -14,9 +14,9 @@
 //! 4. **No import cycles.** No file of a part in `cycle_free_parts` reaches itself through path
 //!    imports (`@import("x.zig")`); each cycle is printed file by file. A folded copy (a folder
 //!    with a STAMP) is not ours and is left out. Trees and audit still have cycles older than
-//!    the rule (docs/PLAN.md LATER-CYCLES); they join the list when theirs are gone.
+//!    the rule (plans/zarbor/PLAN.md LATER-CYCLES); they join the list when theirs are gone.
 //! 5. **Tests live in `test/`.** No tracked Zig file outside `test/` holds a `test` block;
-//!    tests reach the code by module name (docs/PLAN.md W3). A folded copy keeps its own.
+//!    tests reach the code by module name (plans/zarbor/PLAN.md W3). A folded copy keeps its own.
 //!
 //! Run from the repository root (the build sets the working directory). Prints every break and
 //! exits 1 if there is any.
@@ -29,7 +29,7 @@ const Allocator = std.mem.Allocator;
 /// The parts that live in their own folder; everything else is trees (the root part).
 const part_dirs = [_][]const u8{ "neurons", "audit", "compare" };
 
-/// The parts rule 4 holds for (PLAN.md F4 N1; trees and audit: LATER-CYCLES).
+/// The parts rule 4 holds for (plans/zarbor/PLAN.md F4 N1; trees and audit: LATER-CYCLES).
 const cycle_free_parts = [_][]const u8{ "neurons", "compare" };
 
 /// What a tracked file may be (rule 3): by extension, or by exact name.

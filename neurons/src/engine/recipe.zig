@@ -40,7 +40,7 @@ pub const Recipe = struct {
     /// Run p gives the same result as a lone run with `seed` + p and
     /// `shuffle_seed` = seed (fit `independent`, tested exactly), so
     /// grouping runs only changes how fast they go: one big step fills the
-    /// card (docs/archive/PLAN-2026-11-30.md "What fills the card").
+    /// card (plans/zarbor/archive/neurons-PLAN-2026-11-30.md "What fills the card").
     runs: usize = 1,
     /// The shuffle and held-back split's seed (null: `seed`). Lets a lone
     /// run match run p of a population.

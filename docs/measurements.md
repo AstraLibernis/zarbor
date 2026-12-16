@@ -387,11 +387,11 @@ All timings: hyperfine, `-N --warmup 1 --runs 5`, ReleaseFast, Ryzen 7 9800X3D,
 Windows 11, sandbox at below-normal priority. Each run includes process start
 and creating 4,096 rows of synthetic data.
 
-Paths in this section are below `neurons/` (`docs/PLAN.md` is neurons' plan, archived: to 2026-11-30 in
-`neurons/docs/archive/PLAN-2026-11-30.md`, after it in `neurons/docs/archive/PLAN-2026-12-15.md`).
+Paths in this section are below `neurons/` (`plans/zarbor/PLAN.md` is neurons' plan, archived: to 2026-11-30 in
+`plans/zarbor/archive/neurons-PLAN-2026-11-30.md`, after it in `plans/zarbor/archive/neurons-PLAN-2026-12-15.md`).
 
 This section holds the N1-N4 backend timings (dense networks, 2026-11-24). Later
-measurements live in docs/PLAN.md with the work they decided: blocks on the
+measurements live in plans/zarbor/PLAN.md with the work they decided: blocks on the
 card and what fills it, scoring on the device, the runner and every challenge
 through it (all 2026-11-25). The N2 kernels described below are the dense
 ones; conv layers have their own (neurons/src/engine/vk_trainer.zig).
@@ -538,7 +538,7 @@ one workgroup per weight (gradient), one invocation per row (loss).
 | 64x64 | 16 | 64 | 5.096 | 0.501 | 1.09x | 11.23x |
 
 Wall time: `blocksweep size` 216-236 s → 72.5 s; `allchallenges`
-22.8-25 s → 21.9 s. Per-kernel shares: `blockspeed profile` (docs/PLAN.md).
+22.8-25 s → 21.9 s. Per-kernel shares: `blockspeed profile` (plans/zarbor/PLAN.md).
 
 ### Every challenge, three settings (2026-11-25)
 
@@ -552,7 +552,7 @@ x 3 seeds, the runner on every CPU thread and the card, trials included),
 | fast (near-best error, timed where it runs) | 18.1 s |
 | best (most accurate measured) | 25.3 s |
 
-Scores per challenge: docs/PLAN.md "The findings applied to every
+Scores per challenge: plans/zarbor/PLAN.md "The findings applied to every
 challenge"; history: docs/history/allchallenges.tsv.
 
 ## Audit: whole-run timings
@@ -582,7 +582,7 @@ submission 299,844 × 2.
 
 ## D3: pool and sorts, base against zstrata
 
-Decision D3, docs/PLAN.md section 8 (LATER-D3). Ryzen 7 9800X3D, amd-pstate-epp with EPP
+Decision D3, plans/zarbor/PLAN.md section 8 (LATER-D3). Ryzen 7 9800X3D, amd-pstate-epp with EPP
 `performance`, screen on, desktop idle (load under 0.3), ReleaseFast. Raw output:
 `~/workspace/zarbor-data/results/d3/`.
 

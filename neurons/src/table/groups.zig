@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! Which rows share a key (the keys of the `hubgroups` experiment, docs/archive/PLAN-2026-12-15.md "Group hubs"):
+//! Which rows share a key (the keys of the `hubgroups` experiment, plans/zarbor/archive/neurons-PLAN-2026-12-15.md "Group hubs"):
 //! a key names a column whose text (cut at a stop, if given) puts rows in one group, or random
 //! groups with the sizes of a column's groups (the control). `groupsOf` gives each row its
 //! group's id, `membersOf` each row's other members. Key specs and text ids are base `errors`.

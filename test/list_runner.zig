@@ -3,7 +3,7 @@
 
 //! Test runner for `zig build <test step> -Dtest-list`: prints one line per test block,
 //! `test-name <binary-root>: <name>`, and runs nothing. Used to prove a move keeps every test
-//! (the names before and after the same; docs/PLAN.md, W3 T1).
+//! (the names before and after the same; plans/zarbor/PLAN.md, W3 T1).
 
 const std = @import("std");
 const builtin = @import("builtin");

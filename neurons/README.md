@@ -10,11 +10,11 @@ The training methods are always the same; only the data and the targets
 change. Every method here earned its place by a measurement (most in
 zweave), recorded in the archived plan under "What users taught it".
 
-Status: open work is in the family plan, [`../docs/PLAN.md`](../docs/PLAN.md) (section "Open work
+Status: open work is in the family plan, `plans/zarbor/PLAN.md` (section "Open work
 in the parts"). The table work of 2026-11-30 to 2026-12-01, its findings, the standing lessons and
-how results are kept: `docs/archive/PLAN-2026-12-15.md`.
+how results are kept: `plans/zarbor/archive/neurons-PLAN-2026-12-15.md`.
 Numbers and findings: the archived plan of 2026-11-24 to 2026-11-30,
-`docs/archive/PLAN-2026-11-30.md`, which is what "docs/PLAN.md" with a
+`plans/zarbor/archive/neurons-PLAN-2026-11-30.md`, which is what "plans/zarbor/PLAN.md" with a
 section or milestone name means below and in the code (N1-N4 timings also
 in `../docs/measurements.md`, section "Neurons").
 
@@ -42,9 +42,9 @@ usage and exits 2.
 | `gradients combo [--dry]` | speed x accuracy: the strongest settings combined per kind of data, the Pareto front per problem, what moved since the last run | `gradients-combo.tsv` |
 | `shapeproof [--dry]` | do patch shapes help, against learning what to ignore, more neurons, unshared weights, walls (grid rules, 2-50 boards) | `shapeproof.tsv` |
 | `shapeproof --dropout [--dry]` | shapes against dropout on one challenge from 1 to 200 boards | `shapeproof-dropout.tsv` |
-| `blockspeed [fill \| profile \| volume]` | time per step of blocks on one thread, the pool and the card; `profile`: GPU time per kernel; `volume`: blocks on 8x8x8 and 16x16x16 grids (CPU) | (../docs/measurements.md; volume: docs/archive/PLAN-2026-11-30.md D1) |
-| `gradients [KNOB]`, `gradients matrix` | one setting at a time against every problem | (docs/archive/PLAN-2026-11-30.md) |
-| `blocksweep [size\|batch] [plain\|cpu]` | block sizes and batches on the grid rules | (docs/archive/PLAN-2026-11-30.md) |
+| `blockspeed [fill \| profile \| volume]` | time per step of blocks on one thread, the pool and the card; `profile`: GPU time per kernel; `volume`: blocks on 8x8x8 and 16x16x16 grids (CPU) | (../docs/measurements.md; volume: plans/zarbor/archive/neurons-PLAN-2026-11-30.md D1) |
+| `gradients [KNOB]`, `gradients matrix` | one setting at a time against every problem | (plans/zarbor/archive/neurons-PLAN-2026-11-30.md) |
+| `blocksweep [size\|batch] [plain\|cpu]` | block sizes and batches on the grid rules | (plans/zarbor/archive/neurons-PLAN-2026-11-30.md) |
 | `selfplay [--ratchet] [--dry]` | tic-tac-toe self-play rounds to a ceiling, graded by the oracle | `selfplay-two.tsv` |
 | `placecost collect N \| repeat N \| fit` | job shapes timed as the runner does; a cost model fitted on them | `placecost-shapes.tsv` |
 | `goebel [OUT.csv]` | can a network build the Göbel square packing from scored parts | |
@@ -76,7 +76,7 @@ default 20,000 rows draws all but 62 positions).
 
 Every `zneuro train` option works here too: try a setting on a challenge
 first, then use it on your own data. Measured over every challenge and
-option (`gradients matrix`, docs/archive/PLAN-2026-11-30.md), the kind of data decides. "Fast"
+option (`gradients matrix`, plans/zarbor/archive/neurons-PLAN-2026-11-30.md), the kind of data decides. "Fast"
 and "best" come from the speed x accuracy fronts of `gradients combo`
 (settings combined, seconds per run measured on CPU threads all busy, at
 `--batch=64 --steps=30000`; history in docs/history/gradients-combo.tsv):
@@ -98,7 +98,7 @@ what a run will take elsewhere.
 Dropout, momentum, a larger learning rate and short patience helped nowhere. The capability gate
 (`test/neurons/capability.zig`) holds the measured abilities and the known limits.
 A change that loses an ability fails it; one that moves a limit is news for
-docs/archive/PLAN-2026-11-30.md.
+plans/zarbor/archive/neurons-PLAN-2026-11-30.md.
 
 ## Train on any data
 
@@ -142,7 +142,7 @@ encoding fitted on the other four parts each time. Numbers can go in
 smooth (the default), also in bins (`--bins=N`) or with Fourier bands
 (`--fourier=N`): a network reads a number as one smooth scale and misses
 local stretches; four bands let it see them, and fine bins mostly let it
-memorise (docs/archive/PLAN-2026-12-15.md "Numbers without smoothness").
+memorise (plans/zarbor/archive/neurons-PLAN-2026-12-15.md "Numbers without smoothness").
 
 ### Inspecting a model
 
@@ -220,7 +220,7 @@ Record options (`--no-record`, `--runs=DIR`, `--record-shap-samples=N`,
 | `--keep-last` | off | end at the last step instead of the best checked one |
 | `--no-shuffle` | off | keep the file's order (rows are shuffled by default) |
 | `--ensemble=P` | 1 | P networks from different starts, averaged when predicting |
-| `--backend=cpu\|vk` | cpu | where to train. Blocks (conv layers) belong on the card: one block network beats the whole CPU running 15 jobs at once from 2.9x (batch 8) to 14x (batch 256), wide blocks included (32,32,32: 9.4x); small wall networks are faster on the CPU (docs/archive/PLAN-2026-11-30.md "The card's conv kernels, tiled", "What fills the card") |
+| `--backend=cpu\|vk` | cpu | where to train. Blocks (conv layers) belong on the card: one block network beats the whole CPU running 15 jobs at once from 2.9x (batch 8) to 14x (batch 256), wide blocks included (32,32,32: 9.4x); small wall networks are faster on the CPU (plans/zarbor/archive/neurons-PLAN-2026-11-30.md "The card's conv kernels, tiled", "What fills the card") |
 
 ## As a library
 
@@ -239,8 +239,8 @@ const zneuro = b.dependency("zneuro", .{ .target = target, .optimize = optimize 
 | Stop or watch a training run from another thread | `fit` `cancel`, `progress` (`recipe.Where`) | schedulers, user interfaces |
 | Build a whole from parts the network scored, with your exact fit check: greedy or repair | `assemble.greedy`, `assemble.repair` | packings, placements, anything built piece by piece |
 | Blocks (conv layers) with any patch shape, on the CPU and the card; read which neighbourhood a trained block uses | `spec.Patch`, `Conv.mask`, `conv.weightMap`, `conv.maskFrom` | grids: train a big square block, read its map, keep that shape |
-| Volumes: grids D boards deep, blocks with 3D windows and named 3D shapes (every backend; the card 10-25x the whole CPU) | `Grid.d`, `Conv.kd`, `spec.Solid`, `spec.Mask` (128 bits), `Recipe.block_solid`, `--grid=DxHxWxC --block-solid=NAME` | rules that read a neighbourhood in three dimensions; see docs/archive/PLAN-2026-11-30.md D1, D2, D3 |
-| Hubs: every cell also reads the average of the whole grid (every backend) | `Conv.hub`, `Recipe.block_hub`, `--block-hub` | rules with a whole-grid term ("too crowded overall"): about 5x fewer wrong cells; an average cannot say odd or even (docs/archive/PLAN-2026-11-30.md H1/H2) |
+| Volumes: grids D boards deep, blocks with 3D windows and named 3D shapes (every backend; the card 10-25x the whole CPU) | `Grid.d`, `Conv.kd`, `spec.Solid`, `spec.Mask` (128 bits), `Recipe.block_solid`, `--grid=DxHxWxC --block-solid=NAME` | rules that read a neighbourhood in three dimensions; see plans/zarbor/archive/neurons-PLAN-2026-11-30.md D1, D2, D3 |
+| Hubs: every cell also reads the average of the whole grid (every backend) | `Conv.hub`, `Recipe.block_hub`, `--block-hub` | rules with a whole-grid term ("too crowded overall"): about 5x fewer wrong cells; an average cannot say odd or even (plans/zarbor/archive/neurons-PLAN-2026-11-30.md H1/H2) |
 | Locally connected blocks: the same window, every cell its own weights (reference and CPU; the card refuses) | `Conv.shared = false`, `Recipe.block_shared`, `vk_trainer.Trainer.supports` | the control for what sharing buys (it learned nothing in `shapeproof`) |
 | Grid rules with any neighbourhood, random ones nobody picked; the patch each seed's block reads off | `challenges.Rule.mask`, `randomRule`, `Job.read_mask` / `Outcome.mask` | testing shapes without choosing them |
 | GPU time per kernel of a training step | `vk_trainer.Trainer.profileStep` | finding where the card's time goes |
@@ -268,7 +268,7 @@ on Windows; set `VKPREFIX` to point elsewhere).
   with fold seeds, dropped columns, bins, Fourier bands and the
   own-rows score; the error map (`errors`, `errors_records`,
   `zneuro errors`) written by every cross-validated run.
-  Findings (Titanic, Spaceship Titanic, now archived): docs/archive/PLAN-2026-12-15.md.
+  Findings (Titanic, Spaceship Titanic, now archived): plans/zarbor/archive/neurons-PLAN-2026-12-15.md.
 - **Since 0.1.0** (unreleased, 2026-11-25): tiled conv kernels on the card
   (wide blocks 0.58x → 9.4x the CPU's 15 jobs at once); the loss kernel one
   wave per row; CPU held-back scoring fixed for populations of 4+ (an

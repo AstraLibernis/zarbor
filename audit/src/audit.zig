@@ -2,7 +2,7 @@
 // Copyright (C) 2026 AstraLibernis
 
 //! audit's files as one module, `audit`, for its tests in test/audit/ (`zig build audit-test`;
-//! docs/PLAN.md W3). The program's root is main.zig.
+//! plans/zarbor/PLAN.md W3). The program's root is main.zig.
 
 pub const adversarial = @import("adversarial.zig");
 pub const analyze = @import("analyze.zig");

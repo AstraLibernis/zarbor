@@ -2,7 +2,7 @@
 
 `vk.zig` is the Zig binding to Vulkan that `gpu.zig` uses. It is kept here, unedited, so that
 building the library downloads nothing and the code it compiles is code that was read
-(zstrata's docs/archive/LIBRARY-PLAN.md, Q4). Until 0.3.0 the build fetched both sources below and generated
+(zstrata's plans/zstrata/archive/LIBRARY-PLAN.md, Q4). Until 0.3.0 the build fetched both sources below and generated
 this file on every fresh build.
 
 ## Where it came from

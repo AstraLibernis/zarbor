@@ -114,7 +114,7 @@ const fine_best: Setting = .{ .label = "fourier 3, 128x4, cosine, patience 50", 
     }
 }.f) };
 // Few noisy rows. Not with weight decay 1: sigmoid and decay together
-// collapse (docs/archive/PLAN-2026-11-30.md "Every challenge").
+// collapse (plans/zarbor/archive/neurons-PLAN-2026-11-30.md "Every challenge").
 const noisy_before: Setting = .{ .label = "sigmoid, ensemble 4", .recipe = with(struct {
     fn f(r: *Recipe) void {
         r.act = .sigmoid;

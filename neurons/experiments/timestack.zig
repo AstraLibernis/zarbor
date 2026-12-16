@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! Time as the third axis (docs/archive/PLAN-2026-11-30.md D2d): the next board of a flat
+//! Time as the third axis (plans/zarbor/archive/neurons-PLAN-2026-11-30.md D2d): the next board of a flat
 //! game from its last three boards (src/challenges/timestack.zig), under three
 //! rules: plain Life on the current board, Life with memory (no birth
 //! where the cell lived before), Life over space and time. Four ways to

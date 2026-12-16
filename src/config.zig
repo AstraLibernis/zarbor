@@ -228,7 +228,7 @@ pub const Config = struct {
             .absolute_error, .quantile, .pseudo_huber, .poisson => if (c.algo != .gbdt) return error.ObjectiveNeedsGbdt,
             else => {},
         }
-        // Not yet for the forest (docs/PLAN.md milestone 1, stage 1c).
+        // Not yet for the forest (plans/zarbor/PLAN.md milestone 1, stage 1c).
         if (c.algo == .random_forest and c.objective() == .softmax) return error.SoftmaxForestUnsupported;
         switch (c.algo) {
             .gbdt => try c.gbdt.validate(),

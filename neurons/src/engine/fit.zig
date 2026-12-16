@@ -6,7 +6,7 @@
 //! improved for `patience` checks, and (optionally) end at the best checked
 //! point. Only the data and the targets change between problems.
 //!
-//! Measured in zweave (docs/archive/PLAN-2026-11-30.md, "What users taught it"): three times
+//! Measured in zweave (plans/zarbor/archive/neurons-PLAN-2026-11-30.md, "What users taught it"): three times
 //! the training per round over-learned and fell from 77% to 65% of moves
 //! right on a solved game; the same budget with this early stopping reached
 //! 82-84% and finished fastest.
@@ -32,7 +32,7 @@ pub const Options = struct {
     check_every: usize = 100,
     /// Stop after this many checks in a row without a new best. With
     /// keep_best a longer wait costs only time; a short one stops on
-    /// plateaus (docs/archive/PLAN-2026-11-30.md: L4 moved 3 to 20; the gradients sweep found
+    /// plateaus (plans/zarbor/archive/neurons-PLAN-2026-11-30.md: L4 moved 3 to 20; the gradients sweep found
     /// 50 best or equal on all 8 challenges, for 1.6x the time).
     patience: u8 = 50,
     /// End at the best checked point (restores the trainer's state there),
@@ -50,7 +50,7 @@ pub const Options = struct {
     /// the others go on), and with keep_best ends at its own best
     /// parameters. Off: the population stops together on its best member.
     /// This lets several runs (seeds, say) share one trainer, so the card
-    /// gets one big step instead of many small ones (docs/archive/PLAN-2026-11-30.md, "What
+    /// gets one big step instead of many small ones (plans/zarbor/archive/neurons-PLAN-2026-11-30.md, "What
     /// fills the card").
     independent: bool = false,
     /// With `independent`: filled with each network's best step.

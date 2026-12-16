@@ -7,7 +7,7 @@
 //! `Trainer.readParams`), on the CPU.
 //!
 //! Added because zweave's recognition network needed all three; nothing here
-//! is specific to zweave (docs/archive/PLAN-2026-11-30.md, "What users taught it").
+//! is specific to zweave (plans/zarbor/archive/neurons-PLAN-2026-11-30.md, "What users taught it").
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! Test root of the trees (docs/PLAN.md W3). The tests reach the code through the `zarbor`
+//! Test root of the trees (plans/zarbor/PLAN.md W3). The tests reach the code through the `zarbor`
 //! module and the base modules, by name.
 
 const std = @import("std");

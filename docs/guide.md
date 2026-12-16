@@ -63,7 +63,7 @@ paid far more than tuning in past competitions); run `tune`; try another style a
 | `--n_threads`, `--histogram_pool_size`, `--ordered_bank_limit`, `--max-bytes`, `--verbose_eval` | plumbing | machine limits and logging |
 | `explain --cover` | plumbing | `hessian` or `count`; matters only to match one library's SHAP exactly |
 
-Settings added later (docs/PLAN.md) are classified here as they land.
+Settings added later (plans/zarbor/PLAN.md) are classified here as they land.
 
 ## 1. Commands
 
@@ -209,7 +209,7 @@ multiclass log loss and report accuracy. Folds are stratified on the class. With
 `--algo=linear` it is multinomial logistic regression: one coefficient block and intercept per
 class, the full form scikit-learn fits, with the same `lambda`/`alpha` penalties. Not yet with
 softmax: CatBoost-style trees, GOSS, linear leaves, target statistics and the forest
-(docs/PLAN.md, milestone 1).
+(plans/zarbor/PLAN.md, milestone 1).
 
 ## 4. Models
 

@@ -55,5 +55,5 @@ src/relied.zig         shuffle loss and SHAP share per column
 ```
 
 Tests: `zig build compare-test`. A planted break: `zig build compare-mutate -- <file> <old>
-<new> <label>` (paths below `compare/`). Plan and status: [docs/PLAN.md](../docs/PLAN.md)
+<new> <label>` (paths below `compare/`). Plan and status: `plans/zarbor/PLAN.md`
 section 8, F3.

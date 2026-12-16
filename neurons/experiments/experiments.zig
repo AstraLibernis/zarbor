@@ -2,7 +2,7 @@
 // Copyright (C) 2026 AstraLibernis
 
 //! The experiments as one module, `experiments`, for their tests in test/neurons/experiments/
-//! (`zig build neurons-test`; docs/PLAN.md W3). Each is still built as its own program.
+//! (`zig build neurons-test`; plans/zarbor/PLAN.md W3). Each is still built as its own program.
 
 pub const allchallenges = @import("allchallenges.zig");
 pub const blockspeed = @import("blockspeed.zig");

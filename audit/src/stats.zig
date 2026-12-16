@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! M7 — per-column statistics and file-order checks (docs/archive/PLAN-2026-12-15.md).
+//! M7 — per-column statistics and file-order checks (plans/zarbor/archive/audit-PLAN-2026-12-15.md).
 //!
 //! Definitions from ydata-profiling (MIT; re-read at 98b1aba):
 //! `describe_numeric_pandas.py` — pandas' bias-corrected skewness G1 and
