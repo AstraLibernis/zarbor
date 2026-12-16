@@ -9,7 +9,7 @@ score alone says little: compare shows it next to the others, with the noise dra
 zig build -Doptimize=ReleaseFast
 
 zig-out/bin/compare TABLE.csv ANSWER [--drop=COLUMN]...    train four models, then compare
-zig-out/bin/compare records DIR... [--page=FILE]           compare run records made earlier
+zig-out/bin/compare records DIR...                         compare run records made earlier
 ```
 
 `compare TABLE.csv ANSWER` trains boosted trees, a random forest, the linear model (all
@@ -17,7 +17,7 @@ zig-out/bin/compare records DIR... [--page=FILE]           compare run records m
 under fold seeds 1 to 3. Each program writes run records ([docs/runs.md](../docs/runs.md))
 into one folder; compare reads them back. `compare --help` lists the options.
 
-## What it prints (and puts on the page)
+## What it prints
 
 1. **Right out of fold**: per model the share of rows right under each fold seed, the mean
    and the range, and the **noise floor**: the widest range of one model over the fold
@@ -26,9 +26,6 @@ into one folder; compare reads them back. `compare --help` lists the options.
    wrong, against what independent mistakes would give; the rows no model ever gets right.
 3. **What each model relied on**: per table column the score lost when it is shuffled, and
    its share of the model's mean |SHAP|, from each record's `features.csv`.
-
-The page is one HTML file (`compare.html` in the runs folder, or `--page=FILE`) with the
-same numbers; open it in a browser.
 
 ## What it refuses
 
@@ -55,7 +52,6 @@ src/load.zig           records into models, fold seeds and starts; the refusals
 src/scores.zig         the scores table and the noise floor
 src/agree.zig          agreement between pairs of models
 src/relied.zig         shuffle loss and SHAP share per column
-src/page.zig           the page: compare_page.html with the data embedded
 ```
 
 Tests: `zig build compare-test`. A planted break: `zig build compare-mutate -- <file> <old>

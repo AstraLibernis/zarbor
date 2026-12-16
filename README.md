@@ -73,7 +73,7 @@ What ties them together:
 | | `zneuro info`, `zneuro place`, `zneuro bench` | the GPU; CPU against card; a timing job |
 | `zscour` | `zscour DIR` or `zscour --train=FILE --test=FILE` | audit the CSV files before any model |
 | `compare` | `compare TABLE.csv ANSWER [--drop=COLUMN]...` | trees, forest, linear and network on the same folds, side by side |
-| | `compare records DIR... [--page=FILE]` | the same from run records made earlier |
+| | `compare records DIR...` | the same from run records made earlier |
 | `tablecv` | `tablecv TABLE.csv LABEL [--fold_seed=N] [--drop=COLUMN]...` | a network cross-validated on a raw table (compare runs it) |
 | experiments | `hubgroups`, `shapes`, `gradients`, `allchallenges`, `shapeproof`, `selfplay`, `volshape`, ... | neurons' measuring tools; the list with options: [neurons/README.md](neurons/README.md), `zig build --help` |
 | `bench-gentable` | `zig build bench-gentable -- [--rows=N] [--from=TABLE --label=COLUMN]` | a seeded table for training and timing |

@@ -18,7 +18,6 @@ const scores = @import("scores.zig");
 const run = @import("run.zig");
 const agree = @import("agree.zig");
 const relied = @import("relied.zig");
-const page = @import("page.zig");
 
 const usage =
     \\usage: compare TABLE.csv ANSWER [options]
@@ -35,13 +34,9 @@ const usage =
     \\  --models=LIST      some of gbdt,forest,linear,network (default all four)
     \\  --runs=DIR         where the records and logs go (default: a new folder
     \\                     compare-<date>-<time> in the family's runs folder)
-    \\  --page=FILE        the page (default: compare.html in the runs folder)
     \\
     \\compare records DIR... compares run records made earlier: each DIR is a record (a folder
-    \\with run.csv and predictions.csv) or a folder of records. With --page=FILE it also
-    \\writes the page.
-    \\
-    \\The page is one HTML file with everything the report prints: open it in a browser.
+    \\with run.csv and predictions.csv) or a folder of records.
     \\
     \\Records must be of one data file and answer column, with the same folds under each fold
     \\seed; anything else is refused with the reason. Two-class answers only for now.
@@ -78,15 +73,11 @@ pub fn main(init: std.process.Init) !void {
     if (args.len < 3) usageExit(io);
 
     var dirs: []const []const u8 = args[2..];
-    var page_path: ?[]const u8 = null;
     if (std.mem.eql(u8, args[1], "records")) {
         var given: std.ArrayList([]const u8) = .empty;
         for (args[2..]) |a| {
             switch (cli_args.parse(a)) {
-                .flag => |f| if (std.mem.eql(u8, f.key, "page")) {
-                    page_path = f.val;
-                } else unknown(io, a),
-                .bare => unknown(io, a),
+                .flag, .bare => unknown(io, a),
                 .positional => |d| try given.append(arena, d),
             }
         }
@@ -107,8 +98,6 @@ pub fn main(init: std.process.Init) !void {
                 opt.pos_label = v;
             } else if (std.mem.eql(u8, k, "runs")) {
                 opt.runs = v;
-            } else if (std.mem.eql(u8, k, "page")) {
-                page_path = v;
             } else if (std.mem.eql(u8, k, "fold-seeds")) {
                 opt.fold_seeds = std.fmt.parseInt(u32, v, 10) catch 0;
                 if (opt.fold_seeds == 0 or opt.fold_seeds > 100) fail("--fold-seeds={s}: a whole number from 1 to 100", .{v});
@@ -134,7 +123,6 @@ pub fn main(init: std.process.Init) !void {
             else => return e,
         };
         dirs = try arena.dupe([]const u8, &.{opt.runs});
-        if (page_path == null) page_path = try std.Io.Dir.path.join(arena, &.{ opt.runs, "compare.html" });
         try out.print("Records and logs: {s}\n\n", .{opt.runs});
     }
 
@@ -149,10 +137,6 @@ pub fn main(init: std.process.Init) !void {
     try agree.write(out, &loaded, &agreement);
     const reliance = try relied.measure(init.gpa, arena, io, &loaded);
     try relied.write(out, &loaded, &reliance);
-    if (page_path) |path| {
-        page.writeFile(arena, io, path, &loaded, &table, &agreement, &reliance) catch |e| fail("the page {s} could not be written ({t})", .{ path, e });
-        try out.print("\nPage: {s}\n", .{path});
-    }
     try out.flush();
 }
 
@@ -162,5 +146,4 @@ test {
     _ = run;
     _ = agree;
     _ = relied;
-    _ = page;
 }

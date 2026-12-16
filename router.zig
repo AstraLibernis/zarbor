@@ -140,15 +140,12 @@ pub const RepoFiles = struct {
     shaders: []const []const u8,
     /// Included by every shader: a change to it must rebuild them all.
     shader_include: []const u8,
-    /// compare's page template (`compare/src/page.zig`, embedded by its source).
-    compare_page: []const u8,
 };
 
 pub const repo_files: RepoFiles = .{
     .shader_dir = "neurons/shaders",
     .shaders = &.{ "axpy", "nn_forward", "nn_loss", "nn_grad_w", "nn_delta", "nn_adam", "nn_conv_forward", "nn_conv_grad_w", "nn_conv_grad_sum", "nn_conv_delta", "nn_conv_forward_narrow", "nn_conv_delta_narrow", "nn_conv_hub_mean", "nn_conv_hub_grad" },
     .shader_include = "neurons/shaders/nn_common.glsl",
-    .compare_page = "compare/src/compare_page.html",
 };
 
 /// A place for data outside the repository: a path below the data root, and the environment
