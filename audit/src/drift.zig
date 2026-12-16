@@ -58,16 +58,3 @@ pub fn cramersV(a: []const usize, b: []const usize) error{NotImplemented}!f64 {
     _ = b;
     return error.NotImplemented;
 }
-
-const testing = std.testing;
-
-test "ks and tvd" {
-    try testing.expectEqual(@as(f64, 0), ks(&.{ 1, 2, 3 }, &.{ 1, 2, 3 }));
-    try testing.expectEqual(@as(f64, 1), ks(&.{ 1, 2 }, &.{ 3, 4 }));
-    try testing.expectApproxEqAbs(@as(f64, 0.5), ks(&.{ 1, 2, 3, 4 }, &.{ 3, 4, 5, 6 }), 1e-12);
-    try testing.expectApproxEqAbs(@as(f64, 0.5), tvd(&.{ 1, 1 }, &.{ 1, 0 }), 1e-12);
-}
-
-test "M9: psi, wasserstein, cramersV against hand computations" {
-    return error.SkipZigTest;
-}

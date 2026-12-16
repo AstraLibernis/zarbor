@@ -61,7 +61,7 @@ pub fn write(w: *Writer, a: *const Analysis, limit: usize) Writer.Error!void {
     }
 }
 
-fn columnLine(w: *Writer, c: *const Column, width: usize, a_stats: []const stats.Extra, ci: usize) Writer.Error!void {
+pub fn columnLine(w: *Writer, c: *const Column, width: usize, a_stats: []const stats.Extra, ci: usize) Writer.Error!void {
     try w.print("  {s}", .{c.name});
     try w.splatByteAll(' ', width - c.name.len + 2);
     const tag: []const u8 = switch (c.use) {
@@ -129,17 +129,4 @@ fn columnLine(w: *Writer, c: *const Column, width: usize, a_stats: []const stats
         try w.print("   {s} {s} {d:.4}", .{ if (c.kind == .numeric) "KS" else "TV", r.label(), d });
     };
     try w.writeAll("\n");
-}
-
-test "column line lists categorical levels most frequent first" {
-    const testing = std.testing;
-    const tbl = @import("table.zig");
-    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    var tables = [_]tbl.Table{try tbl.parse(arena, .train, "train", "id,c\n0,rare\n1,top\n2,top\n3,top\n4,mid\n5,mid\n6,x\n7,y\n")};
-    const a = try an.analyze(arena, &tables, .{});
-    var buf: Writer.Allocating = .init(arena);
-    try columnLine(&buf.writer, &a.columns[1], 4, a.column_stats, 1);
-    try testing.expect(std.mem.find(u8, buf.written(), "top 37.5% · mid 25.0% · rare 12.5% · x 12.5% · … 1 more") != null);
 }

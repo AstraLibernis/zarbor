@@ -174,20 +174,3 @@ pub fn main(init: std.process.Init) !void {
     try out.flush();
     if (a.count(.err) > 0) std.process.exit(1);
 }
-
-test {
-    _ = @import("drift.zig");
-    _ = @import("target_rate.zig");
-    _ = @import("signal.zig");
-    _ = @import("strings.zig");
-    _ = @import("discrete.zig");
-    _ = @import("adversarial.zig");
-    _ = @import("assoc.zig");
-    _ = @import("stats.zig");
-    _ = @import("bars.zig");
-    _ = @import("missingness.zig");
-    _ = tbl;
-    _ = an;
-    _ = report;
-    _ = clean;
-}

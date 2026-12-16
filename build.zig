@@ -535,7 +535,9 @@ fn audit(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Opt
     run.addPassthruArgs();
     step(b, "audit", "run", "Audit (and optionally clean) a dataset's CSV files").dependOn(&run.step);
 
-    const tests = addTest(b, .{ .root_module = mod });
+    // The tests (test/audit/) reach audit's files as one module, `audit` (audit/src/audit.zig).
+    const tests = addTest(b, .{ .root_module = auditTests(b, dir, target, optimize, mod.import_table.get("zarbor").?, false) });
+    check.dependOn(&tests.step);
     const test_step = step(b, "audit", "test", "Run audit's unit tests");
     test_step.dependOn(&b.addRunArtifact(tests).step);
     test_all.dependOn(test_step);
@@ -544,19 +546,33 @@ fn audit(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Opt
     // and an explicit linux-gnu target. zarbor is instrumented too.
     const tsan_target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .gnu });
     const tsan_zarbor = zarborModule(b, tsan_target, optimize, true);
-    const tsan_mod = b.createModule(.{
-        .root_source_file = b.path(a.root),
-        .target = tsan_target,
-        .optimize = optimize,
-        .link_libc = true,
-        .sanitize_thread = true,
-        .imports = &.{.{ .name = "zarbor", .module = tsan_zarbor }},
-    });
-    withBase(b, tsan_mod, tsan_target, optimize, true);
-    const tsan_tests = addTest(b, .{ .root_module = tsan_mod, .use_llvm = true });
+    const tsan_tests = addTest(b, .{ .root_module = auditTests(b, dir, tsan_target, optimize, tsan_zarbor, true), .use_llvm = true });
     step(b, "audit", "test-tsan", "Run audit's unit tests under ThreadSanitizer (data races)").dependOn(&b.addRunArtifact(tsan_tests).step);
 
     step(b, "audit", "mutate", "Mutation check: zig build audit-mutate -- <file> <old> <new> <label> (paths below audit/)").dependOn(mutateRun(b, target, optimize, "audit-test", 30, dir));
+}
+
+/// audit's test build (test/audit/all.zig): its files as the module `audit`, zarbor, the base modules.
+fn auditTests(b: *std.Build, dir: []const u8, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, zarbor: *std.Build.Module, tsan: bool) *std.Build.Module {
+    const lib = b.createModule(.{
+        .root_source_file = b.path(b.fmt("{s}/src/audit.zig", .{dir})),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = if (tsan) true else null,
+        .sanitize_thread = if (tsan) true else null,
+        .imports = &.{.{ .name = "zarbor", .module = zarbor }},
+    });
+    withBase(b, lib, target, optimize, tsan);
+    const m = b.createModule(.{
+        .root_source_file = b.path("test/audit/all.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = if (tsan) true else null,
+        .sanitize_thread = if (tsan) true else null,
+        .imports = &.{ .{ .name = "audit", .module = lib }, .{ .name = "zarbor", .module = zarbor } },
+    });
+    withBase(b, m, target, optimize, tsan);
+    return m;
 }
 
 /// compare: reads run records through base modules only; no engine and no third-party code is
