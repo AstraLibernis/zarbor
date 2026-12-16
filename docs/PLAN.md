@@ -569,7 +569,7 @@ open in them is here; nothing else in them was open.
 An audit milestone is done when: `zig build test` is green; every new test is mutation-checked with
 `zig build audit-mutate` (break, watch it fail, restore); the airline data runs in ReleaseFast and
 the output is read; time and peak RSS are in [measurements.md](measurements.md) (section "Audit");
-the HTML report shows it as well as the text. Thresholds taken from another tool are re-read from
+the text report shows it (the HTML report was removed 2026-12-15, W3 H2). Thresholds taken from another tool are re-read from
 its source when implemented (prior-art.md is a reading list). Missing values are never silently
 replaced by 0. The report stays one screen per section on a 20-column dataset.
 
@@ -585,7 +585,7 @@ in one `test/` folder at the top, a sub-folder per part. Helpers a moved test ne
 | (before H0) | Refold the zstrata copy (it reported `behind` since zstrata 80cbb67, comments only) | `stamp` silent; check-all | done 2026-12-15 (662bdbc): check-all 80/80 steps, 504/505 tests (1 skipped) |
 | H0 | Baseline: check-all, golden, the text/CSV output of every page-writing command | saved, and a second capture identical | done 2026-12-15: check-all as above, golden 72/72; `zarbor-data/fixtures/w3-h0/capture.sh` (zscour on Spaceship v0-raw and v1-worked, tablecv twice, zneuro errors report + errors.csv, compare records; times, run ids and commit masked) into `w3-h0/h0`, repeated identical |
 | H1 | Safety copy: tag `pre-w3-20261215`, bundle verified | | done 2026-12-15: tag on 662bdbc (pushed); `archive/bundles/zarbor-pre-w3-20261215.bundle` okay, sha256 baaaffb748123951..., a clone matches (357 commits) |
-| H2 | Audit report: `--html`, `html.zig` and its tests out; usage, README, FAMILY-MAP | zscour text identical to H0; check-all (test count down by the removed tests only, listed) | |
+| H2 | Audit report: `--html`, `html.zig` and its tests out; usage, README, FAMILY-MAP | zscour text identical to H0; check-all (test count down by the removed tests only, listed) | done 2026-12-15: `--html` gone (now an unknown option), `--out` writes no report.html; strings.zig lost its HTML escaping (`visibleHtml`, used by the page only). check-all 80/80, 495/496: the 9 tests of html.zig, nothing else. Capture identical to H0. Left: target_rate still builds rows for the target column, which only the page drew (noted in its comment) |
 | H3 | Error map page: `zneuro errors --page`, the page writer, `errors_page.html`, router `error_page` out; the report and errors.csv stay | as H2 | |
 | H4 | Compare page: `--page`, the default compare.html, `page.zig`, `compare_page.html`, its test out; the text report stays | as H2 | |
 | H5 | Bench page and `neurons/docs/view/`: `writePage`, the view pages and the data programs only they use | `git ls-files \| grep -i html` empty; check-all; golden 72/72; FAMILY-MAP item 12 and D9 closed | |

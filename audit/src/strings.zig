@@ -173,8 +173,6 @@ fn isInvisible(cp: u21) bool {
 /// Format with `{f}`.
 pub const Visible = struct {
     s: []const u8,
-    /// Also escape for HTML text and attributes.
-    html: bool = false,
 
     pub fn format(v: Visible, w: *std.Io.Writer) std.Io.Writer.Error!void {
         var i: usize = 0;
@@ -193,15 +191,7 @@ pub const Visible = struct {
                 else => 0xFFFD,
             };
             if (isInvisible(cp)) {
-                try w.print("{s}U+{X:0>4}{s}", .{ if (v.html) "&lt;" else "<", cp, if (v.html) "&gt;" else ">" });
-            } else if (v.html and len == 1 and std.mem.findScalar(u8, "&<>\"'", s[i]) != null) {
-                try w.writeAll(switch (s[i]) {
-                    '&' => "&amp;",
-                    '<' => "&lt;",
-                    '>' => "&gt;",
-                    '"' => "&quot;",
-                    else => "&#39;",
-                });
+                try w.print("<U+{X:0>4}>", .{cp});
             } else try w.writeAll(s[i..][0..len]);
             i += len;
         }
@@ -212,9 +202,6 @@ pub fn visible(s: []const u8) Visible {
     return .{ .s = s };
 }
 
-pub fn visibleHtml(s: []const u8) Visible {
-    return .{ .s = s, .html = true };
-}
 
 // ------------------------------------------------------------------ checks
 
@@ -469,9 +456,6 @@ test "visible: invisible characters are shown, everything else is untouched" {
     defer buf.deinit();
     try buf.writer.print("{f}|{f}|{f}|{f}", .{ visible("New\u{00A0}York"), visible("a\u{200B}b\tc"), visible("Café “x”"), visible("bad\xFF") });
     try testing.expectEqualStrings("New<U+00A0>York|a<U+200B>b<U+0009>c|Café “x”|bad\xFF", buf.written());
-    buf.clearRetainingCapacity();
-    try buf.writer.print("{f}", .{visibleHtml("<b>&\u{00A0}\"'")});
-    try testing.expectEqualStrings("&lt;b&gt;&amp;&lt;U+00A0&gt;&quot;&#39;", buf.written());
 }
 
 test "a merged group is not reported even when its column has other findings" {

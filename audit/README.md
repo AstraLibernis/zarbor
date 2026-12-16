@@ -8,7 +8,6 @@ cleaned copies. Single static binary, no Python.
     zscour data/                                   # train.csv, test.csv, sample_submission.csv
     zscour data/ --extra=original.csv --out=clean/   # also check the source data; write cleaned files
     zscour --train=a.csv --test=b.csv --target=y --id=row_id
-    zscour data/ --html=report.html                  # the report as a page with charts
 
 Exit status: **0** no errors · **1** errors found · **2** usage or I/O failure,
 so it can gate a pipeline.
@@ -27,7 +26,7 @@ so it can gate a pipeline.
 | target | inferred as the one train column test lacks; class balance; boolean spellings; extra-data levels absent from train; target rate per level / bin (M1); whether a feature being missing predicts the target |
 | discrete | numeric columns with ≤ 10 values as binary, integer scale, integer codes or few decimals; whether the target follows a scale in order, naming the value that breaks it (M4) |
 | adversarial | gradient-boosted trees (zarbor) trained to tell train rows from test (and extra) rows: held-out AUC, drift = 2·AUC − 1, and the features that give a file away (M5) |
-| associations | every pair of features: Spearman ρ, Cramér's V (bias-corrected) or the correlation ratio η; pairs ≥ 0.9 flagged as likely redundant; a heatmap in the HTML report (M6) |
+| associations | every pair of features: Spearman ρ, Cramér's V (bias-corrected) or the correlation ratio η; pairs ≥ 0.9 flagged as likely redundant |
 | shape & order | mean, sd, skew, kurtosis, zeros, sparkline histograms; categorical imbalance; columns monotonic in file order, or in runs, flagged as a sorted file (M7) |
 | missing structure | columns that go missing together (φ of missing indicators), missing in test but never in train, missing shares that shift from train to test, near-empty rows (M8) |
 | signal | each column's out-of-fold power to predict the target alone; the same score on the id column and row position, and lag-1 autocorrelation, to catch leaks through file order (M2) |
@@ -61,7 +60,6 @@ modelling decisions, and the report gives you the counts to make them.
     src/table.zig        bytes → raw table; file-level problems
     src/analyze.zig      typed columns, core checks, runs every pass
     src/report.zig       text report        src/clean.zig   --out files
-    src/html.zig         HTML report (M1.5)
     src/drift.zig        KS, total variation (M9: PSI, Wasserstein, Cramér's V)
     src/target_rate.zig  M1   src/signal.zig     M2   src/strings.zig  M3
     src/discrete.zig     M4   src/adversarial.zig M5  src/assoc.zig    M6

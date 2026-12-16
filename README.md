@@ -71,7 +71,7 @@ What ties them together:
 | | `zneuro challenge KIND LEVEL` | a problem with a known answer, trained and scored |
 | | `zneuro errors RECORD... [--key=COLUMN] [--page=FILE.html]` | where a model is wrong, from its run records |
 | | `zneuro info`, `zneuro place`, `zneuro bench` | the GPU; CPU against card; a timing job |
-| `zscour` | `zscour DIR` or `zscour --train=FILE --test=FILE [--html=FILE]` | audit the CSV files before any model |
+| `zscour` | `zscour DIR` or `zscour --train=FILE --test=FILE` | audit the CSV files before any model |
 | `compare` | `compare TABLE.csv ANSWER [--drop=COLUMN]...` | trees, forest, linear and network on the same folds, side by side |
 | | `compare records DIR... [--page=FILE]` | the same from run records made earlier |
 | `tablecv` | `tablecv TABLE.csv LABEL [--fold_seed=N] [--drop=COLUMN]...` | a network cross-validated on a raw table (compare runs it) |

@@ -13,7 +13,6 @@ const tbl = @import("table.zig");
 const an = @import("analyze.zig");
 const report = @import("report.zig");
 const clean = @import("clean.zig");
-const html = @import("html.zig");
 const cli_args = @import("args");
 
 const usage =
@@ -32,8 +31,7 @@ const usage =
     \\  --no-adversarial skip the train-vs-test classifier
     \\  --fold=case|spelling  what makes two spellings one level: case only (default),
     \\                   or also punctuation and spaces ("New-York" = "new york")
-    \\  --html=FILE      write the report as a self-contained HTML page with charts
-    \\  --out=DIR        write cleaned train/test/extra, report.txt and report.html into DIR
+    \\  --out=DIR        write cleaned train/test/extra and report.txt into DIR
     \\  --version        print the family's version and the build's commit
     \\
 ;
@@ -42,7 +40,6 @@ const Args = struct {
     files: [4]?[]const u8 = .{ null, null, null, null },
     opts: an.Options = .{},
     out: ?[]const u8 = null,
-    html: ?[]const u8 = null,
     top: usize = 20,
 };
 
@@ -60,7 +57,7 @@ fn parseArgs(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, argv: []
                 args.opts.adversarial = false;
                 continue;
             }
-            const known = for ([_][]const u8{ "train", "test", "extra", "sub", "id", "target", "shift", "top", "fold", "html", "out" }) |n| {
+            const known = for ([_][]const u8{ "train", "test", "extra", "sub", "id", "target", "shift", "top", "fold", "out" }) |n| {
                 if (std.mem.eql(u8, k, n)) break true;
             } else false;
             return if (known) cli_args.missingValue(out, k) else error.UnknownOption;
@@ -86,8 +83,6 @@ fn parseArgs(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, argv: []
                 args.top = std.fmt.parseInt(usize, v, 10) catch return error.BadNumber;
             } else if (std.mem.eql(u8, a, "fold")) {
                 args.opts.fold = std.meta.stringToEnum(@import("strings.zig").Fold, v) orelse return error.BadFold;
-            } else if (std.mem.eql(u8, a, "html")) {
-                args.html = v;
             } else if (std.mem.eql(u8, a, "out")) {
                 args.out = v;
             } else return error.UnknownOption;
@@ -173,24 +168,14 @@ pub fn main(init: std.process.Init) !void {
         try clean.writeChanges(&text.writer, changes.items);
         try text.writer.print("  → {s}/\n", .{dir_path});
         try dir.writeFile(io, .{ .sub_path = "report.txt", .data = text.written() });
-        try writeHtml(arena, io, dir, "report.html", &a, args.opts);
     }
-
-    if (args.html) |path| try writeHtml(arena, io, std.Io.Dir.cwd(), path, &a, args.opts);
 
     try out.writeAll(text.written());
     try out.flush();
     if (a.count(.err) > 0) std.process.exit(1);
 }
 
-fn writeHtml(arena: std.mem.Allocator, io: std.Io, dir: std.Io.Dir, path: []const u8, a: *const an.Analysis, opts: an.Options) !void {
-    var page: std.Io.Writer.Allocating = .init(arena);
-    try html.write(&page.writer, a, opts);
-    try dir.writeFile(io, .{ .sub_path = path, .data = page.written() });
-}
-
 test {
-    _ = html;
     _ = @import("drift.zig");
     _ = @import("target_rate.zig");
     _ = @import("signal.zig");

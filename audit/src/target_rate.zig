@@ -289,8 +289,9 @@ pub fn layout(cx: an.Ctx, c: *const an.Column, train: *const an.PerTable, res: R
 /// findings.
 ///
 /// Rows are built for every feature and for the target column itself, with or
-/// without a target: the HTML report draws every column's distribution from
-/// them. Rates exist only for features of a dataset with a target.
+/// without a target: the HTML report drew every column's distribution from
+/// them (removed 2026-12-15, zarbor PLAN W3; whether anything else still needs the
+/// target's own rows is open). Rates exist only for features of a dataset with a target.
 pub fn run(cx: an.Ctx) !void {
     const a = cx.a;
     var mode, const positive = targetMode(a);
