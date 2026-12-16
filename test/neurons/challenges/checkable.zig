@@ -7,6 +7,8 @@ const std = @import("std");
 const factorial = @import("zneuro").checkable.factorial;
 const Tree = @import("zneuro").checkable.Tree;
 const Challenge = @import("zneuro").challenges.Challenge;
+const Board = @import("zneuro").checkable.Board;
+const full = @import("zneuro").checkable.full;
 const winner = @import("zneuro").checkable.winner;
 const xToMove = @import("zneuro").checkable.xToMove;
 const gameOver = @import("zneuro").checkable.gameOver;
@@ -19,8 +21,36 @@ const permutation = @import("zneuro").checkable.permutation;
 const permutationIndex = @import("zneuro").checkable.permutationIndex;
 const make = @import("zneuro").checkable.make;
 const score = @import("zneuro").checkable.score;
-const negamax = @import("zneuro").checkable.negamax;
-const UnionFind = @import("zneuro").checkable.UnionFind;
+
+// ---- tests: every oracle against a second one, written differently ---------------
+
+/// Plain minimax, no memory, no shared code with `Tree`.
+fn negamax(b: Board, x_to_move: bool) i8 {
+    const w = winner(b);
+    if (w != 0) return if (w == 1) 1 else -1;
+    if (full(b)) return 0;
+    var best: i8 = if (x_to_move) -2 else 2;
+    for (0..9) |i| if (b[i] == 0) {
+        var n = b;
+        n[i] = if (x_to_move) 1 else 2;
+        const v = negamax(n, !x_to_move);
+        best = if (x_to_move) @max(best, v) else @min(best, v);
+    };
+    return best;
+}
+
+/// Union-find over open cells: the second answer to "joined" and "regions".
+const UnionFind = struct {
+    parent: []usize,
+    fn find(u: UnionFind, i: usize) usize {
+        var k = i;
+        while (u.parent[k] != k) k = u.parent[k];
+        return k;
+    }
+    fn join(u: UnionFind, i: usize, j: usize) void {
+        u.parent[u.find(i)] = u.find(j);
+    }
+};
 
 test "tic-tac-toe: the known counts, and minimax agrees with plain search on every position" {
     const a = std.testing.allocator;

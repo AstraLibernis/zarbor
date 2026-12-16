@@ -564,33 +564,3 @@ fn scoreRows(s: *const Set, out: []const f32, skip: ?[]const bool) Score {
     res.whole = @as(f64, @floatFromInt(right)) / n_rows;
     return res;
 }
-
-// ---- tests: every oracle against a second one, written differently ---------------
-
-/// Plain minimax, no memory, no shared code with `Tree`.
-pub fn negamax(b: Board, x_to_move: bool) i8 {
-    const w = winner(b);
-    if (w != 0) return if (w == 1) 1 else -1;
-    if (full(b)) return 0;
-    var best: i8 = if (x_to_move) -2 else 2;
-    for (0..9) |i| if (b[i] == 0) {
-        var n = b;
-        n[i] = if (x_to_move) 1 else 2;
-        const v = negamax(n, !x_to_move);
-        best = if (x_to_move) @max(best, v) else @min(best, v);
-    };
-    return best;
-}
-
-/// Union-find over open cells: the second answer to "joined" and "regions".
-pub const UnionFind = struct {
-    parent: []usize,
-    pub fn find(u: UnionFind, i: usize) usize {
-        var k = i;
-        while (u.parent[k] != k) k = u.parent[k];
-        return k;
-    }
-    pub fn join(u: UnionFind, i: usize, j: usize) void {
-        u.parent[u.find(i)] = u.find(j);
-    }
-};
