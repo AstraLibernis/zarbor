@@ -9,9 +9,22 @@
 const std = @import("std");
 const router = @import("router.zig");
 
+/// Set by `-Dtest-list`: every test build uses test/list_runner.zig, which prints the test
+/// names and runs nothing (W3: a move must keep every test name).
+var list_runner: ?std.Build.Step.Compile.TestRunner = null;
+
+/// b.addTest, with the name-listing runner when `-Dtest-list` is given.
+fn addTest(b: *std.Build, options: std.Build.TestOptions) *std.Build.Step.Compile {
+    var o = options;
+    if (list_runner) |r| o.test_runner = r;
+    return b.addTest(o);
+}
+
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
+    if (b.option(bool, "test-list", "Test steps print every test's name and run nothing (W3 name check)") orelse false)
+        list_runner = .{ .path = b.path("test/list_runner.zig"), .mode = .simple };
 
     // The library; the CLI, the bench tools and the widecat/sz benches import it as `zarbor`.
     // The golden runner drives the CLI binary instead, and the microbenchmarks import at most src/pool.zig.
@@ -44,14 +57,14 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     withBase(b, tests_mod, target, optimize, false);
-    const tests = b.addTest(.{ .root_module = tests_mod });
+    const tests = addTest(b, .{ .root_module = tests_mod });
     const run_tests = b.addRunArtifact(tests);
     const test_step = b.step("test", "Run the trees' and the base modules' unit tests (test-all: every part's)");
     test_step.dependOn(&run_tests.step);
     // A test block is compiled only from its own module, so each base module's inline tests run
     // in a test build rooted at that module (router.zig `base`), one per module.
     for (router.base, baseSet(b, target, optimize, false).mods) |m, bm| {
-        const base_test = b.addTest(.{ .name = b.fmt("base-{s}", .{m.name}), .root_module = bm });
+        const base_test = addTest(b, .{ .name = b.fmt("base-{s}", .{m.name}), .root_module = bm });
         test_step.dependOn(&b.addRunArtifact(base_test).step);
     }
     // Limits: about six times how long the part's tests take after a one-line change (measured
@@ -71,7 +84,7 @@ pub fn build(b: *std.Build) void {
         .sanitize_thread = true,
     });
     withBase(b, tsan_mod, tsan_target, optimize, true);
-    const tsan_tests = b.addTest(.{ .root_module = tsan_mod, .use_llvm = true });
+    const tsan_tests = addTest(b, .{ .root_module = tsan_mod, .use_llvm = true });
     b.step("test-tsan", "Run unit tests under ThreadSanitizer (data races)").dependOn(&b.addRunArtifact(tsan_tests).step);
 
     // The router as a module, so programs find data locations when they run (an environment
@@ -105,7 +118,7 @@ pub fn build(b: *std.Build) void {
     run_rules.has_side_effects = true;
     b.step("rules", "Check the family's rules: imports by name across parts, router free of secrets, no data in git").dependOn(&run_rules.step);
     check.dependOn(&run_rules.step);
-    check.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = rules_mod })).step);
+    check.dependOn(&b.addRunArtifact(addTest(b, .{ .root_module = rules_mod })).step);
     check.dependOn(&exe.step);
     check.dependOn(&tests.step);
     check.dependOn(&golden.step);
@@ -398,7 +411,7 @@ fn neurons(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.O
 
     // GPU tests open the real card and skip when there is none. In Debug the validation layer is
     // used when it can be found. The experiments' own logic runs with them (experiments/tests.zig).
-    const tests = b.addRunArtifact(b.addTest(.{ .root_module = mod }));
+    const tests = b.addRunArtifact(addTest(b, .{ .root_module = mod }));
     useLocalLayers(b, tests);
     const test_step = step(b, "neurons", "test", "Run neurons' unit tests (library and experiments)");
     test_step.dependOn(&tests.step);
@@ -408,14 +421,14 @@ fn neurons(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.O
         .{ .name = "router", .module = router_mod },
     } });
     withBase(b, exp_tests_mod, target, optimize, false); // args, as the experiments use it
-    const exp_tests = b.addTest(.{ .root_module = exp_tests_mod });
+    const exp_tests = addTest(b, .{ .root_module = exp_tests_mod });
     test_step.dependOn(&b.addRunArtifact(exp_tests).step);
     test_all.dependOn(test_step);
     step(b, "neurons", "mutate", "Mutation check: zig build neurons-mutate -- <file> <old> <new> <label> (paths below neurons/)").dependOn(mutateRun(b, target, optimize, "neurons-test", 150, dir));
-    check.dependOn(&b.addTest(.{ .root_module = mod }).step);
+    check.dependOn(&addTest(b, .{ .root_module = mod }).step);
 
     // The capability gate: what neurons is measured to do (neurons/src/capability.zig).
-    const cap = b.addTest(.{ .root_module = b.createModule(.{
+    const cap = addTest(b, .{ .root_module = b.createModule(.{
         .root_source_file = b.path(b.fmt("{s}/src/capability.zig", .{dir})),
         .target = target,
         .optimize = .ReleaseFast,
@@ -500,7 +513,7 @@ fn audit(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Opt
     run.addPassthruArgs();
     step(b, "audit", "run", "Audit (and optionally clean) a dataset's CSV files").dependOn(&run.step);
 
-    const tests = b.addTest(.{ .root_module = mod });
+    const tests = addTest(b, .{ .root_module = mod });
     const test_step = step(b, "audit", "test", "Run audit's unit tests");
     test_step.dependOn(&b.addRunArtifact(tests).step);
     test_all.dependOn(test_step);
@@ -518,7 +531,7 @@ fn audit(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Opt
         .imports = &.{.{ .name = "zarbor", .module = tsan_zarbor }},
     });
     withBase(b, tsan_mod, tsan_target, optimize, true);
-    const tsan_tests = b.addTest(.{ .root_module = tsan_mod, .use_llvm = true });
+    const tsan_tests = addTest(b, .{ .root_module = tsan_mod, .use_llvm = true });
     step(b, "audit", "test-tsan", "Run audit's unit tests under ThreadSanitizer (data races)").dependOn(&b.addRunArtifact(tsan_tests).step);
 
     step(b, "audit", "mutate", "Mutation check: zig build audit-mutate -- <file> <old> <new> <label> (paths below audit/)").dependOn(mutateRun(b, target, optimize, "audit-test", 30, dir));
@@ -541,7 +554,7 @@ fn compare(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.O
     run.addPassthruArgs();
     step(b, "compare", "run", "Compare engines on the same table and folds, from run records").dependOn(&run.step);
 
-    const tests = b.addTest(.{ .root_module = mod });
+    const tests = addTest(b, .{ .root_module = mod });
     const test_step = step(b, "compare", "test", "Run compare's unit tests");
     test_step.dependOn(&b.addRunArtifact(tests).step);
     test_all.dependOn(test_step);
