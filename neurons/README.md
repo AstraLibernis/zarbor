@@ -42,7 +42,6 @@ usage and exits 2.
 | `gradients combo [--dry]` | speed x accuracy: the strongest settings combined per kind of data, the Pareto front per problem, what moved since the last run | `gradients-combo.tsv` |
 | `shapeproof [--dry]` | do patch shapes help, against learning what to ignore, more neurons, unshared weights, walls (grid rules, 2-50 boards) | `shapeproof.tsv` |
 | `shapeproof --dropout [--dry]` | shapes against dropout on one challenge from 1 to 200 boards | `shapeproof-dropout.tsv` |
-| `patchview [--boards=N] [--dry]` | data for the patch page (docs/view/patches.html): each grid rule's true cells, a trained 5x5's weight map, the read-off shape, test boards | `docs/view/patches.json` |
 | `blockspeed [fill \| profile \| volume]` | time per step of blocks on one thread, the pool and the card; `profile`: GPU time per kernel; `volume`: blocks on 8x8x8 and 16x16x16 grids (CPU) | (../docs/measurements.md; volume: docs/archive/PLAN-2026-11-30.md D1) |
 | `gradients [KNOB]`, `gradients matrix` | one setting at a time against every problem | (docs/archive/PLAN-2026-11-30.md) |
 | `blocksweep [size\|batch] [plain\|cpu]` | block sizes and batches on the grid rules | (docs/archive/PLAN-2026-11-30.md) |

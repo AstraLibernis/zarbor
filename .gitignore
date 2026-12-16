@@ -28,6 +28,5 @@ bench/*.tsv
 test/golden/titanic3.csv
 test/golden/expected/
 neurons/docs/history/
-neurons/docs/view/*.json
 submissions/
 zarbor-data/

@@ -26,12 +26,10 @@ const zn = @import("zneuro");
 const ch = zn.challenges;
 const Recipe = zn.recipe.Recipe;
 const history = @import("history.zig");
-const json = @import("json.zig");
 const vs = @import("vol_setup.zig"); // volshape's training setup
 
 const header = "date\tcommit\tdirty\trule\tbudget_cells\tnetwork\truns\tcells_right\tcells_sd\twhole\n";
 const history_path = "docs/history/volhub.tsv";
-const view_path = "docs/view/hub.json";
 
 const Net = enum { cube, cube_hub, two_hub, wall };
 const net_names = [_][]const u8{ "cube", "cube + hub", "two blocks + hubs", "wall (dense 256)" };
@@ -141,40 +139,6 @@ pub fn main(init: std.process.Init) !void {
     if (dry) return;
     const old = try history.read(arena, io, history_path);
     try history.write(io, history_path, header, old, lines.written());
-    try writeView(arena, io, stamp, sets, sums, n_runs);
-    try out.print("\nHistory: {s}; page data: {s}\n", .{ history_path, view_path });
+    try out.print("\nHistory: {s}\n", .{history_path});
     try out.flush();
-}
-
-/// docs/view/hub.json: per rule, the easy answers and each network's mean
-/// share of cells right per budget.
-fn writeView(arena: std.mem.Allocator, io: std.Io, stamp: history.Stamp, sets: []const ch.Set, sums: []const ch.Summary, n_runs: usize) !void {
-    const nets = std.enums.values(Net);
-    var aw: std.Io.Writer.Allocating = .init(arena);
-    const w = &aw.writer;
-    try w.writeAll("{");
-    try stamp.writeJson(w);
-    try w.print(",\"runs\":{d},\"budgets\":[{d},{d}],\"nets\":[", .{ n_runs, budgets[0], budgets[1] });
-    for (net_names, 0..) |nm, i| {
-        if (i > 0) try w.writeAll(",");
-        try json.str(w, nm);
-    }
-    try w.writeAll("],\"rules\":[");
-    for (rule_levels, 0..) |lv, li| {
-        const rule = zn.volumes.rules[lv];
-        const s0 = &sets[(li * budgets.len) * n_runs];
-        if (li > 0) try w.writeAll(",");
-        try w.writeAll("{\"name\":");
-        try json.str(w, rule.name);
-        try w.print(",\"global\":{s},\"all_dead\":{d:.4},\"unchanged\":{d:.4},\"results\":[", .{ if (rule.global()) "true" else "false", ch.firstOptionShare(s0), unchanged(s0) });
-        for (0..budgets.len) |bi| {
-            if (bi > 0) try w.writeAll(",");
-            var means: [nets.len]f64 = undefined;
-            for (&means, sums[(li * budgets.len + bi) * nets.len ..][0..nets.len]) |*m, s| m.* = s.mean;
-            try json.floats(w, &means);
-        }
-        try w.writeAll("]}");
-    }
-    try w.writeAll("]}\n");
-    try history.write(io, view_path, aw.written(), "", "");
 }

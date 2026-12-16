@@ -12,9 +12,7 @@ test {
     _ = @import("goebel.zig");
     _ = @import("gradients.zig");
     _ = @import("history.zig");
-    _ = @import("lifewalk.zig");
     _ = @import("matrix.zig");
-    _ = @import("patchview.zig");
     _ = @import("placecost.zig");
     _ = @import("selfplay.zig");
     _ = @import("shapeproof.zig");
@@ -25,5 +23,4 @@ test {
     _ = @import("volhub.zig");
     _ = @import("timestack.zig");
     _ = @import("tablecv.zig");
-    _ = @import("json.zig");
 }

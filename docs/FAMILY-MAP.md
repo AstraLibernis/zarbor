@@ -90,7 +90,7 @@ no zstrata.
 | 9 | Model-agnostic metrics (AUC, accuracy, log loss) | `zarbor/src/metric.zig` (tied to the objective enum); zscour calls `zarbor.metric.auc`; neurons computes accuracy itself in `tablecv`, `hubgroups` | base/metric (D4) | |
 | 10 | Table cross-validation loop | `zneuro/experiments/tablecv.zig` `crossValidate` (also used by `shapes`), a second loop in `hubgroups.zig`; trees' `zarbor/src/cv.zig` | neurons library (F4); compare drives both engines | |
 | 11 | Mutation check (break a line, see a test fail, restore) | `zscour/tools/mutate.zig`; done by hand in zarbor and zneuro | family tools | done 2026-12-02: `tools/mutate.zig`, steps `mutate`, `neurons-mutate`, `audit-mutate` |
-| 12 | HTML report pages | `zscour/src/html.zig` (audit report), `zneuro/src/errors_page.html` (error map), `zneuro/docs/view/*` (experiment pages) | each stays with its part; shared colours and type later (D9) | being removed (owner 2026-12-15, PLAN W3): the audit report done 2026-12-15 (H2), the error map page (H3), the compare page (H4) |
+| 12 | HTML report pages | `zscour/src/html.zig` (audit report), `zneuro/src/errors_page.html` (error map), `zneuro/docs/view/*` (experiment pages) | each stays with its part; shared colours and type later (D9) | being removed (owner 2026-12-15, PLAN W3): **closed: HTML removed 2026-12-15** (owner; PLAN W3 H2-H5: audit report, error map page, compare page, bench figure, neurons docs/view), to be rebuilt as one family page |
 | 13 | Measurement notes | `docs/measurements.md` in all three; `zneuro/docs/history/*.tsv`; `zarbor/bench/tools.zig` | one `docs/measurements.md` with a section per part; histories stay per part | done 2026-12-04: sections Trees, Neurons, Audit |
 | 14 | Argument syntax | zarbor `--key=value` (`src/cli/args.zig`); zneuro `--key value`; zneuro experiments `key=value`; zscour its own `parseArgs` | one syntax for the family CLI (D2) | changes what the owner types: decide first |
 
@@ -117,7 +117,7 @@ no zstrata.
 | D6 | audit's folds | base/folds, or keep its 4 lookup folds | **decided 2026-12-02 (owner): both abilities, expand later**: audit's folds become seeded and shuffleable (base `folds`), with a seed that can be pinned so a run repeats exactly. Today audit hashes the row number into 4 folds (ppscore's default), no seed; switching changes every power value and z in its report, so it is a later step, not part of the merge. Tagged **LATER-D6** in PLAN section 8 |
 | D7 | Plans | one family PLAN, or one per part plus a family index | one family PLAN, old ones in docs/archive |
 | D8 | Versions | one for the repository, or per part | one, starting at 0.7.0 |
-| D9 | Shared page style | the HTML pages share colours and type | later, not part of the move |
+| D9 | Shared page style | the HTML pages share colours and type | **closed 2026-12-15**: HTML removed (PLAN W3); a single family page, if rebuilt, settles its own style |
 | D10 | One binning rule (found in F2, 2026-12-01) | base `bins.equalShareCuts` (neurons' encoding, the error map) cuts at fixed shares of all rows; audit's `target_rate.binEdges` re-aims each cut at the rows still unbinned, which divides the rest of a column after a spike (91% zeros) instead of merging it; one rule for every part, and which | later: a behaviour change (outputs differ), so not during the move; compare the two on spiky columns first |
 
 ## Order of work

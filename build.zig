@@ -340,12 +340,10 @@ const experiments = [_]struct { name: []const u8, what: []const u8, args: []cons
     .{ .name = "selfplay", .what = "self-play rounds on tic-tac-toe, graded by the oracle", .args = "[--window=N] [--games=N] [--explore=F] [--lambda=F] [--seeds=N] [--ratchet] [--dry]" },
     .{ .name = "placecost", .what = "a learned cost model for placement", .args = "collect N | repeat N | fit" },
     .{ .name = "volshape", .what = "does the shape of a stack of boards matter? (3D Life)", .args = "[focus | transfer] [--dry]" },
-    .{ .name = "volwindow", .what = "which 3D window learns which 3D rule; data for docs/view/volumes.html", .args = "[--dry]" },
+    .{ .name = "volwindow", .what = "which 3D window learns which 3D rule", .args = "[--dry]" },
     .{ .name = "volhub", .what = "does a hub help? local cube, cube + hub, two blocks + hubs, a wall on rules that need the whole volume", .args = "[--dry]" },
     .{ .name = "timestack", .what = "time as the third axis: the next board from the last three, as depth or as channels", .args = "[--dry]" },
     .{ .name = "tablecv", .what = "a network on a raw table (text, empty fields), scored on the five parts zarbor's cv uses, with its own-rows score beside; each record also says where it is wrong", .args = "TABLE.csv LABEL [--fold_seed=N] [--drop=COLUMN]... [--bins=N] [--fourier=N] [--errors=off] [--dry]" },
-    .{ .name = "lifewalk", .what = "data for the Life walkthrough page (docs/view/lifewalk.html)", .args = "[--detectors=N] [--decay=F] [--seed=N]" },
-    .{ .name = "patchview", .what = "data for the patch page (docs/view/patches.html)", .args = "[--boards=N] [--dry]" },
     .{ .name = "goebel", .what = "the Goebel strip packing from scored parts", .args = "[OUT.csv | formula OUT.csv]" },
 };
 

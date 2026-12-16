@@ -28,12 +28,10 @@ const ch = zn.challenges;
 const ts = zn.timestack;
 const Recipe = zn.recipe.Recipe;
 const history = @import("history.zig");
-const json = @import("json.zig");
 const vs = @import("vol_setup.zig"); // volshape's training setup
 
 const header = "date\tcommit\tdirty\trule\thistories\treading\truns\tcells_right\tcells_sd\twhole\n";
 const history_path = "docs/history/timestack.tsv";
-const view_path = "docs/view/timestack.json";
 
 const Arm = enum { cube, now, now_past, channels };
 const arm_names = [_][]const u8{ "depth, cube 3x3x3", "depth, now only", "depth, now + own past", "channels, flat 3x3" };
@@ -116,7 +114,6 @@ pub fn main(init: std.process.Init) !void {
         side, side, jobs.len, st.wall_s, stamp.date, stamp.commit, stamp.note(), n_steps, n_runs,
     });
     var lines: std.Io.Writer.Allocating = .init(arena);
-    const means = try arena.alloc(f64, n_rules * budgets.len * arms.len);
     const dead = try arena.alloc(f64, n_rules);
     for (budgets, 0..) |b, bi| {
         try out.print("\n## {d} training histories\n\n| rule | dead everywhere |", .{b});
@@ -130,7 +127,6 @@ pub fn main(init: std.process.Init) !void {
             for (arms, 0..) |arm, ai| {
                 const at = (li * budgets.len + bi) * arms.len + ai;
                 const s = ch.summarize(outs[at * n_runs ..][0..n_runs]);
-                means[at] = s.mean;
                 try out.print(" {d:.4}{s} ({d:.4}) [{d:.2}] |", .{ s.mean, if (covers(arm, rule)) "*" else "", s.sd, s.whole });
                 try lines.writer.print("{s}\t{s}\t{s}\t{s}\t{d}\t{s}\t{d}\t{d:.6}\t{d:.6}\t{d:.6}\n", .{
                     stamp.date, stamp.commit, stamp.yesNo(), rule.name(), b, arm_names[ai], s.ok, s.mean, s.sd, s.whole,
@@ -165,32 +161,6 @@ pub fn main(init: std.process.Init) !void {
 
     const old = try history.read(arena, io, history_path);
     try history.write(io, history_path, header, old, lines.written());
-    // Page data: per rule, the baseline and [budget][reading] means; the times.
-    var aw: std.Io.Writer.Allocating = .init(arena);
-    const vw = &aw.writer;
-    try vw.writeAll("{");
-    try stamp.writeJson(vw);
-    try vw.print(",\"runs\":{d},\"side\":{d},\"budgets\":[{d},{d}],\"readings\":[", .{ n_runs, side, budgets[0], budgets[1] });
-    for (arm_names, 0..) |nm, i| {
-        if (i > 0) try vw.writeAll(",");
-        try json.str(vw, nm);
-    }
-    try vw.writeAll("],\"rules\":[");
-    for (ts.rules, 0..) |rule, li| {
-        if (li > 0) try vw.writeAll(",");
-        try vw.writeAll("{\"name\":");
-        try json.str(vw, rule.name());
-        try vw.print(",\"all_dead\":{d:.4},\"covers\":[", .{dead[li]});
-        for (arms, 0..) |arm, ai| try vw.print("{s}{d}", .{ if (ai > 0) "," else "", @intFromBool(covers(arm, rule)) });
-        try vw.writeAll("],\"results\":[");
-        for (0..budgets.len) |bi| {
-            if (bi > 0) try vw.writeAll(",");
-            try json.floats(vw, means[(li * budgets.len + bi) * arms.len ..][0..arms.len]);
-        }
-        try vw.writeAll("]}");
-    }
-    try vw.print("],\"step_ms\":{{\"depth\":[{d:.4},{d:.4}],\"channels\":[{d:.4},{d:.4}]}}}}\n", .{ times[0][0], times[0][1], times[1][0], times[1][1] });
-    try history.write(io, view_path, aw.written(), "", "");
-    try out.print("\nHistory: {s}; page data: {s}\n", .{ history_path, view_path });
+    try out.print("\nHistory: {s}\n", .{history_path});
     try out.flush();
 }

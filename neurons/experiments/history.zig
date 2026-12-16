@@ -7,7 +7,7 @@
 //!
 //! Files go under the data folder's results for neurons
 //! (router.zig `locations`, found when a tool runs), with the same relative
-//! paths as before (docs/history/NAME.tsv, docs/view/NAME.json), wherever
+//! paths as before (docs/history/NAME.tsv), wherever
 //! the tool is run from; git (for the stamp) runs in the repository
 //! (`build_options.repo_root`).
 
@@ -30,11 +30,6 @@ pub const Stamp = struct {
         return if (s.dirty) ", uncommitted changes" else "";
     }
 
-    /// `"date":"...","commit":"...","dirty":true` (no braces): the start
-    /// of a page's data file.
-    pub fn writeJson(s: Stamp, w: *std.Io.Writer) !void {
-        try w.print("\"date\":\"{s}\",\"commit\":\"{s}\",\"dirty\":{s}", .{ s.date, s.commit, if (s.dirty) "true" else "false" });
-    }
 };
 
 fn git(arena: std.mem.Allocator, io: std.Io, argv: []const []const u8) ?[]const u8 {

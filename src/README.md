@@ -142,7 +142,7 @@ Requires Zig 0.17.0.
 - Tests: `test/`; end to end, `../test/golden/`. Benchmarks: `../bench/` (Zig; `zig build tools`
   runs `bench/tools.zig`). The table above was measured by `zarbor/arena/arena.py` in the checks
   repository (`AstraLibernis/zchecks`, private); its recorded result is
-  `results/trees/arena/scoreboard.json` in the data folder, from which `zig build tools -- figure` writes
-  `scoreboard.html`. `fig_light.png` beside it is a screenshot of that page, made
+  `results/trees/arena/scoreboard.json` in the data folder. `fig_light.png` beside it is a screenshot of the
+  page `zig build tools -- figure` drew from it (the tool was removed 2026-12-15 with the other HTML), made
   2026-10-08 and made with a headless browser (playwright's chromium, by the former
   `bench/arena/render_figure.py`); the project no longer regenerates it.
