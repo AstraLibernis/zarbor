@@ -52,9 +52,10 @@ pub fn build(b: *std.Build) void {
     b.step("run", "Run the zarbor CLI: train (GBDT, forest, linear), predict, blend, cv, tune, info").dependOn(&run.step);
 
     const tests_mod = b.createModule(.{
-        .root_source_file = b.path("src/tests.zig"),
+        .root_source_file = b.path("test/trees/all.zig"),
         .target = target,
         .optimize = optimize,
+        .imports = &.{.{ .name = "zarbor", .module = lib }},
     });
     withBase(b, tests_mod, target, optimize, false);
     const tests = addTest(b, .{ .root_module = tests_mod });
@@ -76,12 +77,21 @@ pub fn build(b: *std.Build) void {
     // native one compiles libtsan against /usr/include, which lacks the kernel headers here, while
     // an explicit target uses the copies bundled with Zig. Run before committing threaded changes.
     const tsan_target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .gnu });
-    const tsan_mod = b.createModule(.{
-        .root_source_file = b.path("src/tests.zig"),
+    const tsan_lib = b.createModule(.{
+        .root_source_file = b.path(part("zarbor").root),
         .target = tsan_target,
         .optimize = optimize,
         .link_libc = true,
         .sanitize_thread = true,
+    });
+    withBase(b, tsan_lib, tsan_target, optimize, true);
+    const tsan_mod = b.createModule(.{
+        .root_source_file = b.path("test/trees/all.zig"),
+        .target = tsan_target,
+        .optimize = optimize,
+        .link_libc = true,
+        .sanitize_thread = true,
+        .imports = &.{.{ .name = "zarbor", .module = tsan_lib }},
     });
     withBase(b, tsan_mod, tsan_target, optimize, true);
     const tsan_tests = addTest(b, .{ .root_module = tsan_mod, .use_llvm = true });

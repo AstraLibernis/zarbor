@@ -315,13 +315,13 @@ should read 558 and 436; binshape's `WIDTHS` is corrected.
 - Original comment: "a column complete in training often has holes later (Kaggle House Prices: fifteen columns missing only in the test half)."
 - Introduced: a62a619 (2026-09-23) — `git log -S"fifteen columns"`; current wording from c43a41f (2026-09-29) per `git blame`
 
-### src/test/booster_test.zig
+### test/trees/booster_test.zig
 
 #### "vectorised sigmoid matches the scalar one"
 - Original comment: "The gradient loop uses an inlined 2^x rather than libm's expf, which is 11.7x faster and approximate. This pins how approximate: anything worse than a few f32 ulp would start moving split decisions around."
-- Introduced: 96a63db (2026-09-21) — from `git log -S "11.7x"`; moved to src/test/ in 3ee0d96 (2026-09-29)
+- Introduced: 96a63db (2026-09-21) — from `git log -S "11.7x"`; moved to src/test/ in 3ee0d96 (2026-09-29), to test/trees/ in W3 T2 (2026-12-16)
 
-### src/test/model_test.zig
+### test/trees/model_test.zig
 
 #### histogram stride sized by the widest feature
 - Original comment: "Real tables are uneven — 234 bins for a continuous column next to 3 for a boolean — so that wasted 5.6x the slots on the dataset this was measured against, and the per-node clear and reduce paid for all of it."
@@ -339,7 +339,7 @@ should read 558 and 436; binshape's `WIDTHS` is corrected.
 - Original comment: "On the EV set that bias cost 0.0003 AUC against scikit-learn -- the entire remaining gap once the solver was fixed."
 - Introduced: 1afb3f7 (2026-09-21)
 
-### src/test/sweep_test.zig
+### test/trees/sweep_test.zig
 
 #### GOSS ranking-key test
 - Original comment: "LightGBM's goss.hpp ranks by |g * h| where the paper -- and LightGBM's own `top_rate` docs -- say |g|. Worth 0.0012 AUC on the EV set, which is the whole of the one parity gap in docs/archive/arena.md. See docs/archive/goss.md."
@@ -351,7 +351,7 @@ Native Windows, Ryzen 7 9800X3D, Zig 0.17.1 ReleaseFast. Generated data: 28 nume
 255 bins, logistic, 100 rounds, through the library (`booster.train`, `Model.predict`), with the
 phase timers on. Three runs each; the spread was under 3% for the phase and predict rows and up
 to 6% for whole fits. The model's predictions are identical before and after (sum of scores
-equal to every printed digit; `src/test/fastpath_test.zig` holds both paths bit for bit).
+equal to every printed digit; `test/trees/fastpath_test.zig` holds both paths bit for bit).
 
 #### Tree walk with one compare per level (`Tree.predictPlain`, `Tree.addPredictions`)
 - `predictBinned` takes up to three conditional jumps per level. For trees made only of numeric

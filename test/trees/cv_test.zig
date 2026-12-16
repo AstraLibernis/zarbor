@@ -2,15 +2,15 @@
 // Copyright (C) 2026 AstraLibernis
 
 const std = @import("std");
-const config = @import("../config.zig");
+const config = @import("zarbor").config;
 const csv = @import("csv");
-const data = @import("../data.zig");
+const data = @import("zarbor").data;
 const zstrata = @import("zstrata");
-const booster = @import("../booster.zig");
-const forest = @import("../forest.zig");
-const linear = @import("../linear.zig");
-const metric = @import("../metric.zig");
-const cv = @import("../cv.zig");
+const booster = @import("zarbor").booster;
+const forest = @import("zarbor").forest;
+const linear = @import("zarbor").linear;
+const metric = @import("zarbor").metric;
+const cv = @import("zarbor").cv;
 const assignFolds = cv.assignFolds;
 const assignGroupFolds = cv.assignGroupFolds;
 

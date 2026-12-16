@@ -2,7 +2,7 @@
 // Copyright (C) 2026 AstraLibernis
 
 const std = @import("std");
-const metric = @import("../metric.zig");
+const metric = @import("zarbor").metric;
 const auc = metric.auc;
 
 const testing = std.testing;
@@ -149,8 +149,8 @@ test "evaluate: raw and natural scales agree for every metric that takes either"
 }
 
 test "every objective's default metric fits it, and directions are right" {
-    inline for (@typeInfo(@import("../objective.zig").Objective).@"enum".field_names, @typeInfo(@import("../objective.zig").Objective).@"enum".field_values) |_, f_value| {
-        const obj: @import("../objective.zig").Objective = @fromBackingInt(@intCast(f_value));
+    inline for (@typeInfo(@import("zarbor").objective.Objective).@"enum".field_names, @typeInfo(@import("zarbor").objective.Objective).@"enum".field_values) |_, f_value| {
+        const obj: @import("zarbor").objective.Objective = @fromBackingInt(@intCast(f_value));
         try testing.expect(metric.Metric.defaultFor(obj).fits(obj));
     }
     try testing.expect(!metric.Metric.auc.fits(.squared_error));

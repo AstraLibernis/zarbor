@@ -6,8 +6,8 @@
 //! outside the unit tests (docs/archive/binning.md); these pin the rules themselves.
 
 const std = @import("std");
-const bin_edges = @import("../bin_edges.zig");
-const data = @import("../data.zig");
+const bin_edges = @import("zarbor").bin_edges;
+const data = @import("zarbor").data;
 
 const testing = std.testing;
 const all_policies = [_]data.BinPolicy{ .quantile, .uniform, .greedy, .logsum };

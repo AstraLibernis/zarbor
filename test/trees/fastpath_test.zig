@@ -6,12 +6,12 @@
 //! against `predictBinned`.
 
 const std = @import("std");
-const data = @import("../data.zig");
-const hist = @import("../hist.zig");
-const split = @import("../split.zig");
-const tree = @import("../tree.zig");
-const config = @import("../config.zig");
-const booster = @import("../booster.zig");
+const data = @import("zarbor").data;
+const hist = @import("zarbor").hist;
+const split = @import("zarbor").split;
+const tree = @import("zarbor").tree;
+const config = @import("zarbor").config;
+const booster = @import("zarbor").booster;
 const Pool = @import("zstrata").Pool;
 const fromBins = @import("split_test.zig").fromBins;
 

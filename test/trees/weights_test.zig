@@ -7,11 +7,11 @@
 //! weight must keep: 1 is no weight, 0 is a dropped row, 2 is a duplicated row.
 
 const std = @import("std");
-const data = @import("../data.zig");
-const config = @import("../config.zig");
-const metric = @import("../metric.zig");
+const data = @import("zarbor").data;
+const config = @import("zarbor").config;
+const metric = @import("zarbor").metric;
 const csv = @import("csv");
-const Fitted = @import("../fitted.zig").Fitted;
+const Fitted = @import("zarbor").fitted.Fitted;
 const Pool = @import("zstrata").Pool;
 const fromBins = @import("split_test.zig").fromBins;
 
@@ -206,8 +206,8 @@ test "a subset keeps each row's weight" {
     for (rows, sub.weights) |r, v| try testing.expectEqual(ds.weights[r], v);
 }
 
-const lin_solve = @import("../lin_solve.zig");
-const linear = @import("../linear.zig");
+const lin_solve = @import("zarbor").lin_solve;
+const linear = @import("zarbor").linear;
 
 test "weighted linear objective: the gradient is its derivative (central differences)" {
     // The line search accepts steps by the objective while the step follows the gradient: a
@@ -388,7 +388,7 @@ test "balanced classes of equal size weigh exactly 1: the unweighted model, to t
     try testing.expect(md > mc + 0.1 * n_rows);
 }
 
-const booster = @import("../booster.zig");
+const booster = @import("zarbor").booster;
 
 test "a constant starting score is a base score, and each row's own is added back when predicting" {
     const gpa = testing.allocator;
@@ -438,7 +438,7 @@ test "a constant starting score is a base score, and each row's own is added bac
     }
 }
 
-const model_mod = @import("../model.zig");
+const model_mod = @import("zarbor").model;
 
 test "starting scores: subsets keep them, and a mismatch is refused, not guessed" {
     const gpa = testing.allocator;

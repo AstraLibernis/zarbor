@@ -2,11 +2,11 @@
 // Copyright (C) 2026 AstraLibernis
 
 const std = @import("std");
-const config = @import("../config.zig");
-const data = @import("../data.zig");
+const config = @import("zarbor").config;
+const data = @import("zarbor").data;
 const zstrata = @import("zstrata");
-const cv = @import("../cv.zig");
-const tune = @import("../tune.zig");
+const cv = @import("zarbor").cv;
+const tune = @import("zarbor").tune;
 const Binner = tune.Binner;
 const defaultSpace = tune.defaultSpace;
 const parseParam = tune.parseParam;

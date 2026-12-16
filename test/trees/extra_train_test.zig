@@ -6,10 +6,10 @@
 
 const std = @import("std");
 const csv = @import("csv");
-const data = @import("../data.zig");
-const cv = @import("../cv.zig");
-const config = @import("../config.zig");
-const Fitted = @import("../fitted.zig").Fitted;
+const data = @import("zarbor").data;
+const cv = @import("zarbor").cv;
+const config = @import("zarbor").config;
+const Fitted = @import("zarbor").fitted.Fitted;
 const Pool = @import("zstrata").Pool;
 const fromBins = @import("split_test.zig").fromBins;
 

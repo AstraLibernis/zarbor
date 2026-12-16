@@ -34,3 +34,11 @@ pub const explain = @import("explain.zig");
 pub const record = @import("record");
 /// Base module (router.zig `base`), re-exported so `zarbor.inspect` keeps working.
 pub const inspect = @import("inspect");
+// Reached by the tests in test/trees/ (W3: tests import the part by name).
+pub const bin_edges = @import("bin_edges.zig");
+pub const builder = @import("builder.zig");
+pub const symmetric = @import("symmetric.zig");
+pub const label_encoder = @import("label_encoder.zig");
+pub const leaf_linear = @import("leaf_linear.zig");
+pub const partition = @import("partition.zig");
+pub const schema = @import("schema.zig");

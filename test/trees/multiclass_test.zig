@@ -7,12 +7,12 @@
 //! stopping, thread independence, the file round trip, label encoding and fold stratification.
 
 const std = @import("std");
-const data = @import("../data.zig");
-const config = @import("../config.zig");
-const booster = @import("../booster.zig");
-const metric = @import("../metric.zig");
-const model_mod = @import("../model.zig");
-const cv = @import("../cv.zig");
+const data = @import("zarbor").data;
+const config = @import("zarbor").config;
+const booster = @import("zarbor").booster;
+const metric = @import("zarbor").metric;
+const model_mod = @import("zarbor").model;
+const cv = @import("zarbor").cv;
 const csv = @import("csv");
 const Pool = @import("zstrata").Pool;
 const fromBins = @import("split_test.zig").fromBins;
@@ -325,7 +325,7 @@ test "multiclass metrics: log loss from scores and from probabilities agree; acc
     try testing.expectEqual(@as(f64, 0), metric.accuracy(&.{ 1, 1 }, &.{1}, 2));
 }
 
-const linear = @import("../linear.zig");
+const linear = @import("zarbor").linear;
 
 fn linParams(opts: anytype) linear.Params {
     var cfg = config.Config.from(.{ .algo = .linear, .objective = .softmax, .verbose_eval = 0, .lin_tol = 1e-12, .lin_epochs = 3000 }).linear;
@@ -391,7 +391,7 @@ test "multinomial logistic: the same model to the bit at 1, 3 and 16 threads, an
     }
 }
 
-const lin_solve = @import("../lin_solve.zig");
+const lin_solve = @import("zarbor").lin_solve;
 
 test "multinomial objective: the gradient is the objective's derivative (central differences)" {
     // A value that disagrees with its gradient still converges somewhere, since L-BFGS steps by

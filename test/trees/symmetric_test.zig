@@ -7,10 +7,10 @@
 //! redundant-split stop.
 
 const std = @import("std");
-const data = @import("../data.zig");
-const config = @import("../config.zig");
-const booster = @import("../booster.zig");
-const tree = @import("../tree.zig");
+const data = @import("zarbor").data;
+const config = @import("zarbor").config;
+const booster = @import("zarbor").booster;
+const tree = @import("zarbor").tree;
 const Pool = @import("zstrata").Pool;
 const fromBins = @import("split_test.zig").fromBins;
 
@@ -260,7 +260,7 @@ test "an exact tie goes to the lower feature index" {
     try testing.expectEqual(@as(u32, 0), m.trees.items[0].nodes[0].feature);
 }
 
-const symmetric = @import("../symmetric.zig");
+const symmetric = @import("zarbor").symmetric;
 
 test "the MVS threshold solves sum min(1, c / mu) = sample" {
     var prng: std.Random.DefaultPrng = .init(21);
@@ -562,7 +562,7 @@ test "the ordered root split is the argmax of body estimates scored against tail
     }
 }
 
-const model_mod = @import("../model.zig");
+const model_mod = @import("zarbor").model;
 
 test "a model with combination splits survives save and load exactly" {
     // Two categoricals whose interaction carries the signal and a numeric column, so the trees use
@@ -695,7 +695,7 @@ test "level histograms below the root are the same to the bit at 1, 3 and 16 thr
     const gpa = testing.allocator;
     var ds = try ctrFixture(gpa);
     defer ds.deinit();
-    const grads = try gpa.alloc(@import("../hist.zig").GradPair, ds.n_rows);
+    const grads = try gpa.alloc(@import("zarbor").hist.GradPair, ds.n_rows);
     defer gpa.free(grads);
     var prng: std.Random.DefaultPrng = .init(9);
     for (grads, ds.labels) |*g, y| {

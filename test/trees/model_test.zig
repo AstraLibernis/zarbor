@@ -11,15 +11,15 @@
 //! test below therefore asserts on *achieved accuracy*, not merely on "it ran".
 
 const std = @import("std");
-const data = @import("../data.zig");
-const config = @import("../config.zig");
-const booster = @import("../booster.zig");
-const forest = @import("../forest.zig");
-const linear = @import("../linear.zig");
-const hist = @import("../hist.zig");
-const tree = @import("../tree.zig");
+const data = @import("zarbor").data;
+const config = @import("zarbor").config;
+const booster = @import("zarbor").booster;
+const forest = @import("zarbor").forest;
+const linear = @import("zarbor").linear;
+const hist = @import("zarbor").hist;
+const tree = @import("zarbor").tree;
 const Pool = @import("zstrata").Pool;
-const metric = @import("../metric.zig");
+const metric = @import("zarbor").metric;
 
 const testing = std.testing;
 
@@ -275,8 +275,8 @@ test "linear model learns the signal and L1 drives coefficients to zero" {
 
 // --------------------------------------------------------- save / load / blend
 
-const model_mod = @import("../model.zig");
-const split = @import("../split.zig");
+const model_mod = @import("zarbor").model;
+const split = @import("zarbor").split;
 
 /// Builds a Frame by hand so a test can control the dictionary order, which is
 /// the whole point of the schema.
@@ -1501,7 +1501,7 @@ fn manyNumeric(gpa: std.mem.Allocator, pool: *Pool, n_rows: usize, n_cols: usize
 
 test "a tree past histogram_pool_size evicts histograms and grows exactly the same tree" {
     const gpa = testing.allocator;
-    const builder = @import("../builder.zig");
+    const builder = @import("zarbor").builder;
     inline for (.{ 1, 3, 16 }) |threads| {
         const pool = try Pool.init(gpa, threads);
         defer pool.deinit();
@@ -1547,7 +1547,7 @@ test "a tree past histogram_pool_size evicts histograms and grows exactly the sa
 
 test "histogram_pool_size below three histograms is refused, not overrun" {
     const gpa = testing.allocator;
-    const builder = @import("../builder.zig");
+    const builder = @import("zarbor").builder;
     const pool = try Pool.init(gpa, 1);
     defer pool.deinit();
     // 60 columns of ~1000 bins: one histogram is ~1.9 MiB, so 1 MiB holds none.
@@ -1593,7 +1593,7 @@ test "GOSS warm-up rounds train on every row: the same trees as no sampling" {
 
 test "cv's early stopping never looks at the rows it scores" {
     const gpa = testing.allocator;
-    const cv = @import("../cv.zig");
+    const cv = @import("zarbor").cv;
     const pool = try Pool.init(gpa, 3);
     defer pool.deinit();
     var ds = try manyNumeric(gpa, pool, 3_000, 4);
@@ -1629,7 +1629,7 @@ test "cv's early stopping never looks at the rows it scores" {
 
 test "bin_policy=auto picks the best-scoring policy, and on training rows scores only those" {
     const gpa = testing.allocator;
-    const cv = @import("../cv.zig");
+    const cv = @import("zarbor").cv;
     const pool = try Pool.init(gpa, 3);
     defer pool.deinit();
     var f = try manyFrame(gpa, 3_000, 4);

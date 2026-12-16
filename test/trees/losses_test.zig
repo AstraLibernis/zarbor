@@ -6,13 +6,13 @@
 //! measured by `zarbor/parity/parity.py` in zchecks; these pin the pieces a wrong change would break quietly.
 
 const std = @import("std");
-const data = @import("../data.zig");
-const config = @import("../config.zig");
-const booster = @import("../booster.zig");
-const metric = @import("../metric.zig");
-const cv = @import("../cv.zig");
-const forest = @import("../forest.zig");
-const model_mod = @import("../model.zig");
+const data = @import("zarbor").data;
+const config = @import("zarbor").config;
+const booster = @import("zarbor").booster;
+const metric = @import("zarbor").metric;
+const cv = @import("zarbor").cv;
+const forest = @import("zarbor").forest;
+const model_mod = @import("zarbor").model;
 const Pool = @import("zstrata").Pool;
 const fromBins = @import("split_test.zig").fromBins;
 

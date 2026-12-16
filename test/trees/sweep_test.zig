@@ -11,16 +11,16 @@
 //! counts — rather than only that accuracy stayed acceptable.
 
 const std = @import("std");
-const data = @import("../data.zig");
-const config = @import("../config.zig");
-const booster = @import("../booster.zig");
-const hist = @import("../hist.zig");
-const forest = @import("../forest.zig");
-const linear = @import("../linear.zig");
-const tree = @import("../tree.zig");
+const data = @import("zarbor").data;
+const config = @import("zarbor").config;
+const booster = @import("zarbor").booster;
+const hist = @import("zarbor").hist;
+const forest = @import("zarbor").forest;
+const linear = @import("zarbor").linear;
+const tree = @import("zarbor").tree;
 const Pool = @import("zstrata").Pool;
-const metric = @import("../metric.zig");
-const goss = @import("../goss.zig");
+const metric = @import("zarbor").metric;
+const goss = @import("zarbor").goss;
 
 const testing = std.testing;
 

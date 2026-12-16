@@ -7,14 +7,14 @@
 //! independence.
 
 const std = @import("std");
-const data = @import("../data.zig");
-const config = @import("../config.zig");
-const booster = @import("../booster.zig");
-const forest = @import("../forest.zig");
-const linear = @import("../linear.zig");
-const tree = @import("../tree.zig");
-const model_mod = @import("../model.zig");
-const explain = @import("../explain.zig");
+const data = @import("zarbor").data;
+const config = @import("zarbor").config;
+const booster = @import("zarbor").booster;
+const forest = @import("zarbor").forest;
+const linear = @import("zarbor").linear;
+const tree = @import("zarbor").tree;
+const model_mod = @import("zarbor").model;
+const explain = @import("zarbor").explain;
 const Pool = @import("zstrata").Pool;
 const fromBins = @import("split_test.zig").fromBins;
 
@@ -99,7 +99,7 @@ test "a branch no training row reached adds nothing and makes no NaN" {
 
 /// Train `cfg`, then check every row's SHAP values and bias sum to its raw score.
 fn sumsToRaw(gpa: std.mem.Allocator, pool: *Pool, ds: *const data.Dataset, cfg: config.Config) !void {
-    var res = try @import("../fitted.zig").Fitted.train(gpa, pool, ds, null, cfg, null);
+    var res = try @import("zarbor").fitted.Fitted.train(gpa, pool, ds, null, cfg, null);
     defer res.model.deinit();
     var b: model_mod.Bundle = switch (res.model) {
         .gbdt => |*x| try model_mod.fromBooster(gpa, x, try data.Schema.fromDataset(gpa, ds)),

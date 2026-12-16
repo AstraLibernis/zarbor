@@ -9,9 +9,9 @@
 //! behaviour fails it.
 
 const std = @import("std");
-const data = @import("../data.zig");
-const config = @import("../config.zig");
-const booster = @import("../booster.zig");
+const data = @import("zarbor").data;
+const config = @import("zarbor").config;
+const booster = @import("zarbor").booster;
 const Pool = @import("zstrata").Pool;
 
 const testing = std.testing;
@@ -202,7 +202,7 @@ test "min_split_gain compares against the unhalved gain, as XGBoost's gamma does
 test "with max_delta_step a node is scored by its clipped weight" {
     // g = -10, h = 2, lambda = 1: the free weight 10/3 is clipped to 0.5, which buys
     // -(2 * -10 * 0.5 + 3 * 0.25) = 9.25, not the free 100/3. Without the cap, the free score.
-    const split = @import("../split.zig");
+    const split = @import("zarbor").split;
     var p: split.SplitParams = .{ .lambda = 1, .alpha = 0, .min_split_gain = 0, .min_child_weight = 0, .min_child_samples = 0, .max_delta_step = 0.5 };
     try testing.expectApproxEqAbs(@as(f64, 9.25), split.nodeScore(-10, 2, p), 1e-12);
     // L1 too: g = -10, alpha = 1 -> free weight 9/3 = 3, clipped 0.5: -(-10 + 0.75 + 1) = 8.25.
