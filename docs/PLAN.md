@@ -593,8 +593,8 @@ in one `test/` folder at the top, a sub-folder per part. Helpers a moved test ne
 
 ### T0 proposal: the test layout (2026-12-15, for the owner's look; nothing moves before "go")
 
-**Today:** 487 test blocks outside the golden runner: trees 19 files in `src/test/` (220) and
-`src/tests.zig`, base modules 17 inline (4 files), neurons 134 inline (27 files) and 12 in
+**Today:** 480 test blocks outside the golden runner (counted by `test` lines): trees 214 in 19
+files in `src/test/` plus `src/tests.zig`'s one, base modules 17 inline (4 files), neurons 134 inline (27 files) and 12 in
 experiments (9 programs), audit 88 inline (15 files), compare 9 (6 files), tools 5 (`tools/rules.zig`).
 Plus 24 in the folded copies `src/vendor/zstrata` and `src/vendor/zsift`.
 
