@@ -2,7 +2,7 @@
 // Copyright (C) 2026 AstraLibernis
 
 //! zstrata as a library: the pieces other projects build on, each one the form that measured
-//! fastest in zstrata-bench. The Vulkan layer is the separate `gpu` module (gpu.zig), so a
+//! fastest in zstrata-bench (retired 2026-12-15; findings: provenance, studies/zstrata-bench). The Vulkan layer is the separate `gpu` module (gpu.zig), so a
 //! project that needs no GPU needs no Vulkan.
 //!
 //! What differs by OS lives in linux/ and windows/; every file here is the same on all machines.

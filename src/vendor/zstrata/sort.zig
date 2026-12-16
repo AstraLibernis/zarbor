@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! Radix sorts: the fastest one-thread sort measured for fixed-width keys (zstrata-bench D3),
+//! Radix sorts: the fastest one-thread sort measured for fixed-width keys (zstrata-bench D3; provenance,
+//! studies/zstrata-bench),
 //! for unsigned integers, for floats, and for row indices ordered by a float column.
 //!
 //! All are stable, sort ascending, and take their working memory from the caller or an

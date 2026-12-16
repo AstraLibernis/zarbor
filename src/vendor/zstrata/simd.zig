@@ -5,7 +5,8 @@
 //!
 //! Zig 0.17 does not turn plain loops into vector code, so loops that matter are written with
 //! `@Vector`. These helpers keep such code fast on the machine it is built for and correct and
-//! reasonable on any other (zstrata-bench, ../zstrata-findings/measurements.md, "Vectorisation").
+//! reasonable on any other (zstrata-bench, "Vectorisation": provenance, studies/zstrata-bench/record/measurements.md;
+//! ../zstrata-findings/measurements.md).
 
 const std = @import("std");
 const builtin = @import("builtin");
