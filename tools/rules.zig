@@ -10,7 +10,7 @@
 //! 2. **No secrets in the router.** router.zig holds no absolute home path, no email address,
 //!    no password words, and no long key-shaped string (other than a declared `sha256`).
 //! 3. **No data in git.** Every tracked file is code or a document: Zig, `build.zig.zon`,
-//!    Markdown, shaders, HTML pages and templates, licence texts, ignore and hook files.
+//!    Markdown, shaders, HTML pages and templates, licence texts, ignore, attribute and hook files.
 //! 4. **No import cycles.** No file of a part in `cycle_free_parts` reaches itself through path
 //!    imports (`@import("x.zig")`); each cycle is printed file by file. A folded copy (a folder
 //!    with a STAMP) is not ours and is left out. Trees and audit still have cycles older than
@@ -34,7 +34,7 @@ const cycle_free_parts = [_][]const u8{ "neurons", "compare" };
 
 /// What a tracked file may be (rule 3): by extension, or by exact name.
 const code_or_document_ext = [_][]const u8{ ".zig", ".zon", ".md", ".comp", ".glsl", ".html" };
-const code_or_document_name = [_][]const u8{ "COPYING", "COPYING.LESSER", ".gitignore" };
+const code_or_document_name = [_][]const u8{ "COPYING", "COPYING.LESSER", ".gitignore", ".gitattributes" };
 
 pub fn main(init: std.process.Init) !void {
     const gpa = init.arena.allocator();
