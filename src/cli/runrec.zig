@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 AstraLibernis
 
-//! What zarbor's `train` and `cv` put in a run record (src/record.zig, docs/runs.md): the
+//! What zarbor's `train`, `cv` and `tune` put in a run record (src/record.zig, docs/runs.md): the
 //! record flags, and a `Collector` that takes each fitted model with the rows it did not train
 //! on and writes `predictions.csv`, `shap.csv` and `features.csv`.
 

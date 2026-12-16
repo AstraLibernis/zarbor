@@ -14,7 +14,7 @@ which columns a model memorised rather than learned.
 runs/
   index.csv                          one line per run
   20261201-131847-zarbor-cv-1f3d142c/
-    run.csv  predictions.csv  shap.csv  features.csv  [weights.csv]
+    run.csv  predictions.csv  shap.csv  features.csv  [weights.csv]  [trials.csv]
 ```
 
 - `runs/` beside the saved model (`--save`, `--out`), else in the working directory.
@@ -40,6 +40,16 @@ format (one line per row × column × measure), so runs with different columns s
 | `shap.csv` | row × output × column | `run_id,row,id,fold,output,column,value` |
 | `features.csv` | column × measure | `run_id,column,input,measure,value,sd,sample` |
 | `weights.csv` (networks) | first-layer weight | `run_id,fold,network,layer,input,column,neuron,value` |
+| `trials.csv` (`tune`) | trial, best first | `run_id,rank,score,folds,ms,steps,params` |
+
+### `tune`
+
+`tune` records its winner. The re-run that verifies the winner (the same folds, from scratch) is
+explained fold by fold, as `cv` records its folds: `predictions.csv` holds the winner's
+out-of-fold predictions, `shap.csv` and `features.csv` its explanations. `run.csv` holds the
+winner's settings as applied (`cfg.*`) and as searched (`tune.best`), the search
+(`tune.search`, `tune.trials`, `tune.seed`), the searched score and `score.oof` from the re-run.
+`trials.csv` lists every full-fidelity trial; `steps` is the rounds kept under early stopping.
 
 ### `run.csv`
 
@@ -108,4 +118,3 @@ zero (or negative) in `perm_drop` is memorised: an identifier, a ticket number, 
 ## Measurements that are not here
 
 - `zarbor explain` computes the same importance and SHAP for a saved model on any data.
-- `zarbor tune` writes no record yet; train its winner to record it.

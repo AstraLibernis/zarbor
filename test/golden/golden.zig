@@ -27,7 +27,14 @@ const Case = struct {
     /// Pass the standard label/drop/thread flags after `args`.
     train_flags: bool = true,
     files: []const []const u8 = &.{},
+    /// The run record (the last line of `runs/index.csv`): these `run.csv` keys with their
+    /// values, and the line count of these files in its folder. Ids and timings stay out.
+    record_keys: []const []const u8 = &.{},
+    record_files: []const []const u8 = &.{},
 };
+
+/// tune's record holds the winner (W14): its settings as searched and as applied, both scores.
+const tune_keys = [_][]const u8{ "tune.search", "tune.trials", "tune.best", "tune.score.searched", "score.oof", "cfg.gbdt.tree.learning_rate", "cfg.gbdt.tree.max_depth", "cfg.bin.max_bin", "rows.scored" };
 
 // Order matters: predict/blend/info read models saved by earlier cases.
 const cases = [_]Case{
@@ -56,9 +63,9 @@ const cases = [_]Case{
     .{ .name = "explain-linear", .train_flags = false, .args = &.{ "explain", data_file, "--model=l.zm", "--top=3" } },
     .{ .name = "explain-no-data", .train_flags = false, .args = &.{ "explain", "--model=g.zm", "--top=3" } },
     .{ .name = "profile", .train_flags = false, .args = &.{ "profile", data_file } },
-    .{ .name = "cv", .args = &.{ "cv", data_file, "--label=survived", "--folds=3", "--n_rounds=100", "--oof=oof.csv" }, .files = &.{"oof.csv"} },
+    .{ .name = "cv", .args = &.{ "cv", data_file, "--label=survived", "--folds=3", "--n_rounds=100", "--oof=oof.csv" }, .files = &.{"oof.csv"}, .record_keys = &.{ "model", "folds", "rows.scored", "score.oof" }, .record_files = &.{ "predictions.csv", "features.csv" } },
     .{ .name = "cv-forest", .args = &.{ "cv", data_file, "--label=survived", "--algo=random_forest", "--folds=3", "--n_rounds=30" } },
-    .{ .name = "tune-random", .args = &.{ "tune", data_file, "--label=survived", "--trials=6", "--folds=2", "--out=t.csv" }, .files = &.{"t.csv"} },
+    .{ .name = "tune-random", .args = &.{ "tune", data_file, "--label=survived", "--trials=6", "--folds=2", "--out=t.csv" }, .files = &.{"t.csv"}, .record_keys = &tune_keys, .record_files = &.{ "trials.csv", "predictions.csv", "features.csv" } },
     .{ .name = "tune-bayes", .args = &.{ "tune", data_file, "--label=survived", "--search=bayes", "--trials=6", "--warmup=3", "--folds=2" } },
     .{ .name = "tune-bandit", .args = &.{ "tune", data_file, "--label=survived", "--search=bandit", "--trials=6", "--folds=2" } },
     .{ .name = "tune-grid-linear", .args = &.{ "tune", data_file, "--label=survived", "--algo=linear", "--search=grid", "--grid-steps=2", "--folds=2" } },
@@ -203,7 +210,38 @@ fn runCase(io: Io, gpa: Allocator, exe: []const u8, scratch: []const u8, case: C
         std.crypto.hash.sha2.Sha256.hash(masked, &digest, .{});
         try w.print("{s}  {d} bytes  sha256 {s}\n", .{ f, masked.len, std.fmt.bytesToHex(digest, .lower) });
     }
+    if (case.record_keys.len + case.record_files.len != 0) try writeRecord(io, gpa, w, scratch, case);
     return rec.written();
+}
+
+/// The parts of the case's run record that do not change between runs (see `Case`).
+fn writeRecord(io: Io, gpa: Allocator, w: *Io.Writer, scratch: []const u8, case: Case) !void {
+    try w.writeAll("--- record\n");
+    const index_path = try std.Io.Dir.path.join(gpa, &.{ scratch, "runs", "index.csv" });
+    const index = Io.Dir.cwd().readFileAlloc(io, index_path, gpa, .limited(16 << 20)) catch {
+        try w.writeAll("no record\n");
+        return;
+    };
+    const last = std.mem.trimEnd(u8, index, "\n");
+    const line = last[if (std.mem.findScalarLast(u8, last, '\n')) |i| i + 1 else 0..];
+    const id = line[0 .. std.mem.findScalar(u8, line, ',') orelse line.len];
+    const dir = try std.Io.Dir.path.join(gpa, &.{ scratch, "runs", id });
+    const run_csv = try Io.Dir.cwd().readFileAlloc(io, try std.Io.Dir.path.join(gpa, &.{ dir, "run.csv" }), gpa, .limited(16 << 20));
+    for (case.record_keys) |key| {
+        var lines = std.mem.splitScalar(u8, run_csv, '\n');
+        const value = while (lines.next()) |l| {
+            const rest = l[@min(l.len, id.len + 1)..]; // after "<id>,"
+            if (std.mem.startsWith(u8, rest, key) and rest.len > key.len and rest[key.len] == ',') break rest[key.len + 1 ..];
+        } else "(missing)";
+        try w.print("{s} = {s}\n", .{ key, value });
+    }
+    for (case.record_files) |f| {
+        const bytes = Io.Dir.cwd().readFileAlloc(io, try std.Io.Dir.path.join(gpa, &.{ dir, f }), gpa, .limited(256 << 20)) catch {
+            try w.print("{s}  missing\n", .{f});
+            continue;
+        };
+        try w.print("{s}  {d} lines\n", .{ f, std.mem.countScalar(u8, bytes, '\n') });
+    }
 }
 
 /// Lines whose presence depends on timing: `build` (optimize mode), and the

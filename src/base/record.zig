@@ -391,6 +391,8 @@ pub const headers = struct {
     pub const shap = "run_id,row,id,fold,output,column,value";
     pub const predictions = "run_id,row,id,fold,sample,label,output,pred,raw";
     pub const weights = "run_id,fold,network,layer,input,column,neuron,value";
+    /// `tune`: every trial, best first (`steps`: rounds kept under early stopping).
+    pub const trials = "run_id,rank,score,folds,ms,steps,params";
 };
 
 // ------------------------------------------------------------------ helpers

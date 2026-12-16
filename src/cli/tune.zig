@@ -5,6 +5,7 @@
 
 const std = @import("std");
 const common = @import("common.zig");
+const runrec = @import("runrec.zig");
 const builtin = @import("builtin");
 const zarbor = @import("zarbor");
 const args = @import("args");
@@ -68,7 +69,10 @@ const usage =
     \\Any Config flag pins a value for the whole search:
     \\  zarbor tune t.csv --label=y --algo=linear --search=bayes --trials=80
     \\
-;
+    \\The record is the winner's: its settings, the re-run that verifies it
+    \\explained fold by fold (as cv records), and trials.csv with every trial.
+    \\
+++ runrec.usage;
 
 pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) !void {
     const io = init.io;
@@ -95,6 +99,7 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
     var min_folds: u32 = 2;
     var confirm: usize = 0;
     var confirm_seeds: usize = 2;
+    var rec_flags: runrec.Flags = .{};
 
     var drops: std.ArrayList([]const u8) = .empty;
     defer drops.deinit(gpa);
@@ -163,6 +168,8 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
             out_path = val;
         } else if (std.mem.eql(u8, key, "max-bytes")) {
             max_bytes = try std.fmt.parseInt(usize, val, 10);
+        } else if (try rec_flags.take(key, val)) {
+            // a run-record flag (runrec.zig)
         } else if (try config.applyFlag(&cfg, key, val)) {
             try explicit.append(gpa, key);
         } else {
@@ -230,6 +237,10 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
     try data.checkShape(&frame, out);
     const label_col = frame.columnIndex(target) orelse return error.LabelColumnNotFound;
     try common.checkDrops(out, &frame, drops.items);
+    var rec = try runrec.begin(gpa, io, init, rec_flags, "zarbor-tune", 1, path, null);
+    defer if (rec) |*rr| rr.deinit();
+    var ids: runrec.Ids = if (rec != null) try .from(gpa, &frame, rec_flags.id_col) else .{ .gpa = gpa };
+    defer ids.deinit();
     // A weight column is read with the label and is never a feature.
     var weight_idx: ?usize = null;
     if (weight_col) |name| {
@@ -555,7 +566,19 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
     // something it did not print, or printed something it did not apply --
     // which is how `max_bin` was caught being ignored while sixty trials
     // claimed to be varying it. One evaluation is a cheap price for knowing.
-    if (try ev.run(win.x, 0)) |again| {
+    // The record explains this re-run's folds, as `cv` records its own (W14). Starting-score
+    // columns would be missing from those models, as in cv.
+    const win_cfg = try ev.apply(win.x);
+    const per_row = rec != null and init_idx.items.len == 0;
+    var col: ?runrec.Collector = null;
+    defer if (col) |*c| c.deinit();
+    var schema_names: ?data.Schema = if (per_row) try data.Schema.fromDataset(gpa, full) else null;
+    defer if (schema_names) |*sn| sn.deinit();
+    if (per_row) col = try runrec.Collector.init(gpa, &rec.?, pool, rec_flags, win_cfg, schema_names.?.names);
+    var fold_rec: runrec.FoldRecorder = .{ .gpa = gpa, .col = if (col) |*c| c else undefined, .full = full, .ids = &ids };
+    var verified: ?f64 = null;
+    if (try ev.runHooked(win.x, 0, if (col != null) fold_rec.hook() else null)) |again| {
+        verified = again.pooled;
         const delta = again.pooled - win.score;
         if (@abs(delta) > 1e-9) {
             try out.print(
@@ -624,6 +647,43 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
         }
         try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = op, .data = buf.items });
         try out.print("\nwrote    {s}\n", .{op});
+    }
+    if (rec) |*rr| {
+        if (col) |*c| try c.finish() else try rr.put("per_row_files", "skipped: --init-col");
+        try rr.putStruct("cfg", win_cfg);
+        try rr.put("model", win_cfg.modelName());
+        try rr.put("label", target);
+        for (enc.classes, 0..) |c, i| {
+            var key: [32]u8 = undefined;
+            try rr.put(try std.mem.print(&key, "class.{d}", .{i}), c);
+        }
+        try rr.putf("folds", "{d}", .{n_folds});
+        try rr.putf("fold_seed", "{d}", .{fold_seed});
+        try rr.putf("rows.scored", "{d}", .{full.n_rows});
+        try rr.put("tune.search", @tagName(search));
+        try rr.putf("tune.trials", "{d}", .{results.items.len});
+        try rr.putf("tune.seed", "{d}", .{seed});
+        try rr.put("tune.best", win.text);
+        try rr.putf("tune.score.searched", "{d}", .{win.score});
+        const score = verified orelse win.score;
+        try rr.putf("score.oof", "{d}", .{score});
+        {
+            var tt = try rr.table("trials.csv", zarbor.record.headers.trials);
+            errdefer tt.abandon();
+            for (order, 0..) |ti, rank| {
+                const t = results.items[ti];
+                try tt.int(rank + 1);
+                try tt.num(t.score);
+                try tt.int(t.folds);
+                try tt.int(t.ms);
+                try tt.num(t.steps);
+                try tt.cell(t.text);
+                try tt.end();
+            }
+            try tt.close();
+        }
+        try rr.finish(.{ .label = target, .model = win_cfg.modelName(), .metric = win_cfg.metricName(), .score = score, .sample = "out", .rows = full.n_rows });
+        try out.print("record   {s}\n", .{rr.path});
     }
     try out.flush();
 }

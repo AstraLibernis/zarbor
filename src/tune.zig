@@ -325,7 +325,7 @@ pub const Evaluator = struct {
     groups: ?[]const f32 = null,
     early_stop_seed: u64 = 0,
 
-    fn apply(e: Evaluator, x: []const f64) !config.Config {
+    pub fn apply(e: Evaluator, x: []const f64) !config.Config {
         var cfg = e.base;
         var buf: [64]u8 = undefined;
         for (e.space, x) |p, v| {
@@ -351,6 +351,12 @@ pub const Evaluator = struct {
     /// Null for an invalid config (one `Config.validate` rejects): a skipped
     /// trial, not a failure.
     pub fn run(e: Evaluator, x: []const f64, use_folds: u32) !?cv.Outcome {
+        return e.runHooked(x, use_folds, null);
+    }
+
+    /// `run`, with each fold's model handed to `on_fold` (tune's run record explains the
+    /// winner's folds this way, on the re-run that verifies it).
+    pub fn runHooked(e: Evaluator, x: []const f64, use_folds: u32, on_fold: ?cv.FoldHook) !?cv.Outcome {
         const cfg = try e.apply(x);
         cfg.validate() catch return null;
         // Binning first: a new `max_bin` needs a new matrix. One below the
@@ -365,6 +371,7 @@ pub const Evaluator = struct {
             .oof = e.oof,
             .groups = e.groups,
             .early_stop_seed = e.early_stop_seed,
+            .on_fold = on_fold,
         }) catch |err| switch (err) {
             error.FoldLeftNoTrainingRows => return null,
             else => return err,
