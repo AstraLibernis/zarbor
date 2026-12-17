@@ -7,9 +7,9 @@ const std = @import("std");
 const data = @import("data.zig");
 const prof = @import("prof.zig");
 const split = @import("split.zig");
-const tree = @import("tree.zig");
-const builder = @import("builder.zig");
-const Builder = builder.Builder;
+
+// `b: anytype` below is always builder.zig's `*Builder`; taking it generically keeps this file
+// from importing builder.zig, which imports it (rule 4). One instantiation, so the code is the same.
 
 /// Below this many rows the barriers cost more than the scan saves. Tuned by a sweep (cost rises
 /// steadily above this value); see docs/measurements.md. Output identical at every setting.
@@ -59,7 +59,7 @@ const CatTest = struct {
 /// looked up by id). Count / prefix-sum / scatter, with count and scatter (and the copy back) on the
 /// pool: done serially, this per-level O(rows) work capped thread scaling (see
 /// docs/measurements.md) and made time scale with depth, not node count.
-pub fn partition(b: *Builder, start: usize, end: usize, sp: split.Split) usize {
+pub fn partition(b: anytype, start: usize, end: usize, sp: split.Split) usize {
     if (b.ds.isWide(sp.feature))
         return partitionOn(b, data.BinIdx, b.ds.columnWide(sp.feature), start, end, sp);
     return partitionOn(b, u8, b.ds.columnNarrow(sp.feature), start, end, sp);
@@ -68,27 +68,27 @@ pub fn partition(b: *Builder, start: usize, end: usize, sp: split.Split) usize {
 /// `partition` on the calling thread, for a node small enough that `partition` would run it serially
 /// anyway (`parallel_partition_min`); safe from pool tasks on disjoint row ranges, which is how the
 /// builder expands a batch of small nodes at once.
-pub fn partitionSmall(b: *Builder, start: usize, end: usize, sp: split.Split) usize {
+pub fn partitionSmall(b: anytype, start: usize, end: usize, sp: split.Split) usize {
     std.debug.assert(end - start < parallel_partition_min);
     const t = split.SplitTest.of(&sp);
     if (b.ds.isWide(sp.feature)) return serialFor(b, data.BinIdx, b.ds.columnWide(sp.feature), start, end, t);
     return serialFor(b, u8, b.ds.columnNarrow(sp.feature), start, end, t);
 }
 
-fn serialFor(b: *Builder, comptime C: type, col: []const C, start: usize, end: usize, t: split.SplitTest) usize {
+fn serialFor(b: anytype, comptime C: type, col: []const C, start: usize, end: usize, t: split.SplitTest) usize {
     if (t.is_cat) return partitionSerial(b, C, CatTest, col, start, end, .{ .t = t });
     return partitionSerial(b, C, NumTest, col, start, end, NumTest.of(t));
 }
 
 /// Picks the test once per partition, so the row loops are specialised at compile time.
-fn partitionOn(b: *Builder, comptime C: type, col: []const C, start: usize, end: usize, sp: split.Split) usize {
+fn partitionOn(b: anytype, comptime C: type, col: []const C, start: usize, end: usize, sp: split.Split) usize {
     const t = split.SplitTest.of(&sp);
     if (t.is_cat) return partitionWith(b, C, CatTest, col, start, end, .{ .t = t });
     return partitionWith(b, C, NumTest, col, start, end, NumTest.of(t));
 }
 
 fn partitionWith(
-    b: *Builder,
+    b: anytype,
     comptime C: type,
     comptime T: type,
     col: []const C,
@@ -149,7 +149,7 @@ fn partitionWith(
 /// in arbitrary order, and the histogram kernel needs ascending rows for the hardware prefetcher
 /// over the row-major matrix. Two branchless passes and a memcpy beat mispredicted swaps anyway.
 fn partitionSerial(
-    b: *Builder,
+    b: anytype,
     comptime C: type,
     comptime T: type,
     col: []const C,

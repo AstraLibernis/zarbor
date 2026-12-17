@@ -10,16 +10,15 @@ const Dataset = data.Dataset;
 const hist = @import("hist.zig");
 const prof = @import("prof.zig");
 const split = @import("split.zig");
-const tree = @import("tree.zig");
+const tree = @import("tree_types.zig");
 const Params = tree.Params;
 const Node = tree.Node;
 const LinTerm = tree.LinTerm;
 const LeafSpan = tree.LeafSpan;
 const Tree = tree.Tree;
 
-/// Hard cap on root-to-leaf features a linear leaf may use; independent of `max_depth` so `Work` is
-/// fixed-size.
-pub const max_path: usize = 8;
+/// Lives in tree_types.zig (leaf_linear.zig sizes its arrays by it; rule 4).
+pub const max_path = tree.max_path;
 
 pub const Work = struct {
     node: u32,

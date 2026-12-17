@@ -14,39 +14,15 @@ const std = @import("std");
 const data = @import("data.zig");
 const Dataset = data.Dataset;
 const hist = @import("hist.zig");
-const tree = @import("tree.zig");
+const tree = @import("tree_types.zig");
 const Pool = @import("zstrata").Pool;
 const prof = @import("prof.zig");
 const Objective = @import("objective.zig").Objective;
 
-/// Deepest supported tree: 2^16 leaves, and the leaf index fits a `u16`.
-pub const max_depth: u32 = 16;
-
-/// How a level's candidate split is scored, summed over every leaf at that level.
-pub const ScoreFunction = enum {
-    /// Cosine for `symmetric`, gain otherwise.
-    auto,
-    /// XGBoost/LightGBM Newton gain, `G^2 / (H + lambda)` per side.
-    gain,
-    /// CatBoost's default: the cosine between the gradient vector and the step the split would take,
-    /// leaves estimated as `G / (n + lambda)`. First derivatives only.
-    cosine,
-    /// CatBoost's `L2`: `sum v * G` with the same leaf estimates.
-    l2,
-};
-
-/// Row weights drawn once per tree for split scoring only; leaf values always use every row
-/// unweighted, as CatBoost's do.
-pub const BootstrapType = enum {
-    none,
-    /// Keep each row with probability `subsample`, weight 1.
-    bernoulli,
-    /// Weight `(-ln u)^bagging_temperature`, u uniform: every row kept, weights vary.
-    bayesian,
-    /// Minimal variance sampling (CatBoost's CPU default): keep rows with large gradients more
-    /// often, reweighted by 1/probability so the sums stay unbiased.
-    mvs,
-};
+/// These three live in tree_types.zig (tree.Params uses them; rule 4).
+pub const max_depth = tree.symmetric_max_depth;
+pub const ScoreFunction = tree.ScoreFunction;
+pub const BootstrapType = tree.BootstrapType;
 
 /// Rows per MVS block, each with its own threshold and random stream (CatBoost's `BlockSize`).
 const mvs_block: usize = 8192;

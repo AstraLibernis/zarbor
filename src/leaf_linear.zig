@@ -5,12 +5,13 @@
 
 const std = @import("std");
 const data = @import("data.zig");
-const tree = @import("tree.zig");
+const tree = @import("tree_types.zig");
 const binValue = tree.binValue;
-const builder = @import("builder.zig");
-const Builder = builder.Builder;
-const Work = builder.Work;
-const max_path = builder.max_path;
+const max_path = tree.max_path;
+
+// `b` and `w` below are builder.zig's `*Builder` and `Work`; taking them generically keeps this
+// file from importing builder.zig, which imports it (rule 4). One instantiation, so the code is
+// the same.
 
 /// In-place Cholesky solve of a small SPD system. Reads `a`'s upper triangle and overwrites it;
 /// `rhs` returns the solution. False when a pivot is not above 1e-12 (or is NaN): with
@@ -55,7 +56,7 @@ fn choleskySolve(a: *[max_path][max_path]f64, rhs: *[max_path]f64, n: usize) boo
 /// hessian-weighted within-leaf mean zeroes every intercept-slope cross term, so the intercept is
 /// exactly the constant leaf weight and only the slope block is solved; its failure falls back to
 /// the constant leaf, not an error.
-pub fn fitLinearLeaf(b: *Builder, w: Work) !u8 {
+pub fn fitLinearLeaf(b: anytype, w: anytype) !u8 {
     const n = @min(@as(usize, w.n_path), @as(usize, b.cfg.lin_leaf_max_terms));
     const rows = b.rows[w.start..w.end];
     if (rows.len <= n + 1) return 0;
