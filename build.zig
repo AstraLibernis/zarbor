@@ -77,6 +77,10 @@ pub fn build(b: *std.Build) void {
     // 2026-12-02: trees 10.4 s, neurons 25.5 s, audit 1.4 s; audit keeps its original 30 s).
     b.step("mutate", "Mutation check: zig build mutate -- <file> <old> <new> <label> (paths from the root)").dependOn(mutateRun(b, target, optimize, "test", 60, "."));
 
+    // KNOWN ISSUE (2026-12-17), patch in progress upstream: ThreadSanitizer can report false races
+    // on large buffers that grow. Zig 0.17.1's bundled libtsan (LLVM 22) does not intercept mremap.
+    // LLVM fixed it (llvm/llvm-project#230705, PR #230707, merged 2026-12-03); we wait for a Zig
+    // release that ships it, then rerun provenance lab/tsan. Details: provenance finding F47.
     // The unit tests under ThreadSanitizer, which reports data races at run time. Needs LLVM (the
     // self-hosted x86 backend does not instrument), libc, and an explicit linux-gnu target: the
     // native one compiles libtsan against /usr/include, which lacks the kernel headers here, while
