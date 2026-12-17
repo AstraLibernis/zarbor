@@ -42,7 +42,7 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
     var top: usize = 20;
     var n_threads: u32 = 0;
 
-    var it = args.Iterator.init(init.minimal.args, 1);
+    var it = try args.Iterator.init(init, 1);
     while (it.next()) |arg| {
         const flag = switch (arg) {
             .positional => |p| {

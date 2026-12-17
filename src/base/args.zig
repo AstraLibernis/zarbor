@@ -29,19 +29,19 @@ pub fn option(arg: []const u8) ?[]const u8 {
     return if (std.mem.startsWith(u8, arg, "--")) arg[2..] else null;
 }
 
-/// The arguments of the process.
+/// The arguments of the process. Read as a slice on the process arena: the no-allocation
+/// `std.process.Args.Iterator.init` is a compile error on Windows (it needs `initAllocator`).
 pub const Iterator = struct {
-    inner: std.process.Args.Iterator,
+    rest: SliceIterator,
 
     /// Skips argv[0], then `skip` more (a subcommand name).
-    pub fn init(args: std.process.Args, skip: usize) Iterator {
-        var inner = std.process.Args.Iterator.init(args);
-        for (0..skip + 1) |_| _ = inner.skip();
-        return .{ .inner = inner };
+    pub fn init(process: std.process.Init, skip: usize) error{ OutOfMemory, Unexpected }!Iterator {
+        const all = try process.minimal.args.toSlice(process.arena.allocator());
+        return .{ .rest = .init(all[@min(all.len, skip + 1)..]) };
     }
 
     pub fn next(it: *Iterator) ?Arg {
-        return parse(it.inner.next() orelse return null);
+        return it.rest.next();
     }
 };
 

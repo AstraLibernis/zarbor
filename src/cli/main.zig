@@ -84,9 +84,10 @@ pub fn main(init: std.process.Init) !void {
 
     // Subcommand dispatch. A bare CSV path still means "train", so every
     // existing invocation keeps working.
-    var probe = std.process.Args.Iterator.init(init.minimal.args);
-    _ = probe.skip();
-    if (probe.next()) |first| {
+    // A slice on the arena: the no-allocation Args iterator does not compile on Windows.
+    const argv = try init.minimal.args.toSlice(init.arena.allocator());
+    if (argv.len > 1) {
+        const first = argv[1];
         if (std.mem.eql(u8, first, "predict")) return score.run(init, gpa, out, .predict);
         if (std.mem.eql(u8, first, "blend")) return score.run(init, gpa, out, .blend);
         if (std.mem.eql(u8, first, "info")) return info.run(init, gpa, out);

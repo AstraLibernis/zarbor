@@ -12,7 +12,7 @@ const model_mod = zarbor.model;
 
 pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) !void {
     var path: ?[]const u8 = null;
-    var it = args.Iterator.init(init.minimal.args, 1);
+    var it = try args.Iterator.init(init, 1);
     while (it.next()) |arg| switch (arg) {
         .flag => |f| if (std.mem.eql(u8, f.key, "model")) {
             path = f.val;

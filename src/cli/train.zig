@@ -48,7 +48,7 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
     var explicit: std.ArrayList([]const u8) = .empty;
     defer explicit.deinit(gpa);
 
-    var it = args.Iterator.init(init.minimal.args, 0);
+    var it = try args.Iterator.init(init, 0);
     while (it.next()) |arg| {
         const flag = switch (arg) {
             .positional => |p| {

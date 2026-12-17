@@ -26,10 +26,11 @@ pub fn asked(args: []const []const u8) bool {
 /// Every program calls this first: when its only argument is `--version`, prints the line to
 /// stdout and exits 0; otherwise returns and the program goes on.
 pub fn answer(init: std.process.Init, program: []const u8) void {
-    var it = std.process.Args.Iterator.init(init.minimal.args);
-    _ = it.skip(); // the program's own path
-    const first = it.next() orelse return;
-    if (it.next() != null or !asked(&.{first})) return;
+    // A slice on the arena: the no-allocation Args iterator does not compile on Windows. If the
+    // arguments cannot be read here, the program's own argument reading meets the same error
+    // and reports it, so returning loses nothing.
+    const argv = init.minimal.args.toSlice(init.arena.allocator()) catch return;
+    if (argv.len < 2 or !asked(argv[1..])) return;
     var buf: [256]u8 = undefined;
     var w = std.Io.File.stdout().writerStreaming(init.io, &buf);
     write(&w.interface, program) catch std.process.exit(1); // stdout gone: say so by the exit code

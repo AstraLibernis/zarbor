@@ -20,7 +20,7 @@ pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) 
     var path: ?[]const u8 = null;
     var max_bytes: usize = 1 << 31;
 
-    var it = args.Iterator.init(init.minimal.args, 1);
+    var it = try args.Iterator.init(init, 1);
     while (it.next()) |arg| switch (arg) {
         .positional => |a| path = a,
         .flag => |f| if (std.mem.eql(u8, f.key, "max-bytes")) {

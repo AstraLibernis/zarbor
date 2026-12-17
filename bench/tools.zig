@@ -60,15 +60,14 @@ fn dataDir(init: std.process.Init, gpa: Allocator) ![]const u8 {
     return std.Io.Dir.path.join(gpa, &.{ try router.locate(gpa, init.environ_map, "work"), "bench" });
 }
 
-fn nanoTime() u64 {
-    var ts: std.os.linux.timespec = undefined;
-    _ = std.os.linux.clock_gettime(.MONOTONIC, &ts);
-    return @as(u64, @intCast(ts.sec)) * std.time.ns_per_s + @as(u64, @intCast(ts.nsec));
+/// Nanoseconds on the monotonic clock (portable: Linux CLOCK_MONOTONIC, Windows QPC).
+fn nanoTime(io: Io) u64 {
+    return @intCast(Io.Clock.awake.now(io).toNanoseconds()); // awake time since boot: never negative
 }
 
 /// A fresh scratch directory under `<repo>/.zig-cache/tools/`.
 fn scratchDir(io: Io, gpa: Allocator) ![]const u8 {
-    const d = try gpa.print("{s}/.zig-cache/tools/{d}", .{ paths.root, nanoTime() });
+    const d = try gpa.print("{s}/.zig-cache/tools/{d}", .{ paths.root, nanoTime(io) });
     try Io.Dir.cwd().createDirPath(io, d);
     return d;
 }
@@ -289,9 +288,9 @@ fn grid(init: std.process.Init, gpa: Allocator, w: *std.Io.Writer, args: []const
             try argv.appendSlice(gpa, ds.extra);
             try argv.appendSlice(gpa, args[2..]);
             try argv.append(gpa, "--quiet=1");
-            const t0 = nanoTime();
+            const t0 = nanoTime(init.io);
             const r = try run(init, gpa, argv.items);
-            const dt = @as(f64, @floatFromInt(nanoTime() - t0)) / 1e9;
+            const dt = @as(f64, @floatFromInt(nanoTime(init.io) - t0)) / 1e9;
             const line = try std.mem.replaceOwned(u8, gpa, std.mem.trim(u8, r.text, " \t\r\n\x0b\x0c"), "\n", " | ");
             var buf: [32]u8 = undefined;
             try w.print("{s}\t{s}\t{d}\t", .{ tag, ds.name, seed });
