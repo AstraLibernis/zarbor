@@ -19,7 +19,7 @@ const common = @import("common.zig");
 const runrec = @import("runrec.zig");
 const Fitted = zarbor.fitted.Fitted;
 const explainLabel = common.explainLabel;
-const usage = @import("main.zig").usage;
+const usage = @import("usage.zig").usage;
 
 pub fn run(init: std.process.Init, gpa: std.mem.Allocator, out: *std.Io.Writer) !void {
     const io = init.io;
