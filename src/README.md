@@ -128,14 +128,15 @@ Requires Zig 0.17.0.
 
 ## Layout
 
-- `cli/`: the `zarbor` command, one file per subcommand, using the library only through
-  `root.zig`.
+- `cli/`: the `zarbor` command, one file per subcommand (plus `usage.zig`, the help text), using
+  the library only through `root.zig`.
 - Data: `base/csv.zig` parses (on vendored [zsift](https://github.com/AstraLibernis/zsift)),
-  `base/profile.zig` describes, `data.zig` and `bin_edges.zig` bin, and `schema.zig` re-bins new
-  files.
-- Trees: `tree.zig`, `builder.zig`, `hist.zig`, `split.zig`, `partition.zig`, `symmetric.zig`
-  (CatBoost-style), `leaf_linear.zig`.
-- Models: `booster.zig` (+ `goss.zig`), `forest.zig`, `linear.zig` (+ `lin_solve.zig`);
+  `base/profile.zig` describes, `data.zig` and `bin_edges.zig` bin (`dataset.zig` holds the
+  `Dataset` they share), and `schema.zig` re-bins new files.
+- Trees: `tree.zig` (the names, from `tree_types.zig` plus `Builder`), `builder.zig`, `hist.zig`,
+  `split.zig`, `partition.zig`, `symmetric.zig` (CatBoost-style), `leaf_linear.zig`.
+- Models: `booster.zig` (+ `goss.zig`), `forest.zig`, `linear.zig` (+ `lin_design.zig`,
+  `lin_solve.zig`);
   `fitted.zig` puts them behind one interface, and `model.zig` is the file format.
 - Settings and evaluation: `config.zig`, `objective.zig`, `metric.zig`, `cv.zig`, `tune.zig`.
 - Runtime: the thread pool from the zstrata library's folded copy (`vendor/zstrata`, base module `zstrata`), `prof.zig` (`--profile=1`).
