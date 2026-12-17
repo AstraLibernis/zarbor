@@ -8,13 +8,13 @@ const Pool = @import("zstrata").Pool;
 const csv = @import("csv");
 const ColumnKind = csv.ColumnKind;
 const Frame = csv.Frame;
-const data = @import("data.zig");
-const BinIdx = data.BinIdx;
-const Dataset = data.Dataset;
-const LabelSpec = data.LabelSpec;
-pub const buildRowMajor = data.buildRowMajor;
-pub const lowerBound = data.lowerBound;
-pub const splitByWidth = data.splitByWidth;
+const dataset = @import("dataset.zig");
+const BinIdx = dataset.BinIdx;
+const Dataset = dataset.Dataset;
+const LabelSpec = @import("label_encoder.zig").LabelSpec;
+pub const buildRowMajor = dataset.buildRowMajor;
+pub const lowerBound = @import("bin_edges.zig").lowerBound;
+pub const splitByWidth = dataset.splitByWidth;
 
 /// Everything needed to bin a new table exactly as a training table was.
 ///
@@ -236,8 +236,8 @@ pub fn applySchema(
     }
     if (label) |ls| {
         out.labels = try ls.enc.encode(gpa, src, ls.col);
-        if (ls.weight_col) |wc| out.weights = try data.readWeights(gpa, src, wc);
-        if (ls.init_cols.len != 0) out.init = try data.readInit(gpa, src, ls.init_cols);
+        if (ls.weight_col) |wc| out.weights = try dataset.readWeights(gpa, src, wc);
+        if (ls.init_cols.len != 0) out.init = try dataset.readInit(gpa, src, ls.init_cols);
     }
     return out;
 }
@@ -251,10 +251,10 @@ pub fn applySchema(
 pub fn explainWidth(
     out: *std.Io.Writer,
     frame: *const Frame,
-    p: data.BinParams,
+    p: dataset.BinParams,
     dropped: []const []const u8,
 ) !void {
-    const cap: u32 = data.max_bins - 1;
+    const cap: u32 = dataset.max_bins - 1;
     const limit = @min(p.max_cat_levels, cap);
     try out.print(
         \\error: a categorical column has more levels than allowed

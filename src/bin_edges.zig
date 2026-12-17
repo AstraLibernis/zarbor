@@ -6,10 +6,10 @@
 const std = @import("std");
 const csv = @import("csv");
 const Frame = csv.Frame;
-const data = @import("data.zig");
-const BinIdx = data.BinIdx;
-const BinPolicy = data.BinPolicy;
-const max_bins = data.max_bins;
+const dataset = @import("dataset.zig");
+const BinIdx = dataset.BinIdx;
+const BinPolicy = dataset.BinPolicy;
+const max_bins = dataset.max_bins;
 
 /// The value a numeric bin stands for when no training value landed in it:
 /// the midpoint of its edges, or the one finite edge for the two unbounded
