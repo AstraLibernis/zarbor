@@ -8,9 +8,9 @@ const Pool = @import("zstrata").Pool;
 const data = @import("data.zig");
 const Dataset = data.Dataset;
 const Objective = @import("objective.zig").Objective;
-const linear = @import("linear.zig");
-const Design = linear.Design;
-const Params = linear.Params;
+const lin_design = @import("lin_design.zig");
+const Design = lin_design.Design;
+const Params = lin_design.Params;
 
 // ----------------------------------------------------------------- fitting
 
