@@ -5,9 +5,20 @@
 
 const std = @import("std");
 const hist = @import("hist.zig");
-const booster = @import("booster.zig");
 const Pool = @import("zstrata").Pool;
-const GossRank = booster.GossRank;
+
+/// Magnitude GOSS ranks rows by to keep in full. The one place the GOSS paper and
+/// LightGBM's code differ; the choice moves accuracy measurably (docs/archive/goss.md).
+pub const GossRank = enum {
+    /// `|g|`: Ke et al. (NeurIPS 2017) and LightGBM's `top_rate` docs. Keeps the
+    /// largest residuals.
+    gradient,
+    /// `|g * h|`: what LightGBM computes in `goss.hpp`; select for LightGBM parity.
+    /// The hessian pulls confidently-wrong rows *out* of the kept set: logistic
+    /// `h = p(1-p)`, so p = 0.99 scores ~25x lower than p = 0.5 at equal residual.
+    /// Identical to `gradient` on squared error (`h` = 1).
+    gradient_hessian,
+};
 
 /// Buckets in one radix pass over a magnitude's bit pattern.
 pub const radix_bits = 16;

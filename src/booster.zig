@@ -28,18 +28,8 @@ pub const Sampling = enum {
     goss,
 };
 
-/// Magnitude GOSS ranks rows by to keep in full. The one place the GOSS paper and
-/// LightGBM's code differ; the choice moves accuracy measurably (docs/archive/goss.md).
-pub const GossRank = enum {
-    /// `|g|`: Ke et al. (NeurIPS 2017) and LightGBM's `top_rate` docs. Keeps the
-    /// largest residuals.
-    gradient,
-    /// `|g * h|`: what LightGBM computes in `goss.hpp`; select for LightGBM parity.
-    /// The hessian pulls confidently-wrong rows *out* of the kept set: logistic
-    /// `h = p(1-p)`, so p = 0.99 scores ~25x lower than p = 0.5 at equal residual.
-    /// Identical to `gradient` on squared error (`h` = 1).
-    gradient_hessian,
-};
+/// Lives in `goss.zig` (rule 4: goss reads it, booster imports goss).
+pub const GossRank = goss.GossRank;
 
 pub const SoftmaxHessian = enum { xgboost, lightgbm };
 
