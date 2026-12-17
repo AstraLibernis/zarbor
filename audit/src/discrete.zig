@@ -16,7 +16,7 @@
 //! number loses signal, often to one value that is really a code.
 
 const std = @import("std");
-const an = @import("analyze.zig");
+const an = @import("types.zig");
 const tr = @import("target_rate.zig");
 
 /// At most this many distinct values (all files together) is discrete.
@@ -29,31 +29,9 @@ const min_eta2 = 0.01;
 /// explain is reported.
 const linear_share = 0.8;
 
-pub const Kind = enum {
-    /// Two values.
-    binary,
-    /// Consecutive whole numbers: an ordered scale such as a 0–5 rating.
-    scale,
-    /// Whole numbers with gaps: probably codes for categories.
-    codes,
-    /// A few non-whole values.
-    decimals,
+pub const Kind = an.discrete.Kind;
 
-    pub fn label(k: Kind) []const u8 {
-        return switch (k) {
-            .binary => "binary",
-            .scale => "integer scale",
-            .codes => "integer codes",
-            .decimals => "few decimals",
-        };
-    }
-};
-
-pub const Info = struct {
-    kind: Kind,
-    /// The distinct values over every file, ascending.
-    values: []const f64,
-};
+pub const Info = an.discrete.Info;
 
 /// Distinct values over the sorted samples of every file.
 fn distinctUnion(arena: std.mem.Allocator, c: *const an.Column, limit: usize) !?[]const f64 {

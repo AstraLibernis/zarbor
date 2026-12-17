@@ -24,7 +24,7 @@
 //!   is lost).
 
 const std = @import("std");
-const an = @import("analyze.zig");
+const an = @import("types.zig");
 const bars = @import("bars.zig");
 const strings = @import("strings.zig");
 const Role = an.Role;
@@ -40,49 +40,13 @@ const pure_min_share = 0.01;
 /// sample.
 const pure_min_rows = 30;
 
-pub const RowKind = enum { value, other, missing };
+pub const RowKind = an.target_rate.RowKind;
 
-/// One level, value or bin of one feature.
-pub const Row = struct {
-    kind: RowKind,
-    /// Level name, value, or bin range "[a, b)". Arena-owned.
-    label: []const u8,
-    train_count: usize,
-    train_share: f64,
-    /// Null when there is no test file.
-    test_share: ?f64,
-    /// Train target rate; null when the row has no labelled train rows or
-    /// the target is multiclass.
-    rate: ?f64,
-    /// The same rate in the extra file, when it has a target.
-    extra_rate: ?f64,
-    /// Train rows with a target, behind `rate`.
-    labelled: usize = 0,
-    /// The numeric value a per-value row stands for (not bins, other or
-    /// missing rows).
-    value: ?f64 = null,
-};
+pub const Row = an.target_rate.Row;
 
-pub const Feature = struct {
-    column: usize,
-    rows: []const Row,
-    /// Bins instead of a row per level/value.
-    binned: bool,
-    /// Correlation ratio η² of the target over this feature's rows: the
-    /// share of the target's train variance explained by the row means.
-    /// The section is ranked by it. Null for a multiclass target.
-    eta2: ?f64,
-};
+pub const Feature = an.target_rate.Feature;
 
-/// What "rate" means for this target.
-pub const TargetMode = union(enum) {
-    /// Share of rows in the positive class, named by `label`.
-    binary: struct { label: []const u8 },
-    /// Mean of a numeric target.
-    mean,
-    /// Multiclass: shares are shown, no rate.
-    none,
-};
+pub const TargetMode = an.target_rate.TargetMode;
 
 /// Per-row target as a number: 1/0 for a binary target, the value for a
 /// numeric one; NaN when missing. Null for a multiclass target.

@@ -26,7 +26,7 @@
 //! order extend it to files without an id.
 
 const std = @import("std");
-const an = @import("analyze.zig");
+const an = @import("types.zig");
 const tr = @import("target_rate.zig");
 const bars = @import("bars.zig");
 const Role = an.Role;
@@ -55,28 +55,13 @@ pub const leak_z = 5;
 /// nothing.
 pub const min_rows = 100;
 
-pub const Subject = enum { feature, id, order };
+pub const Subject = an.signal.Subject;
 
-pub const Score = struct {
-    subject: Subject,
-    /// Column index; null for row position.
-    column: ?usize,
-    /// Out-of-fold predictive power in [0, 1].
-    power: f64,
-    /// Binary target: out-of-fold AUC, and its z against 0.5.
-    auc: ?f64 = null,
-    z: ?f64 = null,
-};
+pub const Score = an.signal.Score;
 
-pub const Task = enum { binary, regression, multiclass };
+pub const Task = an.signal.Task;
 
-/// The target's lag-1 dependence in file order.
-pub const Order = struct {
-    /// Binary/numeric: lag-1 autocorrelation. Multiclass: share of
-    /// consecutive rows with the same class minus its expectation.
-    stat: f64,
-    z: f64,
-};
+pub const Order = an.signal.Order;
 
 const Cell = struct { n: f64 = 0, sum: f64 = 0, sumsq: f64 = 0 };
 

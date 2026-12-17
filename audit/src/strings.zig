@@ -20,16 +20,10 @@
 //!   case folding is ASCII only. A known gap (M10).
 
 const std = @import("std");
-const an = @import("analyze.zig");
+const an = @import("types.zig");
 const Role = an.Role;
 
-/// How values become one level.
-pub const Fold = enum {
-    /// "Eco" = "eco" = "ECO". Safe; the default.
-    case,
-    /// Also "New-York" = "new york" = "NEW YORK!". Opt-in.
-    spelling,
-};
+pub const Fold = an.strings.Fold;
 
 /// Non-ASCII code points treated as punctuation or space: Latin-1
 /// punctuation and NBSP, × and ÷, General Punctuation (dashes, curly quotes,
@@ -208,19 +202,9 @@ pub fn visible(s: []const u8) Visible {
 /// warning, not a note (deepchecks' `special_chars` default, 0.1%).
 const punct_warn_share = 0.001;
 
-pub const Spelling = struct {
-    text: []const u8,
-    /// Rows per file: train, test, extra.
-    rows: [3]usize,
-    level: u32,
-};
+pub const Spelling = an.strings.Spelling;
 
-/// Spellings that share a base form but are separate levels.
-pub const Group = struct {
-    column: usize,
-    base: []const u8,
-    spellings: []const Spelling,
-};
+pub const Group = an.strings.Group;
 
 const roles = [_]Role{ .train, .@"test", .extra };
 

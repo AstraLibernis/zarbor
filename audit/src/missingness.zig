@@ -18,7 +18,7 @@
 //! Indicators are bitsets: a pair costs a popcount per 64 rows.
 
 const std = @import("std");
-const an = @import("analyze.zig");
+const an = @import("types.zig");
 const Role = an.Role;
 
 pub const together = 0.9;
@@ -28,14 +28,7 @@ const share_ratio = 2.0;
 const share_gap = 0.01;
 const share_z = 5;
 
-pub const Pair = struct {
-    a: usize,
-    b: usize,
-    /// φ: Pearson correlation of the two missing indicators.
-    r: f64,
-    /// Rows where both are missing.
-    both: usize,
-};
+pub const Pair = an.missingness.Pair;
 
 const Bits = struct {
     words: []u64,

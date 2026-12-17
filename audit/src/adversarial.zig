@@ -24,7 +24,7 @@
 
 const std = @import("std");
 const zarbor = @import("zarbor");
-const an = @import("analyze.zig");
+const an = @import("types.zig");
 const Role = an.Role;
 const data = zarbor.data;
 const booster = zarbor.booster;
@@ -53,23 +53,9 @@ const params: booster.Params = .{
     .tree = .{ .max_depth = 3, .learning_rate = 0.1 },
 };
 
-pub const Importance = struct { column: usize, drop: f64 };
+pub const Importance = an.adversarial.Importance;
 
-pub const Result = struct {
-    /// The two files compared, e.g. train vs test.
-    a: Role,
-    b: Role,
-    /// Rows sampled from each file.
-    rows_per_side: usize,
-    auc: f64,
-    /// max(2·AUC − 1, 0): 0 = indistinguishable, 1 = fully separable.
-    drift: f64,
-    /// AUC's distance from 0.5 in standard errors.
-    z: f64,
-    /// Features the classifier leans on, strongest first (AUC lost when the
-    /// feature is shuffled).
-    top: []const Importance,
-};
+pub const Result = an.adversarial.Result;
 
 fn sampleRows(r: std.Random, arena: std.mem.Allocator, n: usize, m: usize) ![]u32 {
     const idx = try arena.alloc(u32, n);

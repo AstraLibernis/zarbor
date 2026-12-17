@@ -30,7 +30,7 @@ const Allocator = std.mem.Allocator;
 const part_dirs = [_][]const u8{ "neurons", "audit", "compare" };
 
 /// The parts rule 4 holds for (plans/zarbor/PLAN.md F4 N1; trees and audit: LATER-CYCLES).
-const cycle_free_parts = [_][]const u8{ "neurons", "compare" };
+const cycle_free_parts = [_][]const u8{ "neurons", "compare", "audit" };
 
 /// What a tracked file may be (rule 3): by extension, or by exact name.
 const code_or_document_ext = [_][]const u8{ ".zig", ".zon", ".md", ".comp", ".glsl", ".html" };

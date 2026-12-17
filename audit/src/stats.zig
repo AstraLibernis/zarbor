@@ -16,7 +16,7 @@
 //! Imbalance > 0.5 and lag-1 ≥ 0.7 are ydata's own thresholds.
 
 const std = @import("std");
-const an = @import("analyze.zig");
+const an = @import("types.zig");
 const bars = @import("bars.zig");
 
 pub const hist_bins = 16;
@@ -31,27 +31,7 @@ const grouped_z = 5;
 /// Fewer values than this: no statistics.
 const min_values = 4;
 
-pub const Extra = struct {
-    column: usize,
-    n: usize = 0,
-    mean: f64 = std.math.nan(f64),
-    sd: f64 = std.math.nan(f64),
-    skew: f64 = std.math.nan(f64),
-    kurtosis: f64 = std.math.nan(f64),
-    zeros: f64 = 0,
-    negatives: f64 = 0,
-    /// 1 − H(levels)/log2(k): 0 = balanced, 1 = one level.
-    imbalance: f64 = std.math.nan(f64),
-    /// +2/−2 strictly increasing/decreasing in file order, ±1 non-strict, 0 neither.
-    monotonic: i8 = 0,
-    /// Numeric: lag-1 autocorrelation in file order. Categorical: share of
-    /// consecutive rows with the same level, minus its expectation.
-    lag1: f64 = std.math.nan(f64),
-    lag1_z: f64 = 0,
-    /// Equal-width histogram over [min, max] (numeric), or per value for a
-    /// discrete column.
-    hist: []const usize = &.{},
-};
+pub const Extra = an.stats.Extra;
 
 /// Bias-corrected skewness and excess kurtosis, as pandas computes them.
 pub fn moments(x: []const f64) struct { mean: f64, sd: f64, skew: f64, kurtosis: f64 } {

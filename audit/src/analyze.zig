@@ -8,6 +8,7 @@
 const std = @import("std");
 const zstrata = @import("zstrata");
 const tbl = @import("table.zig");
+const types = @import("types.zig");
 const Table = tbl.Table;
 const Examples = tbl.Examples;
 pub const Role = tbl.Role;
@@ -24,237 +25,35 @@ const assoc = @import("assoc.zig");
 const stats = @import("stats.zig");
 const missingness = @import("missingness.zig");
 
-pub const Severity = enum { err, warn, info };
+pub const Severity = types.Severity;
 
-pub const Code = enum {
-    // file
-    bom,
-    line_endings,
-    nul,
-    utf8,
-    no_final_newline,
-    blank_lines,
-    ragged,
-    parse_error,
-    // header and schema
-    header_duplicate,
-    header_empty,
-    header_padded,
-    schema,
-    column_order,
-    // values
-    missing,
-    mixed_missing,
-    marker_level,
-    padded,
-    junk,
-    nonfinite,
-    nonint,
-    case_variants,
-    mixed_type,
-    empty_column,
-    constant,
-    high_cardinality,
-    // across files
-    unseen_levels,
-    out_of_range,
-    shift,
-    // id and target
-    id,
-    target,
-    // rows
-    duplicate_rows,
-    conflicting_labels,
-    cross_duplicates,
-    // submission
-    submission,
-    // milestone passes (plans/zarbor/archive/audit-PLAN-2026-12-15.md)
-    pure_rate, // M1
-    informative_missing, // M1
-    signal, // M2
-    leak, // M2
-    spelling_variants, // M3
-    punctuation_only, // M3
-    discrete_numeric, // M4
-    adversarial, // M5
-    association, // M6
-    skew, // M7
-    imbalance, // M7
-    order, // M7
-    missing_together, // M8
-};
+pub const Code = types.Code;
 
-pub const Finding = struct {
-    sev: Severity,
-    code: Code,
-    table: ?Role = null,
-    column: ?[]const u8 = null,
-    msg: []const u8,
-};
+pub const Finding = types.Finding;
 
-pub const Kind = enum { numeric, categorical, empty };
-pub const Use = enum { id, target, feature };
+pub const Kind = types.Kind;
+pub const Use = types.Use;
 
-/// Level id of a missing categorical value.
-pub const no_level = std.math.maxInt(u32);
+pub const no_level = types.no_level;
 
-pub const PerTable = struct {
-    /// Column index in the table.
-    src: usize,
-    n: usize,
-    /// Empty or whitespace only.
-    empty: usize = 0,
-    /// NA, NaN, null, … In a numeric column they are missing; in a
-    /// categorical column they stay levels (`marker_level`).
-    markers: usize = 0,
-    /// The first few distinct marker spellings ("NA", "null", …).
-    marker_spellings: [4][]const u8 = undefined,
-    n_marker_spellings: usize = 0,
-    padded: Examples = .{},
-    /// Numeric column, field not a number. Treated as missing.
-    junk: Examples = .{},
-    junk_sample: [3][]const u8 = undefined,
-    nonfinite: usize = 0,
-    nonint: usize = 0,
-    /// Numeric: value per row, NaN = missing. Categorical: empty.
-    num: []f64 = &.{},
-    /// Categorical: level id per row, `no_level` = missing. Numeric: empty.
-    cat: []u32 = &.{},
-    /// Numeric: the non-missing values, ascending.
-    sorted: []f64 = &.{},
-    /// Categorical: rows per level id.
-    level_counts: []usize = &.{},
+pub const PerTable = types.PerTable;
 
-    fn noteMarker(p: *PerTable, s: []const u8) void {
-        p.markers += 1;
-        for (p.marker_spellings[0..@min(p.n_marker_spellings, p.marker_spellings.len)]) |m| if (std.mem.eql(u8, m, s)) return;
-        if (p.n_marker_spellings < p.marker_spellings.len) p.marker_spellings[p.n_marker_spellings] = s;
-        p.n_marker_spellings += 1;
-    }
+pub const Column = types.Column;
 
-    pub fn missingCount(p: *const PerTable, kind: Kind) usize {
-        return switch (kind) {
-            .numeric => p.n - p.sorted.len,
-            .categorical => p.empty,
-            .empty => p.n,
-        };
-    }
+pub const Options = types.Options;
 
-    pub fn quantile(p: *const PerTable, q: f64) f64 {
-        if (p.sorted.len == 0) return std.math.nan(f64);
-        const last: f64 = @floatFromInt(p.sorted.len - 1);
-        return p.sorted[@round(q * last)];
-    }
-};
-
-pub const Column = struct {
-    name: []const u8,
-    use: Use,
-    kind: Kind,
-    /// Every finite value in every file is a whole number.
-    integral: bool = false,
-    /// Numeric with few distinct values; set by M4 (`discrete.zig`).
-    discrete: ?discrete.Info = null,
-    /// Categorical: canonical spelling per level id (the most frequent one).
-    levels: []const []const u8 = &.{},
-    /// Categorical: every trimmed spelling folded into each level.
-    spellings: []const []const []const u8 = &.{},
-    per: [4]?PerTable = .{ null, null, null, null },
-
-    pub fn at(c: *const Column, r: Role) ?*const PerTable {
-        if (c.per[@backingInt(r)]) |*p| return p;
-        return null;
-    }
-};
-
-pub const Options = struct {
-    id: []const u8 = "id",
-    /// Default: the one train column that test lacks, besides the id.
-    target: ?[]const u8 = null,
-    /// KS statistic (numeric) or total variation distance (categorical)
-    /// between train and test above which a column is flagged as shifted.
-    shift_warn: f64 = 0.02,
-    /// Row hashes are ANDed with this. Tests set 0 so every row collides and
-    /// row equality is decided by comparing values, never by the hash alone.
-    row_hash_mask: u64 = std.math.maxInt(u64),
-    /// Run M5's train-vs-test classifier (seconds on large files).
-    adversarial: bool = true,
-    /// What makes two spellings one level (M3).
-    fold: strings.Fold = .case,
-    /// Thread-safe allocator for zarbor (M5): it trains on a thread pool,
-    /// and the analysis arena is not thread-safe.
-    zarbor_gpa: std.mem.Allocator = std.heap.smp_allocator,
-    /// Worker threads for zarbor; 0 = one per logical core.
-    threads: u32 = 0,
-};
-
-pub const Analysis = struct {
-    tables: []const Table,
-    columns: []Column,
-    id: ?usize = null,
-    target: ?usize = null,
-    /// Target levels spelled as booleans (true/false, yes/no): level id of
-    /// the positive class, so `clean` can write 0/1.
-    target_positive: ?u32 = null,
-    findings: std.ArrayList(Finding) = .empty,
-
-    // Filled by the milestone passes; empty until each is built.
-    target_rates: []const target_rate.Feature = &.{},
-    target_mode: target_rate.TargetMode = .none,
-    /// Total sum of squares of the train target (1/0 for binary), from M1.
-    target_ss: f64 = 0,
-    spelling_groups: []const strings.Group = &.{},
-    signal: []const signal.Score = &.{},
-    signal_task: signal.Task = .binary,
-    /// The target's lag-1 dependence in train's file order (M2).
-    order: ?signal.Order = null,
-    adversarial: []const adversarial.Result = &.{},
-    associations: []const assoc.Pair = &.{},
-    /// Categoricals left out of M6 (too many levels), and its sample size.
-    assoc_skipped: []const usize = &.{},
-    assoc_rows: usize = 0,
-    column_stats: []const stats.Extra = &.{},
-    missing_together: []const missingness.Pair = &.{},
-
-    pub fn table(a: *const Analysis, r: Role) ?*const Table {
-        for (a.tables) |*t| if (t.role == r) return t;
-        return null;
-    }
-
-    pub fn count(a: *const Analysis, sev: Severity) usize {
-        var n: usize = 0;
-        for (a.findings.items) |f| n += @intFromBool(f.sev == sev);
-        return n;
-    }
-
-    pub fn has(a: *const Analysis, code: Code) bool {
-        for (a.findings.items) |f| if (f.code == code) return true;
-        return false;
-    }
-};
+pub const Analysis = types.Analysis;
 
 /// Missing-value markers (NA, N/A, null, …), matched on base form (M3).
 pub const isMarker = strings.isMarker;
 
-pub fn trim(s: []const u8) []const u8 {
-    return std.mem.trim(u8, s, " \t\r\n");
-}
+pub const trim = types.trim;
 
 /// A column is numeric if at least this share of its non-empty, non-marker
 /// fields parse as numbers; the rest are reported as junk.
 const numeric_share = 0.99;
 
-/// What every check gets: the arena, the analysis it adds to, the options.
-pub const Ctx = struct {
-    arena: std.mem.Allocator,
-    a: *Analysis,
-    opts: Options,
-
-    pub fn add(c: Ctx, sev: Severity, code: Code, t: ?Role, col: ?[]const u8, comptime fmt: []const u8, args: anytype) !void {
-        const msg = try c.arena.print(fmt, args);
-        try c.a.findings.append(c.arena, .{ .sev = sev, .code = code, .table = t, .column = col, .msg = msg });
-    }
-};
+pub const Ctx = types.Ctx;
 
 /// All allocations go to `arena`; the result borrows from `tables`.
 pub fn analyze(arena: std.mem.Allocator, tables: []const Table, opts: Options) !Analysis {

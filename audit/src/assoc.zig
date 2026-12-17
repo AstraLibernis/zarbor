@@ -29,33 +29,11 @@
 
 const std = @import("std");
 const zstrata = @import("zstrata");
-const an = @import("analyze.zig");
+const an = @import("types.zig");
 
-pub const Method = enum {
-    spearman,
-    cramers_v,
-    correlation_ratio,
+pub const Method = an.assoc.Method;
 
-    pub fn symbol(m: Method) []const u8 {
-        return switch (m) {
-            .spearman => "ρ",
-            .cramers_v => "V",
-            .correlation_ratio => "η",
-        };
-    }
-};
-
-pub const Pair = struct {
-    a: usize,
-    b: usize,
-    method: Method,
-    /// Spearman keeps its sign; V and η are in [0, 1].
-    value: f64,
-
-    pub fn strength(p: Pair) f64 {
-        return @abs(p.value);
-    }
-};
+pub const Pair = an.assoc.Pair;
 
 /// ydata-profiling's HIGH_CORRELATION threshold.
 pub const high = 0.9;
